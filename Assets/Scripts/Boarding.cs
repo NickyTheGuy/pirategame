@@ -318,6 +318,40 @@ namespace PirateGame
             height=deckHeight+dy;
             return true;
         }
+        // The brigantine has a second, rising flight behind the prize rack.
+        // Its cabin sits under the helm. Intersect the same vertical line
+        // as StairFloor with the five treads and both level landings.
+        bool BrigantineCabin(Vector3 local,ref float height)
+        {
+            const float bottom=-10.521f, rim=-11.94f, sole=-1.26f;
+            var hold=Fight.Hold;
+            var axis=inverse*Vector3.up;
+            float slope=(sole-hold.Floor)/(rim-bottom);
+            float dy=Mathf.Clamp((hold.Floor+slope*(local.z-bottom))/(axis.y-slope*axis.z),
+                hold.Floor/axis.y,sole/axis.y);
+            var p=local+axis*dy;
+            float across=Mathf.Abs(p.x);
+            if(p.z>hold.Foot-.1f || p.z< -13.35f) return false;
+            if(p.z>bottom+.3f)
+            {
+                // Go around either end of the rack. The hammocks and the
+                // lantern brackets narrow both aisles past the mainmast.
+                if(p.z<hold.Rack+.57f && p.z>hold.Rack-.66f &&
+                    Mathf.Abs(p.x-hold.Station.x)<1.326f+CharacterBody.Radius) return false;
+                if(Mathf.Abs(p.z+4.61f)<.78f && across<.78f) return false;
+                if(across>(p.z> -5.46f ? 1.86f : p.z> -9.2f ? 1.46f : 1.31f)) return false;
+            }
+            else
+            {
+                // Stay between the rails and the folded door leaves. Inside,
+                // the berth is to port and the chair stands beside the desk.
+                if(p.z> -13f ? across>.43f : p.x< -1.02f) return false;
+                if(p.z< -12.72f && p.x>.03f) return false;
+            }
+            height+=dy;
+            return true;
+        }
+
         internal bool Away(Vector3 feet) => Fight.Bridged && (Routes!=null ? FleetAway(feet) : feet.x*Fight.Side>1.48f &&
             (feet.x*Fight.Side>DeckLayout.WidthAt(feet.z)-.49f || Mathf.Abs(feet.z-Boarding.Lane)<=Boarding.HalfWidth && feet.y>0));
 
@@ -378,6 +412,9 @@ namespace PirateGame
             }
             var local=There(new Vector3(at.x,height,at.z));
             if(Won && StairFloor(local,height,ref height)) return true;
+            // A sailor on the upper deck can stand directly over the cabin.
+            if(Won && Fight.Tier==2 && There(at).y<-.9f)
+                return BrigantineCabin(local,ref height);
             if(local.z<Fight.QuarterFoot)
             {
                 // Reproject the sloping stair as the two hulls roll.

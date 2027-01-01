@@ -121,10 +121,13 @@ namespace PirateGame
             lower=ascending ? at : new Vector3(at.x,bottom,foot+.66f);
             // Both sides must be real, clear walking surfaces. This also
             // excludes gun carriages, the wheel, hatch openings and stowage.
+            // On commissioned ships the gunwale reserves a wider strip
+            // than the pirate deck. Check the first walkable plank behind it.
+            float inset=away && deck.Fight.Plan!=null ? Shipwright.WarshipPlan.WeatherLip+.015f : .18f;
             for(int i=0;i<4;i++)
             {
                 float t=i/3f;
-                var high=new Vector3(at.x,top,Mathf.Lerp(lip-.18f,upper.z,t));
+                var high=new Vector3(at.x,top,Mathf.Lerp(lip-inset,upper.z,t));
                 var low=new Vector3(at.x,bottom,Mathf.Lerp(foot+.17f,lower.z,t));
                 if(!Open(high,deck,walk) || !Open(low,deck,walk)) return false;
             }

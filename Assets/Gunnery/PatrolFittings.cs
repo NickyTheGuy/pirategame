@@ -195,6 +195,9 @@ namespace PirateGame.Gunnery
             }
             var mesh=new Mesh { name="Fixed fittings" };
             Mesh.ApplyAndDisposeWritableMeshData(write,mesh);
+            // SetSubMesh measures individual sections. The combined renderer
+            // also needs a nonzero hull-local box for views inside the stern.
+            mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
             return mesh;
         }

@@ -12,6 +12,16 @@ Look along the rails and around the masts for [deck stores](deck-stores.md). Wal
 
 Open B on foot, choose **Ships**, then choose a different hull. The menu closes and you face the bow at a checked berth near the stern. The director chose to keep Ships selected when B reopens for quick comparisons. Your sea position, heading, sail order, anchor and inventory carry over. B closes the menu without changing ships. Use E at the wheel, W/S for sail, A/D to steer, 0 for the anchor and E to step away.
 
+## Deck timbers and captain’s cabins
+
+The director chose open, furnished rooms from T3 across all three fleets, with richer fittings at higher tiers. Small hulls keep their profile. On Needlefish and Red Scorpion, take the stairs down and head aft past the mast. On the larger pirate ships walk under the quarterdeck toward the stern. Look up at the paired posts, curved knees and rails. Climb the stairs or face the inside edge and press Space to vault. Widow’s Crown has a second flight up to the helm.
+
+For the other fleets use `-solo -patrolBoard B3 -matchBoard` or substitute B4–B9 or S3–S9. Grapple with G. After victory on B3, go below, pass either end of the prize rack and take the short stern stairs through the folded doors. On S3 the steps lead into the cabin. Recall the party with G after looking around. Use matching builds for shared voyages.
+
+The shipwright chose the decoration. Crossed blades, anchors and shells distinguish the fleets. The smallest rooms fit a writing desk and rolled chart. Wider cabins add a berth, chair or telescope where there is clearance. The panes are decorative and the furniture has no interaction prompts. The room, posts and rail caps use the existing hull rendering and shot surfaces. The sea chest and prize rack keep their ordinary uses.
+
+Run `-solo -dockTest -storesTest` to check all 27 hulls and the cabin routes and save views. Use `-solo -tacticsTest -escortTest` for vaults and the naval watch. The vault uses the walkable side of the naval rail so its landing checks agree with the deck edge. Judge the room scale and trim in person, particularly below the smaller sterns.
+
 ## Arm and crew your ship
 
 | Tier | Ship | Cannons | Hire limit | Planks | Hires with captain | Hires without captain |

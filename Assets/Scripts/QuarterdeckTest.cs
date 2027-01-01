@@ -109,6 +109,60 @@ namespace PirateGame
             }
         }
 
+        static void CheckBrigantineCabin(int slot,Transform root,System.Action<string,Vector3,Vector3> photo)
+        {
+            var order=new Boarding {Ship=slot,Commission=3,Side=1,Ahead=1,Bridged=true,Stage=Boarding.Phase.Storm};
+            var ship=PatrolBrig.Fresh();
+            ship.Commission(slot,3);
+            ship.Position=new Vector2(11,0);
+            var sea=new Ocean.Frame(new Sailing.State { Motion=new Vector3(0,3,6) });
+            var deck=new BoardingDeck(order,sea,ship);
+            var chair=new Vector3(.56f,-1.26f,-13.15f);
+            var desk=new Vector3(-.25f,-1.26f,-13.22f);
+            var target=deck.Here(desk);
+            Verify(!deck.Floor(target,out float before) || before>target.y+1,"cabin closed during combat");
+            order.Stage=Boarding.Phase.Victory;
+            deck=new BoardingDeck(order,sea,ship);
+            var hold=order.Hold;
+            foreach(var p in new[]{ hold.Station,new Vector3(0,hold.Floor,-4.61f),
+                new Vector3(.85f,-1.26f,-12.3f),chair,new Vector3(0,-1.26f,-14.1f) })
+                Verify(!deck.Floor(deck.Here(p),out _),"B3 cabin obstruction "+p);
+
+            var feet=deck.Here(hold.Head);
+            var walk=new PirateWalk(PirateHull.At(3),feet.y){Crossing=deck};
+            void Walk(Vector3 point)
+            {
+                var goal=deck.Here(point);
+                for(int i=0;i<90;i++)
+                {
+                    var d=goal-feet;
+                    d.y=0;
+                    if(d.sqrMagnitude<.0001f) break;
+                    walk.Step(ref feet,Vector3.ClampMagnitude(d/(DeckLayout.Speed*.02f),1),0,.02f,default);
+                }
+                Verify((goal-feet).sqrMagnitude<.003f,$"B3 cabin walk to {point:F2} stopped at {deck.There(feet):F2}");
+            }
+            // Descend from the waist, pass the shelf to port, climb to the
+            // chart table and come back around the other end of the shelf.
+            Walk(hold.At(-3.08f));
+            foreach(int side in new[]{-1,1})
+            {
+                Vector3[] route={ new(side*1.73f,hold.Floor,-3.08f),new(side*1.73f,hold.Floor,-5.1f),
+                    new(side*1.31f,hold.Floor,-5.1f),new(side*1.31f,hold.Floor,-6.4f),hold.At(-7.16f),
+                    hold.At(-10.521f),new(0,-1.26f,-11.94f),new(0,-1.26f,-12.47f),desk };
+                if(side>0) System.Array.Reverse(route);
+                foreach(var p in route) Walk(p);
+            }
+            Walk(hold.At(-3.08f));
+            Walk(hold.Head);
+            foreach(var part in root.GetComponentsInChildren<MeshRenderer>())
+                if(part.name=="Fixed fittings" && part.enabled)
+                    Verify(part.bounds.size.sqrMagnitude>0,"visible brigantine fittings");
+            photo("B3-Door",root.TransformPoint(0,hold.Floor+EyeHeight,-10.12f),root.TransformPoint(0,-.24f,-12.9f));
+            photo("B3-Cabin",root.TransformPoint(0,EyeHeight-1.26f,-12.17f),root.TransformPoint(0,-.37f,-14.1f));
+            Debug.Log("PG-Test brigantine cabin, both prize aisles, return and obstructions passed");
+        }
+
         static void CheckHomeEdges()
         {
             for(int tier=5;tier<=9;tier++)

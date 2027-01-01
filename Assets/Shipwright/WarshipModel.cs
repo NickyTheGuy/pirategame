@@ -210,6 +210,7 @@ namespace PirateGame.Shipwright
                 trim?.AddIndices(probe,indices);
                 probe.SetSubMesh(0,new SubMeshDescriptor(0,indices+(trim?.Indices ?? 0)));
                 probe.RecalculateBounds();
+                if(i==1) plan.Joinery.Cover.Fit(probe);
             }
             // Never return on cancellation. A background decode or geometry
             // task can still own the arrays when the enumerator is disposed.

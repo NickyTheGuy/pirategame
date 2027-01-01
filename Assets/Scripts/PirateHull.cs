@@ -20,6 +20,8 @@ namespace PirateGame
         public Vector3 spawn, helm, chest;
         public float[] masts;
         public Vector3[] cannons, rooms;
+        [NonSerialized] Shipwright.DeckJoinery joinery;
+        internal Shipwright.DeckJoinery Joinery=>joinery??=new Shipwright.DeckJoinery(this);
         [NonSerialized] FleetSupport support;
         internal FleetSupport Support=>support??=new FleetSupport(this);
         public float quarter, forecastle, stern, belly;
@@ -141,6 +143,7 @@ namespace PirateGame
                     if (Mathf.Abs(z-room.z)<1.39f && x*Mathf.Sign(room.x)>Mathf.Abs(room.x)-.92f) return false;
                 }
             }
+            if(hull.Joinery.Blocks(x,z,y)) return false;
             if (Mathf.Abs(x)<.33f+hull.beam*.032f)
                 foreach(float mast in hull.masts) if(Mathf.Abs(z-mast)<.29f+hull.beam*.032f) return false;
             for(int i=0;i<hull.cannons.Length;i++)

@@ -112,9 +112,21 @@ namespace PirateGame
             void Photo(string label, Vector3 p, Vector3 focus)
             {
                 var original = new UnityEngine.Pose(eyes.transform.position, eyes.transform.rotation);
-                eyes.transform.SetPositionAndRotation(p,Quaternion.LookRotation(focus-p));
-                view.Capture("PG-Test-"+label,1920);
-                eyes.transform.SetPositionAndRotation(original.position,original.rotation);
+                // The wrists are posed for the player's real eye location.
+                // Leave the weapon there when inspecting a remote deck.
+                var grip=eyes.transform.Find("Firearm grip");
+                bool visible=grip && grip.gameObject.activeSelf;
+                try
+                {
+                    if(visible) grip.gameObject.SetActive(false);
+                    eyes.transform.SetPositionAndRotation(p,Quaternion.LookRotation(focus-p));
+                    view.Capture("PG-Test-"+label,1920);
+                }
+                finally
+                {
+                    eyes.transform.SetPositionAndRotation(original.position,original.rotation);
+                    if(visible) grip.gameObject.SetActive(true);
+                }
             }
             void Check(Transform root, string key)
             {
@@ -124,6 +136,7 @@ namespace PirateGame
                 Verify(!gear.GetComponent<Collider>() && gear.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
                     "visual mesh " + key);
                 Debug.Log("PG-Test deck stores " + key + " on " + root.name);
+                CheckCabin(key,root,Photo);
             }
             // Return to the Jackal and refit the flagship to exercise reuse.
             foreach (int tier in new[] { 1,2,3,4,5,6,7,8,9,1,9 })
@@ -139,6 +152,12 @@ namespace PirateGame
                 yield return new WaitForEndOfFrame();
                 Check(view.PlayerDeck, "P" + tier);
                 string label = "P" + tier;
+                if(tier>=2)
+                {
+                    var h=PirateHull.At(tier);
+                    Photo(label+"-Framing",new(tier>=5 ? 2.64f : 1.13f,1.63f,h.quarter+(tier>=5 ? 4.25f : 3.45f)),
+                        new(0,tier>=5 ? 1.92f : 1.02f,h.quarter));
+                }
                 switch (tier)
                 {
                     case 2: Photo(label, new(-.6f,1.63f,1.45f), new(-.1f,.48f,4.18f)); break;
@@ -157,7 +176,7 @@ namespace PirateGame
             Photo("Forecastle",new(.68f,4.53f,12.22f),new(.15f,3.4f,16.52f));
             // From the waist, below the quarterdeck and beside the upper flight.
             Photo("Quarterdeck",new(2.6f,1.62f,.4f),new(.3f,2.04f,-5.2f));
-            Photo("GunDeck",new(1.05f,1.59f,-5.28f),new(-.6f,1.65f,-13f));
+            Photo("GunDeck",new(.56f,1.59f,-5.60f),new(-.6f,1.65f,-13f));
             Photo("Command",new(2.33f,4.56f,-12.1f),new(0,5f,-18f));
             Photo("Rail",new(-2.71f,4.56f,-7.52f),new(.75f,3.42f,-4.54f));
             Photo("BowSteps",new(-2.04f,1.62f,.14f),new(.23f,2.05f,6.18f));
@@ -168,11 +187,20 @@ namespace PirateGame
             {
                 int code = fleet * 10 + tier, slot = PatrolRange.Berth(code);
                 Range.Deploy(code, true);
+                // Keep the inspection subject within the detailed interior range.
+                if(code==3) Range.Brigs[slot].Position=sailing.Ship.Position+new Vector2(46,0);
                 yield return null;
                 yield return new WaitForEndOfFrame();
                 string key = (fleet == 0 ? "B" : "S") + tier;
                 var root = GetComponent<GunView>().PatrolDeck(slot);
                 Check(root, key);
+                if(key=="B3") CheckBrigantineCabin(slot,root,Photo);
+                if(tier>=4)
+                {
+                    var rim=Range.Brigs[slot].Plan.quarter.end;
+                    Photo(key+"-Framing",root.TransformPoint(1.4f,1.62f,rim+4.6f),
+                        root.TransformPoint(0,1.95f,rim));
+                }
                 float height = tier < 4 ? (fleet == 0 ? new[] { 0,.45f,.9f,1.1f }[tier] : 0) : 2.44f;
                 float length = Range.Brigs[slot].Plan?.length ?? new[] { 0,21,26,30 }[tier];
                 if (tier >= 4)

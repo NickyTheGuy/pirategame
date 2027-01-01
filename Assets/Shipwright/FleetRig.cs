@@ -197,7 +197,7 @@ namespace PirateGame.Shipwright
             if(plan!=null)BindBattery(plan);
 
             var layout=HorizonRig.Lookup(rigKey,BitConverter.ToInt32(data,4),BitConverter.ToInt32(data,8));
-            var geometry=new ShipMesh(data,tags,layout,gate,background);
+            var geometry=new ShipMesh(data,tags,layout,gate,background,hull?.Joinery ?? navy?.Joinery,waist);
             tags=null;
             return geometry;
         }
