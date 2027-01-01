@@ -143,6 +143,9 @@ namespace PirateGame.Shipwright
                 if(span<=.05f || across.sqrMagnitude<.0001f || grip.sqrMagnitude<.0001f) return;
                 float fraction=(upper.position-target).magnitude/span;
                 float amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.858f,1.12f,fraction));
+                // A hanging arm is already near full length. Let the shoulder
+                // lead only as the left hand takes the weight of the glass.
+                if(hold.shape==HandShape.Objective) amount*=1-hold.open;
                 if(amount<=0) return;
                 var q=Quaternion.FromToRotation(across,grip);
                 collar.rotation=Quaternion.RotateTowards(Quaternion.identity,q,31*amount)*collar.rotation;

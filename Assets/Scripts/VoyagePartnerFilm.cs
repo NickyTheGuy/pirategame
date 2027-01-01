@@ -47,11 +47,31 @@ namespace PirateGame
             {
                 SelectFirearm(mate,-1);
                 Verify(mate.Bag[0].Kind==Item.Spyglass,"spyglass in first slot");
+                // Sample the rendered arm from the previous frame. Only the
+                // optional crew animation bundle supplies the lookout pose.
+                Transform forearm=null,hand=null;
+                Quaternion prior=default;
                 yield return shoot(312,f=>
                 {
                     mate.LastInput=Time.time;
                     float scan=Fade(87,215,f);
                     mate.Input=new Command{Pitch=-4+6*scan,Yaw=9*scan};
+                    var rig=mate.Figure.Rig;
+                    if(rig?.Wardrobe?.Motion?.Id==59)
+                    {
+                        if(!forearm)
+                        {
+                            var bones=rig.Wardrobe.Clothes.Surface.bones;
+                            forearm=System.Array.Find(bones,b=>b.name=="LeftLowerArm");
+                            hand=System.Array.Find(bones,b=>b.name=="LeftHand");
+                        }
+                        else Verify(Quaternion.Angle(prior,forearm.rotation)<45,"spyglass left forearm turns smoothly");
+                        prior=forearm.rotation;
+                        if(f==100)
+                            Verify(Vector3.Dot(hand.forward,rig.Root.forward)<-.8f &&
+                                Vector3.Dot(hand.position-forearm.position,rig.Root.up)>.05f,
+                                "spyglass left thumb toward eye and elbow below hand");
+                    }
                     if(f>=32 && f<231) mate.Input.Buttons|=GuardButton;
                     Wear();
                 });

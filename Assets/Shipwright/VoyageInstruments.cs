@@ -227,9 +227,34 @@ namespace PirateGame.Shipwright
             // Keep the thumb next to the eye like the camera hand. Roll
             // the wrist underneath as the supporting palm takes the weight.
             var back=Quaternion.AngleAxis(Mathf.Lerp(107,0,lift),aim)*tube;
-            var front=Quaternion.AngleAxis(Mathf.Lerp(-129,-60,lift),aim)*tube;
             Wrap(true,point,-aim,back*Vector3.up,Ramp(0,.18f,glassLift),0,HandShape.Eyepiece);
-            Wrap(false,point+aim*.115f,aim,front*Vector3.up,Ramp(.195f,.717f,glassLift),0,HandShape.Objective);
+
+            // The supporting hand reaches outside the objective so the
+            // elbow can lift without folding across the sailor's chest.
+            const float StartReach=.14f,Seated=.717f;
+            float take=Ramp(StartReach,Seated,glassLift);
+            if(take<=0) return;
+            var front=Quaternion.AngleAxis(-12,aim)*tube;
+            var support=HandHold.Wrapped(point+aim*.113f,
+                Quaternion.LookRotation(front*Vector3.up,-aim),false,HandShape.Objective);
+            if(take<1)
+            {
+                var wrist=map["LeftHand"];
+                var outside=support.wrist-tube*new Vector3(.245f,0,.024f);
+                var approach=Vector3.Lerp(wrist.position,outside,take);
+                var seat=Vector3.Lerp(outside,support.wrist,take);
+                support.wrist=Vector3.Lerp(approach,seat,take);
+
+                // Guide the thumb up before closing. A direct rotation can
+                // reverse halfway when the two poses are half a turn apart.
+                var reach=root.rotation*Quaternion.LookRotation(Vector3.up,new Vector3(.32f,0,1));
+                float turn=Ramp(StartReach,.647f,glassLift);
+                var from=Quaternion.Slerp(wrist.rotation,reach,turn);
+                var to=Quaternion.Slerp(reach,support.turn,turn);
+                support.turn=Quaternion.Slerp(from,to,turn);
+                support.open=1-Ramp(.542f,Seated,glassLift);
+            }
+            Grip(false,support,1);
         }
     }
 }
