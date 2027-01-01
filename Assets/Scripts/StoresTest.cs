@@ -199,6 +199,12 @@ namespace PirateGame
             helmTest = true;
             CheckStoreFootprints();
             Verify(view.DisplaysStocked(), "all display ships have stores");
+            if(HasFlag("-cabinBench"))
+            {
+                yield return CabinBenchmark();
+                Application.Quit();
+                yield break;
+            }
             void Photo(string label, Vector3 p, Vector3 focus)
             {
                 var original = new UnityEngine.Pose(eyes.transform.position, eyes.transform.rotation);
