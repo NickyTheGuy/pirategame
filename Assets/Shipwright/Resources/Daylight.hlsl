@@ -199,6 +199,6 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
     }
     UNITY_BRANCH if (_VolleyCount>0 && range<158)
         colour += DeckSpill(_WorldSpaceCameraPos-eye,n,pigment);
-    half haze = .64*smoothstep(62,560,range);
-    return lerp(colour,half3(.548,.779,.905),haze);
+    // Keep hull paint, canvas and flags legible across the entire fleet.
+    return colour;
 }
