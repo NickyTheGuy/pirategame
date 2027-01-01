@@ -13,7 +13,7 @@ Captains can open **B → Ships** on foot. Leave stations, put down carried carg
 
 ## Profiles
 
-The server stores profiles, friend codes, pending requests and friendships in `Crew-<port>.json` in Unity's persistent data folder. Each client keeps a private identifier in PlayerPrefs for that server address and port. Share only the public friend code. A second simultaneous window on the same machine uses a separate profile. Use a consistent server address and launch order when testing on one computer.
+The server stores profiles, [pieces of eight](pieces-of-eight.md), friend codes, pending requests and friendships in `Crew-<port>.json` in Unity's persistent data folder. Each client keeps a private identifier in PlayerPrefs for that server address and port. Share only the public friend code. A second simultaneous window on the same machine uses a separate profile. Use a consistent server address and launch order when testing on one computer.
 
 Ships, crew invitations, hired hands and voyage inventory last for the connection. Reconnecting starts a fresh T1. There is no account recovery or internet authentication. Use a trusted LAN. Each ship has its own damage and deck simulation. The shared patrol currently concentrates fire on one occupied ship at a time. Nearby crews are represented by their hull and player positions, with simplified sailor and sail visuals.
 
