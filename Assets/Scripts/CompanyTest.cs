@@ -108,6 +108,14 @@ namespace PirateGame
                 if(!first) Verify(neighbourScars.TryGetValue(peer,out var scar) &&
                     scar.Code==1 && scar.Hull.Cuts.Count==1,"other captain's broken rail");
                 Debug.Log("PG-Test independent captain sail and timber damage");
+                while(Bag==null && Time.realtimeSinceStartup<until) yield return null;
+                if(!first) yield return MoveTestGear(Inventory.HammerSlot,1,Item.Hammer,until);
+                Equip(1);
+                var rig=neighbours[peer].Players[0].Model.Wardrobe;
+                var expected=first ? Item.Hammer : Item.Lantern;
+                while(rig.HeldTool!=expected && Time.realtimeSinceStartup<until) yield return null;
+                Verify(rig.HeldTool==expected && rig.LanternLit==!first,"visible tool on nearby ship");
+                Debug.Log("PG-Test nearby captain holding "+expected);
             }
             Debug.Log("PG-Test separate T1 ships in sight");
             bool reloading=HasFlag("-silverReload");
@@ -123,6 +131,15 @@ namespace PirateGame
             {
                 yield return new WaitForEndOfFrame();
                 view.Capture("PG-Test-Company");
+                if(companyTest)
+                {
+                    yield return MoveTestGear(Inventory.PackStart,0,Item.Compass,until);
+                    Equip(0);
+                    var rig=neighbours[first ? 2UL : 1UL].Players[0].Model.Wardrobe;
+                    while(rig.HeldTool!=Item.Compass && Time.realtimeSinceStartup<until) yield return null;
+                    CheckWorldNeedle(rig.CompassNeedle);
+                    Debug.Log("PG-Test nearby captain compass points north");
+                }
                 Shipyard.Toggle();
                 Shipyard.Menu.Click(460,45);
                 yield return null;

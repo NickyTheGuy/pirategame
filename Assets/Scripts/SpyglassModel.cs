@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace PirateGame
 {
-    // Turned profile in millimetres, along the existing cutlass hand's +Z grip.
-    // The captain's glass in JackalGunner.py supplies the proportions and palette.
+    // Turned profile in millimetres. The grip is at zero, with the small
+    // eyepiece toward the player (-Z) and the wide objective out to sea (+Z).
     internal static class SpyglassModel
     {
-        internal const float Aperture=.019f, LipRadius=.026f, EyeOffset=.138f;
+        internal const float Aperture=.0085f, LipRadius=.0125f, EyeOffset=.138f;
 
         internal static Mesh Build()
         {
@@ -22,7 +22,9 @@ namespace PirateGame
                 glass=new(.009f,.069f,.088f);
 
             float seat=-EyeOffset*1000;
-            float z=seat-3, radius=0;
+            // Keep the edge slope used by the refraction shader as the lens scales.
+            float sag=Aperture*1000*.158f;
+            float z=seat-sag, radius=0;
             void Turn(float end,float outer,Color tint,bool fluted=false)
             {
                 int first=vertices.Count;
@@ -50,32 +52,31 @@ namespace PirateGame
             for(int j=1;j<=8;j++)
             {
                 float r=j/8f;
-                Turn(seat-3+3*r*r,Aperture*1000*r,glass);
+                Turn(seat-sag*(1-r*r),Aperture*1000*r,glass);
             }
             Turn(seat,LipRadius*1000,gold);
             var lens=indices.ToArray();
             indices.Clear();
-            Turn(-130,LipRadius*1000,gold,true); Turn(-128,24,brass);
-            Turn(-128,20,bronze); Turn(-125,20,recess);
-            Turn(-124,21,gold); Turn(-120,21,brass); Turn(-119,19,bronze);
-            Turn(-114,19,recess); Turn(-113,20,gold); Turn(-110,20,brass);
-            Turn(-109,18,bronze); Turn(-82,18,brass);
-            // Draw tube, fine brass binding and a leather grip.
-            Turn(-82,20,recess); Turn(-80,23,gold); Turn(-74,23,brass,true);
-            Turn(-72,21,bronze); Turn(-70,21,recess); Turn(-69,22,gold);
-            Turn(-66,22,brass); Turn(-64,20,bronze); Turn(-60,20,seam);
-            Turn(-58,21,leather); Turn(-53,21,leather); Turn(-52,20,seam);
-            Turn(-50,19,bronze); Turn(52,19,leather); Turn(54,22,seam);
+            Turn(-133,LipRadius*1000,gold,true); Turn(-132,11,brass);
+            Turn(-132,9,bronze); Turn(-129,9,recess);
+            Turn(-128,10,gold); Turn(-102,10,brass);
+            // Stepped draw tubes flare toward the unchanged leather handhold.
+            Turn(-102,12,recess); Turn(-101,14,gold); Turn(-97,14,brass,true);
+            Turn(-96,13,bronze); Turn(-66,13,brass);
+            Turn(-66,16,recess); Turn(-64,19,gold); Turn(-60,19,brass,true);
+            Turn(-59,18,bronze); Turn(-54,18,brass); Turn(-52,19,seam);
+            Turn(52,19,leather); Turn(54,22,seam);
             Turn(57,23,gold); Turn(62,23,brass); Turn(64,21,bronze);
             Turn(76,21,brass); Turn(77,24,recess); Turn(80,28,gold);
             Turn(85,28,brass); Turn(87,27,bronze);
             // Broader hide-covered objective, with a double turned lip.
             Turn(91,28,seam); Turn(99,28,leather); Turn(100,29,brass);
             Turn(104,29,gold); Turn(105,28,bronze); Turn(142,28,leather);
-            Turn(143,28,seam); Turn(145,32,gold); Turn(149,32,brass);
-            Turn(150,31,bronze); Turn(152,33,gold); Turn(164,33,brass,true);
-            Turn(167,32,gold); Turn(167,26,brass); Turn(164,25,recess);
-            Turn(167,0,glass);
+            Turn(158,28,seam); Turn(162,33,gold); Turn(166,33,brass);
+            Turn(167,32,bronze); Turn(172,37,leather); Turn(182,37,leather);
+            Turn(184,40,gold); Turn(197,40,brass,true);
+            Turn(200,39,gold); Turn(200,33,brass); Turn(197,32,recess);
+            Turn(200,0,glass);
 
             var mesh=new Mesh { name="Brass and hide spyglass" };
             mesh.SetVertices(vertices);

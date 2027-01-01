@@ -106,11 +106,20 @@ namespace PirateGame.Shipwright
             new(-32,0,17),new(-18,-2,-5),new(-20,-3,1));
 
         internal static readonly HandShape Objective=new(new(69,-8,-78),new(-30,0,95),Vector3.up,
-            new(-19,0,33),new(-23,1,-6),new(-17,0,-12),
-            new(-32,0,30),new(-24,0,-11),new(-15,0,-16),
-            new(-28,0,32),new(-18,1,-8),new(-13,1,-17),
-            new(-19,2,28),new(-19,2,-3),new(-15,1,-9),
-            new(-33,0,6),new(-18,-2,-8),new(-20,-3,-4));
+            new(-25,0,28),new(-23,1,-8),new(-15,0,-16),
+            new(-34,0,26),new(-24,0,-12),new(-11,0,-19),
+            new(-31,0,28),new(-19,1,-9),new(-13,1,-17),
+            new(-19,2,28),new(-19,2,-2),new(-15,1,-8),
+            new(-33,1,5),new(-18,-2,3),new(-18,-3,10));
+
+        // Palm up beneath the dial. Fingers curl over the far and left edges
+        // in order from index to little finger. The thumb follows the brass sidewall.
+        internal static readonly HandShape Compass=new(new(67,-31,-45),new(-88,0,48),new(48,0,88),
+            new(-31,6,28),new(-5,25,-1),new(9,16,-12),
+            new(-40,7,22),new(-3,26,-1),new(15,18,-8),
+            new(-38,11,14),new(-4,25,0),new(13,16,-2),
+            new(-32,14,7),new(-2,21,1),new(10,15,4),
+            new(1,17,39),new(-10,-1,16),new(-15,0,13));
 
         internal static readonly HandShape Spoke=new(new(69,-8,-78),new(-30,0,95),Vector3.up,
             new(-28,0,32),new(-24,1,-5),new(-17,0,-12),
@@ -252,7 +261,7 @@ namespace PirateGame.Shipwright
             rodGrip=Fit(HandShape.Rod,!right);
             pressGrip=Fit(HandShape.Press,!right);
             foreach(var shape in new[]{HandShape.Rum,HandShape.Rail,HandShape.Shot,HandShape.Eyepiece,
-                HandShape.Objective,HandShape.Spoke,HandShape.Staff})
+                HandShape.Objective,HandShape.Spoke,HandShape.Staff,HandShape.Compass})
                 fittings.Add(shape,Fit(shape,!right));
             FitCombat(right);
             Relax();
@@ -280,6 +289,14 @@ namespace PirateGame.Shipwright
 
         internal void AfterSample() { held=false; atRest=false; }
 
+        Vector3? thumbRest;
+        internal void RestoreThumb()
+        {
+            if(!thumbRest.HasValue) return;
+            bones[12].localPosition=thumbRest.Value;
+            thumbRest=null;
+        }
+
         internal void Relax()
         {
             held=false;
@@ -298,6 +315,15 @@ namespace PirateGame.Shipwright
 
         internal void Close(HandHold hold,bool watch)
         {
+            if(hold.shape==HandShape.Compass)
+            {
+                // Set the thumb beside the case so its tip stays below the top rim.
+                var thumb=bones[12];
+                thumbRest??=thumb.localPosition;
+                var wrist=thumb.parent;
+                thumb.position=wrist.position+wrist.rotation*new Vector3(.015f,.015f,.025f);
+            }
+
             // An unsampled legacy watch pose can retain the digit rotations.
             // Authored animation invalidates this cache in AfterSample.
             if(hold.authored>0) held=false;
@@ -340,6 +366,9 @@ namespace PirateGame.Shipwright
                     // Unhook the four fingers before the thumb leaves the
                     // near side of the shaft. Keep the tips clear of its rack.
                     float amount=hold.open;
+                    // Seat the thumb below the brass before the four fingers roll over it.
+                    if(hold.shape==HandShape.Objective && i>=12)
+                        amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,1,amount));
                     if(hold.shape==HandShape.Staff)
                         amount*=1-hold.staff*(i>=12 ? .94f : .19f);
                     turn=Quaternion.Slerp(turn,open[i],amount);

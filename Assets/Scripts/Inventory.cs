@@ -3,7 +3,7 @@ namespace PirateGame
     internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass,
         Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire,
         Hat, Shirt, Pants, Shoes, PistolHolster, SingleStrap, TripleStrap, FourStrap,
-        ReadingSpectacles, SilverRosette, GuineaFob, LeatherEyepatch, HoopLeft, HoopRight, GuineaPendant, WatchChain, EmeraldSignet, TwistedCuff, CaptainsBaldric, BroadCrossbelt, SatchelStrap, CoiledLine, BlockTackle, SurgeonsBag, LinenRolls, PowderBox, FuseLine, LoopChisels, BibChisels, OakMallet, AdzeLoop, BrassRule, PistolFrog, SwordFrog, Farshore }
+        ReadingSpectacles, SilverRosette, GuineaFob, LeatherEyepatch, HoopLeft, HoopRight, GuineaPendant, WatchChain, EmeraldSignet, TwistedCuff, CaptainsBaldric, BroadCrossbelt, SatchelStrap, CoiledLine, BlockTackle, SurgeonsBag, LinenRolls, PowderBox, FuseLine, LoopChisels, BibChisels, OakMallet, AdzeLoop, BrassRule, PistolFrog, SwordFrog, Farshore, Hammer }
     internal enum Storage { Pack, Armory, Cannonballs, Planks, Linen, Loot,
         Tool, Pistol, Rifle, Melee, Hat, Shirt, Pants, Shoes, Accessory }
 
@@ -28,7 +28,7 @@ namespace PirateGame
         internal static bool IsWeapon(Item item) => IsFirearm(item) || IsCutlass(item);
         // All variants of an item share a fit, independent of their finish or charge.
         internal Storage Fit => Kind switch {
-            Item.Spyglass or Item.Lantern or Item.Compass or Item.RumBottle => Storage.Tool,
+            Item.Spyglass or Item.Lantern or Item.Hammer or Item.Compass or Item.RumBottle => Storage.Tool,
             Item.Hat => Storage.Hat, Item.Shirt => Storage.Shirt,
             Item.Pants => Storage.Pants, Item.Shoes => Storage.Shoes,
             _ when Ornament || PistolSlots>0 => Storage.Accessory,
@@ -41,7 +41,8 @@ namespace PirateGame
         internal bool Ornament => Kind is >=Item.ReadingSpectacles and <=Item.Farshore;
         internal bool Garment => Kind is Item.Hat or Item.Shirt or Item.Pants or Item.Shoes;
         internal bool Gear => Equippable && Kind!=Item.RumBottle;
-        internal static bool Drawn(Item kind) => kind==Item.RumBottle || IsWeapon(kind);
+        internal static bool HandTool(Item kind) => kind is Item.Spyglass or Item.Lantern or Item.Hammer or Item.Compass;
+        internal static bool Drawn(Item kind) => kind==Item.RumBottle || HandTool(kind) || IsWeapon(kind);
         internal bool Equippable => Fit!=Storage.Pack;
         internal const int GoodsLimit=20;
         internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : GoodsLimit;
@@ -68,9 +69,10 @@ namespace PirateGame
         // Slot IDs stay fixed when an accessory comes off. Only active keys can be drawn.
         internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=4;
         internal const int PackStart=BaseKeys+HolsterKeys, Pack=10, Clothing=PackStart+Pack;
+        internal const int HammerSlot=PackStart+2;
         internal const int Accessories=Clothing+4, AccessoryCount=5, Personal=Accessories+AccessoryCount;
         // One space per catalog entry (including garment cuts) and ten spare.
-        internal const int BaseLoot=105;
+        internal const int BaseLoot=106;
         internal const int HoldBonus=8;
         // Two rows cover all nine weapon finishes plus tools and pistol carriers.
         internal const int JackalArms=18, JackalBalls=2;
@@ -227,6 +229,7 @@ namespace PirateGame
             bag.slots[BaseKeys+1]=new Stack(Item.OfficerFlintlock);
             bag.slots[PackStart]=new Stack(Item.Compass);
             bag.slots[PackStart+1]=new Stack(Item.Coins,4);
+            bag.slots[HammerSlot]=new Stack(Item.Hammer);
             return bag;
         }
 

@@ -45,7 +45,19 @@ namespace PirateGame
             public bool Guarding { get=>(pose&2)!=0; set=>pose=(byte)((pose&~2)|(value ? 2 : 0)); }
             public bool Stock { get=>(pose&4)!=0; set=>pose=(byte)((pose&~4)|(value ? 4 : 0)); }
             public int Take { get=>(pose>>3)&3; set=>pose=(byte)((pose&~24)|((value&3)<<3)); }
-            public bool Glass { get=>(pose&32)!=0; set=>pose=(byte)((pose&~32)|(value ? 32 : 0)); }
+            // Three bits encode the visible tool. Keep the previous values for
+            // the lowered and raised spyglass, lantern and hammer.
+            public bool GlassRaised=>(pose>>5)==3;
+            public Item Tool=>(pose>>5) switch {
+                1=>Item.Compass, 2 or 3=>Item.Spyglass, 4=>Item.Lantern, 6=>Item.Hammer, _=>Item.Empty
+            };
+            public void SetTool(Item tool,bool raised)
+            {
+                int code=tool switch {
+                    Item.Compass=>1, Item.Spyglass=>raised ? 3 : 2, Item.Lantern=>4, Item.Hammer=>6, _=>0
+                };
+                pose=(byte)((pose&31)|(code<<5));
+            }
             public float Remaining, Pitch, Thrust;
         }
 
@@ -93,7 +105,8 @@ namespace PirateGame
             player.Buffered=null;
             player.Aid=default;
             player.Key=key;
-            player.Weapon=key<0 ? default : new FirearmState {
+            // A hand tool uses the selected slot, but has no weapon state.
+            player.Weapon=key<0 || Stack.HandTool(player.Bag[key].Kind) ? default : new FirearmState {
                 Kind=player.Bag[key].Kind, Spent=player.Bag[key].Spent };
         }
 
@@ -225,7 +238,7 @@ namespace PirateGame
         void StepFirearm(ulong id,Sailor player,float dt)
         {
             player.MeleeCooldown=player.MeleeCooldown<=dt+.0001f ? 0 : player.MeleeCooldown-dt;
-            if(player.Key<0) { player.Buffered=null; return; }
+            if(player.Key<0 || player.Weapon.Kind==Item.Empty) { player.Buffered=null; return; }
             ref var state=ref player.Weapon;
             state.Pitch=player.Input.Pitch;
             state.Guarding=false;

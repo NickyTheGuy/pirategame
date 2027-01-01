@@ -30,7 +30,9 @@ namespace PirateGame
         internal bool ShowSilver => Playing && !MenuVisible && !Shipyard.IsOpen && !UsingSpyglass &&
             !Surveying && !DuelMode && !RehearsingCombat && Bag!=null;
         PanelSettings inventorySettings;
-        Light lantern;
+        internal HeldToolView ToolView { get; private set; }
+        internal Item HeldTool=>ToolView?.Kind ?? Item.Empty;
+        internal bool LanternLit=>ToolView?.Lit==true;
         Bounds chestBounds;
         float showKeysUntil;
 
@@ -48,15 +50,6 @@ namespace PirateGame
         {
             chestBounds=view.Ship.Find("Sea chest").GetComponent<Renderer>().bounds;
             chestBounds.Expand(.14f);
-            var lamp=new GameObject("Hand lantern");
-            lamp.transform.SetParent(eyes.transform,false);
-            lamp.transform.localPosition=new Vector3(.18f,-.2f,.33f);
-            lantern=lamp.AddComponent<Light>();
-            lantern.color=new Color(1,.69f,.32f);
-            lantern.intensity=3.5f;
-            lantern.range=6;
-            lantern.enabled=false;
-
             var root=new GameObject("Inventory");
             root.SetActive(false);
             root.transform.SetParent(transform,false);
@@ -84,7 +77,8 @@ namespace PirateGame
             Spyglass?.Dispose();
             Spyglass=null;
             Equipped=-1;
-            if(lantern) lantern.enabled=false;
+            ToolView?.Dispose();
+            ToolView=null;
             showKeysUntil=0;
             inventoryPanel?.Hide();
             silverReadout?.Show(false,0);
@@ -149,7 +143,11 @@ namespace PirateGame
             inventoryPanel?.Refresh();
         }
 
-        internal void LowerSpyglass() => Spyglass?.Lower();
+        internal void LowerHandTools()
+        {
+            Spyglass?.Lower();
+            ToolView?.Select(Item.Empty);
+        }
 
         void ToggleCrewInventory()
         {
@@ -184,18 +182,30 @@ namespace PirateGame
                     }
             }
             bool free=!StationLocked && !InMenu && !Shipyard.IsOpen;
-            lantern.enabled=free && InHand==Item.Lantern;
-            if(free && Application.isFocused && InHand==Item.Spyglass && !Carrying)
+            bool available=free && Application.isFocused && Stack.HandTool(InHand) &&
+                crew.TryGetValue(LocalId,out var player) && !HandsBusy(LocalId,player);
+            if(available && InHand==Item.Spyglass && (RightHeld || !UsingWorkHands))
             {
-                bool held=RightHeld;
-                if(held && Spyglass==null) Spyglass=new SpyglassView(eyes,LocalFace);
-                Spyglass?.Move(held,Time.deltaTime,Bag?.Attire ?? 0);
+                Spyglass??=new SpyglassView(eyes,LocalFace);
+                Spyglass.Move(RightHeld,Time.deltaTime,Options.Fov,Bag?.Attire ?? 0,handMotion);
             }
-            else LowerSpyglass();
+            else Spyglass?.Lower();
+            var tool=available && InHand!=Item.Spyglass && !UsingWorkHands ? InHand : Item.Empty;
+            if(tool!=Item.Empty) ToolView??=new HeldToolView(eyes,LocalFace);
+            ToolView?.Move(tool,Options.Fov,Bag?.Attire ?? 0,handMotion);
             silverReadout.Show(ShowSilver,Silver);
+        }
+
+        // Read the bearing after this frame's mouse turn and ship interpolation.
+        // Camera pitch, recoil and waves must not change the reading.
+        void ShowQuickKeys()
+        {
             if(InventoryOpen) return;
-            if(free && !Resuming && !UsingSpyglass && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
-                inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);
+            float bearing=Mathf.Repeat(display.Heading+command.Yaw,360);
+            if(HeldTool==Item.Compass) ToolView.SetBearing(bearing);
+            if(!StationLocked && !InMenu && !Shipyard.IsOpen && !Resuming && !UsingSpyglass && Bag!=null &&
+                (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
+                inventoryPanel.Quick(Mathf.RoundToInt(bearing)%360);
             else inventoryPanel.Hide();
         }
 

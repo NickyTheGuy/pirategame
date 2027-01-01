@@ -6,7 +6,7 @@ Try `-solo -goodsDrill` for a stocked cargo rack, `-solo -clothingDrill` for spa
 
 ## Coverage and file names
 
-[ItemArt](../Assets/Scripts/ItemArt.cs) uses [91 transparent PNGs](../Assets/Resources/ItemIcons) for 95 entries. The 62 nonempty item types include four garment types. The ten [wardrobe styles](../Assets/Scripts/WardrobeItems.cs) supply 37 variations of those garments alongside the other 58 items. This includes rehearsal gear and the unissued pistol frog. The art does not change what sailors receive.
+[ItemArt](../Assets/Scripts/ItemArt.cs) uses [92 transparent PNGs](../Assets/Resources/ItemIcons) for 96 entries. The 63 nonempty item types include four garment types. The ten [wardrobe styles](../Assets/Scripts/WardrobeItems.cs) supply 37 variations of those garments alongside the other 59 items. This includes rehearsal gear and the unissued pistol frog. The art does not change what sailors receive.
 
 - Clothing uses the style and slot together, as in `CaptainShirt`. Gunner, Carpenter and Surgeon have no issued hat.
 - Four shoe entries reuse the same footwear art as another style. Carpenter uses `DeckShoes`, Yard uses `TarShoes`, and Physician and Privateer use `SurgeonShoes`.
@@ -14,7 +14,7 @@ Try `-solo -goodsDrill` for a stocked cargo rack, `-solo -clothingDrill` for spa
 
 ## Art sources
 
-Codex used OpenAI’s built-in image generator and the game’s item and outfit references for 82 illustrations. The nine weapon icons are Blender Cycles renders of the project’s flintlock, British musket and cutlass studies. The weapon icons and `PrivateerHat` are 1024 × 1024. All others are 512 × 512. The project’s existing asset terms apply. No separate art licence is granted.
+Codex used OpenAI’s built-in image generator and the game’s item and outfit references for 82 illustrations. The hammer is a 512 × 512 rendering of the original hand-tool illustration from the equipment preview. The nine weapon icons are Blender Cycles renders of the project’s flintlock, British musket and cutlass studies. The weapon icons and `PrivateerHat` are 1024 × 1024. All others are 512 × 512. The project’s existing asset terms apply. No separate art licence is granted.
 
 The approved PNGs are independent of the 3D models. [GoodsModels.py](../Tools/GoodsModels.py) and [ExportPistols.py](../Tools/ExportPistols.py) write study images to `Builds/ItemIconStudies`. Keep each PNG’s Unity metadata when replacing reviewed art.
 

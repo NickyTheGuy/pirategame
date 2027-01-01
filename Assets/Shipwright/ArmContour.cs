@@ -16,7 +16,7 @@ namespace PirateGame.Shipwright
                 return;
             }
             if(contour==null) contour=new ArmContour(clothes.Surface);
-            contour.Apply(clothes.Revision);
+            contour.Apply(clothes.Revision,HeldTool==Item.Compass);
         }
 
         void OnDisable() => contour?.Restore();
@@ -40,6 +40,7 @@ namespace PirateGame.Shipwright
             sealed class Side
             {
                 readonly int upper,fore,hand,start;
+                internal int WristIndex=>hand;
                 readonly Transform elbow,wrist;
                 readonly Transform[] bones;
                 readonly Quaternion wristBind;
@@ -169,6 +170,7 @@ namespace PirateGame.Shipwright
                     mesh.name="Crew skin with arm contours";
                     mesh.bindposes=bind;
                     mesh.boneWeights=weights;
+                    mesh.AddBlendShapeFrame("Compass palm",100,CompassPad(vertices,bind[right.WristIndex]),null,null);
                     cut=new Cut { original=source,skin=mesh };
                     cuts.Add(source,cut);
                 }
@@ -185,7 +187,7 @@ namespace PirateGame.Shipwright
                 body.localBounds=bounds;
             }
 
-            internal void Apply(int outfit)
+            internal void Apply(int outfit,bool compass)
             {
                 var current=body.sharedMesh;
                 if(cut==null || (current!=cut.skin && current!=cut.original))
@@ -202,6 +204,10 @@ namespace PirateGame.Shipwright
                 left.Pose();
                 right.Pose();
                 if(current!=cut.skin) Switch(cut.skin,extended);
+                // Cuts are shared. Only the wearer holding the compass uses the pad.
+                int pad=cut.skin.blendShapeCount-1;
+                float weight=compass ? 100 : 0;
+                if(body.GetBlendShapeWeight(pad)!=weight) body.SetBlendShapeWeight(pad,weight);
                 applied=true;
             }
 

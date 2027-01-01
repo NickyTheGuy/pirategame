@@ -138,7 +138,8 @@ namespace PirateGame
             turn=root.localRotation*hinge*face*Upright(right);
         }
 
-        Vector3 Shoulder(float side)=>firstPerson ? new(.228f*side,-.197f,-.057f) : new(.265f*side,1.263f,0);
+        internal static Vector3 CameraShoulder(float side)=>new(.228f*side,-.197f,-.057f);
+        Vector3 Shoulder(float side)=>firstPerson ? CameraShoulder(side) : new(.265f*side,1.263f,0);
 
         // Solve the triangle at the elbow. Bias the bend outboard and let
         // the elbow rise with the hand, even on the return stroke.
@@ -227,8 +228,6 @@ namespace PirateGame
         void FitArm(MaterialPropertyBlock block,Vector3 wrist,Vector3 axis,Vector3 skin,
             Vector3 elbowPoint,float side,float amount,bool sword=false,bool pistol=false,float onStock=0)
         {
-            const float lower=.305f;
-            var line=(elbowPoint-wrist).normalized;
             var shoulder=root.parent.TransformPoint(Shoulder(side));
             if(onStock>0)
             {
@@ -236,6 +235,14 @@ namespace PirateGame
                 float across=Vector3.Dot(shoulder-root.position,root.right);
                 shoulder+=root.right*(Mathf.Max(0,.09f-across)*onStock);
             }
+            PoseArm(block,wrist,axis,skin,elbowPoint,shoulder,amount,sword,pistol);
+        }
+
+        internal static void PoseArm(MaterialPropertyBlock block,Vector3 wrist,Vector3 axis,Vector3 skin,
+            Vector3 elbowPoint,Vector3 shoulder,float amount,bool sword=false,bool pistol=false)
+        {
+            const float lower=.305f;
+            var line=(elbowPoint-wrist).normalized;
             var upper=shoulder-elbowPoint;
             var bendWrist=Quaternion.FromToRotation(skin,line);
             float length=upper.magnitude/((sword ? .634f : .555f)-lower);
