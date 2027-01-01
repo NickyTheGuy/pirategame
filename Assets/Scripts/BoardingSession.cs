@@ -442,6 +442,7 @@ namespace PirateGame
                 firstPerson=new PirateModel(PirateModel.Player,transform,armsOnly:true);
                 boardingArms=firstPerson.FirstPersonArms();
             }
+            firstPerson.RestoreCameraWrists();
             firstPerson.Dress(Bag?.Outfit ?? 0,attire:Bag?.Attire ?? 0,face:LocalFace);
             return firstPerson;
         }
@@ -471,7 +472,7 @@ namespace PirateGame
             if(moving) model.MovePlayer(stride,false);
             else model.Pose(WorkAction,Sea.Time,Time.deltaTime,
                 actionStart:Sea.Time-ActionAboard.Clock);
-            if(local) model.FrameSleeves(eyes.transform,haul:WorkAction==TaskAtSea.Haul ?
+            if(local) model.FrameCaptain(eyes.transform,haul:WorkAction==TaskAtSea.Haul ?
                 Mathf.SmoothStep(0,1,ActionAboard.Clock/.26f) : 0);
         }
 

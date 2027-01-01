@@ -116,6 +116,7 @@ namespace PirateGame.Shipwright
             if(!uniform) pirate.SeatBelt();
             // Skip JackalRig.Resolve and Gait. The existing bend and garment
             // LateUpdates at 10000 and 10100 now see the final leg pose once.
+            pirate.FitArmContours(true);
             pirate.HoldPose();
             return true;
         }
@@ -395,6 +396,7 @@ namespace PirateGame.Shipwright
             if((plants&1)!=0) Adjustment=left.Solve(deck,(Plants&1)==0);
             if((plants&2)!=0) Adjustment=Mathf.Max(Adjustment,right.Solve(deck,(Plants&2)==0));
             Plants=plants;
+            owner.Wardrobe.FinishArms(false,false);
             blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
             // A crewmate can walk into a committed swing after the opening
             // was checked. Clear a passing body with the whole arm. Keep

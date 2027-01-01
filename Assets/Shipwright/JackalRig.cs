@@ -118,6 +118,11 @@ namespace PirateGame.Shipwright
             internal HandHold hold;
             internal Quaternion foreInHand;
             internal Vector3 target,restFore,restHand;
+            internal Vector3 anchor;
+            // A change of wrist angle moves the heel of the palm. Measure the
+            // grip on the handle in both frames before comparing in world space.
+            internal float Gap => Vector3.Distance(hand.position+hand.rotation*anchor,
+                target+hold.turn*anchor);
             bool adjusted;
             internal bool active;
             internal int joinedFrame=-1;
@@ -320,9 +325,33 @@ namespace PirateGame.Shipwright
                 return pole;
             }
 
+            int lastGunFrame=-2;
+            Vector3 gunPole,gunAxis;
+            // When the hands exchange tools, the two possible elbow arcs
+            // can trade places. Carry the bend plane across the shoulder
+            // swing. Keep the wrist destination and both bone lengths.
+            Transform poleFrame;
+            internal Vector3 RoundGun(Transform deck,Vector3 axis,Vector3 pole,float radius)
+            {
+                if(poleFrame==deck && lastGunFrame==Time.frameCount-1 && radius>.014f)
+                {
+                    var prior=Quaternion.FromToRotation(deck.rotation*gunAxis,axis)*(deck.rotation*gunPole);
+                    float angle=Vector3.SignedAngle(prior,pole,axis);
+                    float travel=Time.deltaTime*Mathf.Lerp(1100,675,Mathf.InverseLerp(.025f,.155f,radius));
+                    pole=Quaternion.AngleAxis(Mathf.Clamp(angle,-travel,travel),axis)*prior;
+                    pole=Vector3.ProjectOnPlane(pole,axis).normalized;
+                }
+                poleFrame=deck;
+                lastGunFrame=Time.frameCount;
+                var inv=Quaternion.Inverse(deck.rotation);
+                gunAxis=inv*axis;
+                gunPole=inv*pole;
+                return pole;
+            }
+
             internal void Join(Vector3 elbowBias,float weight=1,float strike=0,float cycle=0,
                 Vector3 chest=default,Vector3 face=default,float elbowTurn=0,Vector3 rodPole=default,float highRod=0,
-                VoyageMotion watch=null,float unstrap=0,float relaxed=0,bool grasp=true)
+                VoyageMotion watch=null,float unstrap=0,float relaxed=0,bool grasp=true,Transform battery=null)
             {
                 if(!active) return;
                 if(lead) Lead();
@@ -392,6 +421,7 @@ namespace PirateGame.Shipwright
                         : watch.SupportBend(axis,pivot,radius,pole,target,hold.turn);
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
+                if(battery) pole=RoundGun(battery,axis,pole,radius);
                 var elbow=pivot+radius*pole;
                 upper.rotation=Quaternion.FromToRotation(arm,elbow-start)*turn;
                 // Share pronation over the arm. Applying the whole turn at
@@ -470,6 +500,7 @@ namespace PirateGame.Shipwright
                     lastRoll=Quaternion.Inverse(torso)*roll;
                     rollFrame=Time.frameCount;
                 }
+                anchor=default;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 joinedFrame=Time.frameCount;
@@ -491,6 +522,7 @@ namespace PirateGame.Shipwright
         {
             if(right) braceWeight=0;
             var sleeve=sleeves[right ? 0 : 1];
+            sleeve.anchor=default;
             sleeve.target=hold.wrist;
             sleeve.hold=hold;
             sleeve.active=true;
@@ -505,6 +537,7 @@ namespace PirateGame.Shipwright
             var frame=grip.rotation*Quaternion.Euler(90,0,0);
             var hold=CombatActor.FitHilt(default,form,right,grip.position,frame,pressure,
                 sleeves[right ? 0 : 1].upper.position);
+            hold.action.hilt=grip;
             hold.action.settle=true;
             hold.action.face=transform.TransformPoint(0,1.65f,.05f);
             hold.action.elbowOffset=transform.TransformDirection(right ? -.12f : .12f,-.52f,-.28f);
@@ -559,7 +592,7 @@ namespace PirateGame.Shipwright
         Transform[] torso;
         Quaternion[] aimed;
 
-        internal void LowerMusket(Item kind,Transform grip,float cradle)
+        internal void LowerMusket(Item kind,Transform grip,float cradle,bool interrupted)
         {
             if(Gear.Kit.Musket!=kind || Gear.Kit.Busy) return;
             // A stock strike slides both hands forward. A bayonet thrust
@@ -572,13 +605,17 @@ namespace PirateGame.Shipwright
                 if(i==0 && cradle>0) hold.Cradle(grip,cradle);
                 return Vector3.Dot(arm.hand.position-hold.wrist,grip.forward);
             }
-            Gear.Lower(grip,cradle,new Vector2(Slide(0,HandShape.Musket),Slide(1,HandShape.Support)));
+            Gear.Lower(grip,cradle,new Vector2(interrupted ? 0 : Slide(0,HandShape.Musket),Slide(1,HandShape.Support)),
+                interrupted ? sleeves[0].hand : null);
             for(int i=0;i<torso.Length;i++) aimed[i]=torso[i].localRotation;
         }
 
-        internal void SeatMusket(Transform grip,float amount)
+        internal void SeatMusket(Transform grip,float amount,Transform heel,float aiming,float recoil)
         {
             gun=grip;
+            buttPoint=heel;
+            shoulderAim=aiming;
+            shoulderKick=.028f*recoil;
             gripAtDraw=grip.position;
             pocketAtDraw=ShoulderPocket;
             seated=amount;
@@ -661,7 +698,7 @@ namespace PirateGame.Shipwright
         internal bool Joined(bool right)
         {
             var s=sleeves[right ? 0 : 1];
-            return s.active && s.hand.localScale==Vector3.one && Vector3.Distance(s.hand.position,s.target)<.002f;
+            return s.active && s.hand.localScale==Vector3.one && s.Gap<.002f;
         }
         // Test the visible joints independently of the target markers. Bend
         // measures the line to the knuckles. Twist measures the turn still
@@ -789,6 +826,7 @@ namespace PirateGame.Shipwright
             if(crew || patrol)rig.hairStyles=patterns.Hair;
             if(crew && !patrol)rig.kits=patterns.Kits;
             foreach(var sleeve in rig.sleeves) sleeve.patrol=patrol;
+            rig.FitArmContours(true);
             return rig;
         }
 
@@ -826,6 +864,7 @@ namespace PirateGame.Shipwright
             torso=new[]{dst["Spine"],dst["Chest"],dst["UpperChest"],dst["Neck"],dst["Head"],
                 dst["RightShoulder"],dst["LeftShoulder"]};
             aimed=new Quaternion[torso.Length];
+            faceBasis=Quaternion.Inverse(torso[4].rotation)*transform.parent.rotation;
             int n=0;
             void Track(string a,string b,string childA=null,string childB=null)
             {
@@ -835,7 +874,7 @@ namespace PirateGame.Shipwright
                 joints[n++]=(from,to,Quaternion.Inverse(from.rotation)*align*to.rotation);
             }
             hips=dst["Hips"];driverHips=src["Hips"];
-            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"],dst["RightUpperArm"]);
+            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"],dst["RightUpperArm"],dst["LeftLowerLeg"]);
             hipOffset=hips.localPosition-hips.parent.InverseTransformPoint(driverHips.position);
             Track("Hips","Hips");
             Track("Chest","Spine");
@@ -868,7 +907,11 @@ namespace PirateGame.Shipwright
         }
 
         int resolvedFrame=-1;
-        internal void HoldPose() => resolvedFrame=Time.frameCount;
+        internal void HoldPose()
+        {
+            // A skipped animation tick still displays the previous corrected pose.
+            resolvedFrame=Time.frameCount;
+        }
 
         // One deterministic solve per rehearsal sample, including paused scrubbing.
         internal void BeginRehearsal(in CombatMotion.Pose pose)
@@ -882,6 +925,7 @@ namespace PirateGame.Shipwright
         {
             sleeves[0].Join(transform.TransformDirection(elbow),1);
             sleeves[1].Join(transform.TransformDirection(-1,-.86f,-.52f),1);
+            FinishArms(sleeves[0].active,sleeves[1].active);
         }
 
         int skinFrames;
@@ -935,6 +979,8 @@ namespace PirateGame.Shipwright
             }
             bool free=!sleeves[0].active && !sleeves[1].active;
             bool authored=Motion && Motion.Render();
+            bool fitted=authored && Motion.StudyActive && !MovingPistol;
+
             foreach(var sleeve in sleeves)
             {
                 // Generic clips key the fingers as well as the arm. They
@@ -978,8 +1024,20 @@ namespace PirateGame.Shipwright
             if(MovingPistol)
             {
                 FitPistol();
+                FinishArms(true,sleeves[1].active || sleeves[1].joinedFrame==Time.frameCount);
                 return;
             }
+            if(fitted)
+            {
+                // The sampled wrist, fingers and the moving rod form a single pose.
+                // An additional reach to the generic hand sockets would undo it.
+                Motion.FinishMusket();
+                Motion.RecordGrip();
+                FitArmContours(true);
+                CheckMusketPose();
+                return;
+            }
+            if(free && !gun && handsUp<0) Gear.ClearRecoveringArm(sleeves[0].upper,sleeves[0].fore,sleeves[0].hand);
             EaseLoadingHand();
             LiftCollar(sleeves[0],torso[5]);
             LiftCollar(sleeves[1],torso[6]);
@@ -1036,7 +1094,7 @@ namespace PirateGame.Shipwright
             if(workDeck)
             {
                 float brace=Mathf.Max(loading.Grip,loading.Push);
-                if(authored && brace>0)
+                if(brace>0)
                 {
                     // The staff rests in the chocks now. Follow the deck
                     // pose at contact, easing back to the clip on release.
@@ -1054,17 +1112,24 @@ namespace PirateGame.Shipwright
                 }
                 // Plant the boots after moving the pelvis. The rack and
                 // muzzle are a stride apart, including during withdrawal.
-                Gait.Serve(loading);
+                MakeRoomForShot();
+                BraceForRecoil();
+                if(authored && Motion.ServingGun) Motion.PlantBattery();
+                else Gait.Serve(workDeck,workPost,loading);
+                // The brace and recoil move the hips after the carry pass.
+                // Re-seat both cases without advancing the grip a second time.
+                Gear.FitBelt(clothes.Worn.ContainsKey("Coat"),authored ? Motion.Crouch : Gait.Crouch,loading.Across);
                 // A rigid staff has two constraints. Obtain both from the
                 // same pose before either elbow or wrist is solved.
                 var ramRight=WorkGun(1);
                 var ramLeft=WorkGun(-1);
                 if(authored && brace==0 && (ramRight!=Vector3.zero || ramLeft!=Vector3.zero)) CounterReach();
-                if(ramRight!=Vector3.zero) { sleeves[0].Join(ramRight); FreeArm(true); }
-                if(ramLeft!=Vector3.zero) { sleeves[1].Join(ramLeft); FreeArm(false); }
+                if(ramRight!=Vector3.zero) { sleeves[0].Join(ramRight,battery:workDeck); FreeArm(true); }
+                if(ramLeft!=Vector3.zero) { sleeves[1].Join(ramLeft,battery:workDeck); FreeArm(false); }
                 workDeck=null;
             }
             bool temporaryRight=false,temporaryLeft=false;
+            if(!authored && gun && seated>0 && braceWeight<=0) FinishShoulder();
             if(authored && Motion.DrawingSteel) Motion.PassGuard();
             if(authored && Motion.Take(true,sleeves[0].hand,out var rightHold,
                 Gear.Reaching && sleeves[0].active && Motion.BeltTransfer ? sleeves[0].hold : null))
@@ -1103,8 +1168,11 @@ namespace PirateGame.Shipwright
                     authored && Motion.RifleGrip ? Motion : null,unstrap);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt,
-                    watch:authored && Motion.RifleGrip ? Motion : null);
+                    new Vector3(-.18f,-1,-.23f),Gear.SupportElbow,carry)),bias*leftCatch,strike,cycle,chestAt,faceAt,
+                    watch:authored && Motion.RifleGrip ? Motion : null,
+                    battery:loadingPistol ? transform : null);
+            FinishArms(sleeves[0].active || sleeves[0].joinedFrame==Time.frameCount,
+                sleeves[1].active || sleeves[1].joinedFrame==Time.frameCount);
             if(authored) Motion.RecordGrip();
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);
@@ -1115,10 +1183,45 @@ namespace PirateGame.Shipwright
         // Reach the actual shaft in deck space after the pose has been copied.
         GunLoading loading;
         Transform workDeck;
-        internal void AtGun(Transform deck,in GunLoading pose)
+        Vector3 workPost;
+        internal void AtGun(Transform deck,Vector3 post,in GunLoading pose)
         {
             workDeck=deck;
+            workPost=post;
             loading=pose;
+        }
+
+        // Give the charge room between the worker and the muzzle. Set the
+        // weight on the outside boot and uncoil as the ball leaves the palm.
+        void MakeRoomForShot()
+        {
+            float t=loading.Time;
+            if(t<1.065f) return;
+            float Ease(float start,float end)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
+            float load=Ease(1.065f,1.50f)-.76f*Ease(1.79f,2.30f)-.24f*Ease(2.30f,2.69f);
+            var facing=workDeck.rotation*loading.Facing;
+            var lift=workDeck.up;
+            if(loading.Pirate && t>6.5f)
+            {
+                // Let the knees take the drop during runout. The base
+                // stroke supplies most of the forward lean.
+                var shoulder=Ease(6.705f,6.932f)-Ease(7.73f,7.95f);
+                var side=facing*Vector3.right;
+                torso[0].rotation=Quaternion.AngleAxis(10*shoulder,side)*torso[0].rotation;
+                torso[3].rotation=Quaternion.AngleAxis(-5*shoulder,side)*torso[3].rotation;
+                return;
+            }
+            // Clear the powder box and the hanging fuse on the way to the rack.
+            if(loading.Pirate && t>2.32f && t<3.08f)
+                hips.position-=facing*Vector3.forward*(.162f*(Ease(2.32f,2.58f)-Ease(2.657f,3.08f)));
+            if(t>2.69f) return;
+            hips.position+=load*(-.184f*(facing*Vector3.forward)+.019f*lift);
+            // The default stance arrives more upright. Lean into the scoop
+            // before the ball leaves the rack so the elbow can stay bent.
+            float scoop=!Motion && loading.Pirate ? Ease(1.16f,1.395f)-Ease(1.445f,1.68f) : 0;
+            var pitch=Quaternion.AngleAxis(-18.5f*load+13*scoop,facing*Vector3.right);
+            torso[0].rotation=pitch*torso[0].rotation;
+            torso[3].rotation=Quaternion.AngleAxis(12*load,facing*Vector3.right)*torso[3].rotation;
         }
 
         internal Vector3 ShaftContact(bool right)
@@ -1145,13 +1248,14 @@ namespace PirateGame.Shipwright
             float t=loading.Time;
             float Ramp(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             float cup=lead ? 1-Ramp(2.32f,2.98f) : 0;
-            float weight=lead ? Ramp(1.16f,GunLoading.Offer) : Ramp(2.37f,2.98f);
-            weight*=1-Ramp(GunLoading.SetDown,GunLoading.SetDown+.17f);
+            float weight=lead ? Ramp(1.146f,GunLoading.Offer-.054f) : Ramp(2.32f,2.754f);
+            weight*=1-Ramp(GunLoading.SetDown+.05f,GunLoading.SetDown+.178f);
             // Lift the reaching wrist over the near fall before scooping
             // the ball. The free hand clears it later, on the way to the staff.
             float guard=lead ? Ramp(.95f,1.24f)-Ramp(1.26f,1.51f)
                 : Ramp(.76f,1.35f)-Ramp(2.13f,2.49f);
-            if(weight<=0 && loading.Push<=0 && guard<=0) return default;
+            float over=Ramp(6.55f,6.682f)-Ramp(6.764f,6.932f);
+            if(weight<=0 && loading.Push<=0 && guard<=0 && over<=0) return default;
             var axis=workDeck.rotation*loading.Axis;
             var along=axis*Vector3.forward*(-sign*loading.Side);
             var forward=workDeck.rotation*loading.Facing*Vector3.forward;
@@ -1162,48 +1266,94 @@ namespace PirateGame.Shipwright
             var point=workDeck.TransformPoint(loading.Handle(sign));
             float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
             point+=up*(.055f*open+.085f*(1-weight));
-            var grip=HandHold.Wrapped(point,facing,right,HandShape.Load);
-            if(weight>0 && cup<1) arm.RollOnShaft(ref grip,point,along,-up);
-            grip.open=Mathf.Lerp(.093f,.82f,open);
+            // Fit the 48 mm rammer until the palm switches to the heave.
+            var grip=HandHold.Wrapped(point,facing,right,loading.Push>0 ? HandShape.Load : HandShape.Staff);
+            if(weight>0 && cup<1)
+            {
+                var aligned=grip;
+                arm.RollOnShaft(ref aligned,point,along,-up);
+                float roll=Ramp(2.806f,3.029f)-Ramp(6.50f,6.67f);
+                grip.wrist=Vector3.Lerp(grip.wrist,aligned.wrist,roll);
+                grip.turn=Quaternion.Slerp(grip.turn,aligned.turn,roll);
+            }
+            float release=Ramp(GunLoading.SetDown,GunLoading.SetDown+.053f);
+            grip.open=Mathf.Max(.82f*open,.95f*release);
+            grip.staff=Ramp(2.86f,3.135f)-Ramp(6.559f,6.647f);
             if(cup>0)
             {
                 var ball=workDeck.TransformPoint(loading.Ball);
                 var under=Quaternion.LookRotation(forward+up*.06f,-along);
                 var lift=HandHold.Wrapped(ball,under,right,HandShape.Shot);
+                // Aim the hand and forearm together around the shot center.
+                // The elbow follows the cup as it moves past the muzzle.
+                var previous=arm.centre;
+                arm.centre=ball;
+                var away=workDeck.rotation*loading.PushAxis*loading.Side;
+                var guide=-up*.37f+transform.right*sign;
+                arm.TakeAtPoint(ref lift,1,Vector3.Slerp(guide,away-up*.22f,Ramp(1.69f,2.19f)));
+                arm.centre=previous;
                 grip.wrist=Vector3.Lerp(grip.wrist,lift.wrist,cup)+up*(.115f*4*cup*(1-cup));
                 grip.turn=Quaternion.Slerp(grip.turn,lift.turn,cup);
                 // Roll out of the cup with loose fingers before taking the staff.
                 if(cup>=.50f) { grip.shape=HandShape.Shot; grip.load=0; }
-                grip.open=Mathf.Lerp(grip.open,0,cup)+.52f*4*cup*(1-cup);
+                grip.open=Mathf.Lerp(grip.open,0,cup)+.6f*4*cup*(1-cup);
                 grip.open=Mathf.Clamp01(grip.open);
             }
             grip.wrist=Vector3.Lerp(arm.hand.position+up*(.185f*guard),grip.wrist,weight);
+            if(loading.Pirate)
+            {
+                var across=workDeck.rotation*loading.PushAxis*loading.Side;
+                float back=lead ? Ramp(2.297f,2.565f)-Ramp(2.59f,2.98f) :
+                    Ramp(2.24f,2.533f)-Ramp(2.609f,2.926f);
+                grip.wrist+=back*(across*(lead ? .214f : .25f)+up*.03f);
+                if(lead)grip.wrist+=workDeck.rotation*loading.PushForward*
+                    (.104f*(Ramp(2.353f,2.435f)-Ramp(2.51f,2.69f)))-up*
+                    (.064f*(Ramp(2.308f,2.424f)-Ramp(2.49f,2.612f)));
+                grip.wrist+=up*.023f*(Ramp(2.56f,2.787f)-Ramp(2.889f,3.133f));
+                grip.wrist+=(across*(lead ? .043f : .008f)+up*.031f)*
+                    (Ramp(2.806f,3.004f)-Ramp(3.139f,3.31f));
+                grip.wrist+=(across*(lead ? .019f : .023f)+up*(lead ? .049f : .012f))*
+                    (Ramp(6.5f,6.558f)-Ramp(6.573f,6.65f));
+            }
             grip.turn=Quaternion.Slerp(arm.hand.rotation,grip.turn,weight);
+            if(over>0)
+            {
+                // Let both hands clear the chocks before coming over the axle.
+                var bore=workDeck.rotation*loading.PushForward;
+                var away=workDeck.rotation*loading.PushAxis*loading.Side;
+                var free=arm.upper.position+bore*(lead ? -.078f : .088f)-up*.268f-away*(lead ? .079f : .169f);
+                grip.wrist=Vector3.Lerp(grip.wrist,free,over);
+                grip.turn=Quaternion.Slerp(grip.turn,Quaternion.LookRotation(-up, bore-.4f*away)*Quaternion.Inverse(arm.palmFrame),over);
+            }
             grip.open=Mathf.Lerp(1,grip.open,weight);
             if(loading.Push>0)
             {
                 var face=Quaternion.LookRotation(workDeck.rotation*loading.PushForward,up);
                 var cheek=workDeck.TransformPoint(loading.Cheek(sign));
                 var run=workDeck.rotation*loading.PushForward;
-                var palm=Quaternion.LookRotation(run+up*(lead ? .43f : .98f),cheek-arm.upper.position);
+                var palm=loading.Pirate ? Quaternion.LookRotation(run*.19f-up,run+face*Vector3.right*(sign*.26f)) :
+                    Quaternion.LookRotation(run+up*(lead ? .43f : .98f),cheek-arm.upper.position);
                 if(arm.tool)
                 {
                     // Preserve the spread thumb and pressure fingers of
                     // this heave, including the mirror on the other cheek.
                     grip.authored=loading.Push;
                 }
+                else if(loading.Pirate) grip.press=loading.Push;
                 var rotation=palm*Quaternion.Inverse(arm.palmFrame);
                 var wrist=cheek-rotation*arm.pad;
                 float push=loading.Push;
-                float arcWidth=lead && arm.tool ? .012f : .05f;
-                var arc=face*new Vector3(arcWidth*loading.Side,.255f,-.09f);
+                // Round the wheel with the low hand before the palm settles.
+                bool overWheel=lead && loading.Pirate;
+                float arcWidth=overWheel ? .022f : lead ? .012f : .05f;
+                var arc=face*new Vector3(arcWidth*loading.Side,overWheel ? .238f : .255f,-.09f);
                 grip.wrist=Vector3.Lerp(grip.wrist,wrist,push)+arc*(4*push*(1-push));
                 grip.turn=Quaternion.Slerp(grip.turn,rotation,push);
                 grip.open=Mathf.Lerp(grip.open,1,push);
             }
             // Keep a free reach inside the sleeve's span on the first
             // approach to the shot and while stepping away from the staff.
-            if(weight<1 && loading.Push==0)
+            if((weight<1 || t<GunLoading.Offer || t>2.33f && t<3.36f || t>6.5f) && loading.Push==0)
             {
                 var reach=grip.wrist-arm.upper.position;
                 float length=Vector3.Distance(arm.upper.position,arm.fore.position)+
@@ -1224,13 +1374,13 @@ namespace PirateGame.Shipwright
             var fingers=grip.turn*arm.palmFrame*Vector3.up;
             var straight=grip.wrist-fingers*Vector3.Distance(arm.hand.position,arm.fore.position);
             var bend=straight-arm.upper.position;
-            pole=Vector3.Lerp(pole.normalized,bend.normalized,weight*(1-cup)*(1-loading.Push));
+            pole=Vector3.Lerp(pole.normalized,bend.normalized,weight*(1-loading.Push)+.81f*loading.Push*(loading.Pirate ? 1 : 0));
             if(!arm.tool)
             {
                 float engaged=Mathf.Clamp01(weight+guard+loading.Push);
-                float free=lead ? 1-Ramp(2.73f,3.01f) : 0;
+
                 arm.Join(pole,engaged,
-                    relaxed:engaged*(1-loading.Push)*(1-weight+free*weight));
+                    relaxed:engaged*(1-loading.Push)*(1-weight),battery:workDeck);
                 FreeArm(right);
                 return default;
             }
@@ -1240,7 +1390,7 @@ namespace PirateGame.Shipwright
         internal float ContactError(bool right)
         {
             var s=sleeves[right ? 0 : 1];
-            return s.active ? Vector3.Distance(s.hand.position,s.target) : 0;
+            return s.active ? s.Gap : 0;
         }
         internal Vector3 PalmAxis(bool right) => sleeves[right ? 0 : 1].hand.up;
         internal Vector3 PalmAt(bool right) => sleeves[right ? 0 : 1].hand.position;
@@ -1264,7 +1414,7 @@ namespace PirateGame.Shipwright
                 mannequin=Spawn();
                 mannequin.gameObject.name="Wardrobe inspection";
                 var bones=mannequin.clothes.Surface.bones.ToDictionary(b=>b.name);
-                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"],bones["RightUpperArm"]);
+                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"],bones["RightUpperArm"],bones["LeftLowerLeg"]);
                 foreach(string side in new[]{"Left","Right"})
                 {
                     var arm=bones[side+"UpperArm"];

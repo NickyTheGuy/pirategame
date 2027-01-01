@@ -100,6 +100,24 @@ namespace PirateGame
             if(model==null) return at;
             var meet=model.Root.position+model.Root.up*1.45f+model.Root.forward*.45f;
             meet=BetweenBlades(source,model,meet);
+            if(source!=null && model.BladeDrawn)
+            {
+                // Two hires can hit the same guard in one beat. Catch the
+                // second cut on the blade that's already raised.
+                if(model.Contact.Defending && model.Contact.Weight>0)
+                    meet=model.StrongOfGuard(meet,.54f*model.Contact.Weight);
+
+                // A clash inside the shoulder can flip the defending sword.
+                // Leave a forearm's length in front of the chest. The two
+                // weapons and the sparks all use the same point.
+                var root=model.Root;
+                if(Vector3.ProjectOnPlane(meet-root.position,root.up).sqrMagnitude<.28f*.28f)
+                {
+                    meet=model.StrongOfGuard(meet,.34f);
+                    float ahead=Vector3.Dot(meet-root.position,root.forward);
+                    meet+=root.forward*Mathf.Max(0,.34f-ahead);
+                }
+            }
             if(Melee.Hitstop && source!=null && source.BladeDrawn && model.MusketDrawn)
                 stoppedBy=model.Wardrobe?.Motion;
             if(Melee.Hitstop && returning is { Visible:true } && model.MusketDrawn &&

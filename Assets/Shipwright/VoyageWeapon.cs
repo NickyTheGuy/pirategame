@@ -19,19 +19,22 @@ namespace PirateGame.Shipwright
         Transform handWeapon;
         int weaponOn=-1;
 
-        internal void WeaponGrip(Transform grip)
+        internal void WeaponGrip(Transform grip,FirearmView display,float pitch)
         {
             weaponOn=Time.frameCount;
             handWeapon=grip;
+            rifleDisplay=display;
+            riflePitch=pitch;
         }
         internal Transform GrippedGun=>drawnOn==requested ?
             weaponOn==requested ? handWeapon : null : model.DeckGun;
         internal bool RifleGrip=>Stack.IsMusket(held) && GrippedGun && GrippedGun.gameObject.activeInHierarchy;
 
         internal void Weapon(Item kind,float drawn,float brace,float sinceShot,float cycle,
-            float shoulder,float crouched,bool isAxe)
+            float shoulder,float crouched,bool isAxe,float pitch)
         {
             if(drawnOn==requested) return;
+            riflePitch=pitch;
             held=kind; draw=drawn; guard=brace; remain=attack=cut=0;
             axe=isAxe; shot=sinceShot; reload=cycle; aim=shoulder; knee=crouched;
             blow=model.Impact; contact=model.Contact;

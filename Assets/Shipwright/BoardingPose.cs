@@ -39,13 +39,11 @@ namespace PirateGame.Shipwright
             lowerL=SleeveBone(foreL);
             upperR=SleeveBone(armR);
             lowerR=SleeveBone(foreR);
-            body.bones=bones;
             bool Sleeve(int v) => arm[weights[v].boneIndex0];
             // Drop the seam's residual chest influence on the cropped mesh.
             for(int i=0;i<weights.Length;i++)
                 if(Sleeve(i) && weights[i].weight1>0 && !arm[weights[i].boneIndex1])
                     weights[i]=new BoneWeight { boneIndex0=weights[i].boneIndex0,weight0=1 };
-            mesh.boneWeights=weights;
             var kept=new System.Collections.Generic.List<int>();
             // Player.fbx places the sleeve on tile (2,1) of the hide
             // material. Put that fabric with the cuff on this copy only,
@@ -84,14 +82,17 @@ namespace PirateGame.Shipwright
                 }
             foreach(int v in cloth) if(uv[v].x>=.5f) uv[v]-=new Vector2(.5f,.25f);
             mesh.uv=uv;
+            // Finish filtering with the original arm indices before introducing
+            // the camera-only wrist transforms.
+            BindCameraWrists(mesh,bones,weights);
             mesh.UploadMeshData(true);
             body.sharedMesh=mesh;
             return mesh;
         }
 
         // The stabilized eye doesn't roll or fold with the character's spine.
-        // Fit the upper sleeve to the bottom of that view. The real wrists
-        // and finger bones stay exactly where the full-body solve put them.
+        // Fit the upper sleeve to the bottom of that view without moving
+        // the fingers off their contact points.
         internal void FrameSleeves(Transform eye,float spread=0,float haul=0,float brace=0,float lean=0)
         {
             void Fit(int side,Transform upper,Transform lower,Joint arm,Joint fore,Joint hand)
@@ -111,7 +112,13 @@ namespace PirateGame.Shipwright
                 // Use the original sleeve length even when the wrist moves.
                 var forearm=fore.bone.TransformVector(side>0 ? restHandL : restHandR);
                 float amount=Mathf.Lerp(.76f,.26f,Mathf.InverseLerp(.25f,.57f,toWrist.magnitude))+spread*.16f;
-                var elbow=wrist-(toWrist.normalized-bend*amount).normalized*forearm.magnitude;
+                // The elbow can swing around a fixed grip. Keep the wrist
+                // in the hand's plane before aiming the cuff at that elbow.
+                // Roll() then distributes twist without moving the fingers.
+                var palm=HandFrame(side)*Vector3.down;
+                var toward=(toWrist.normalized-bend*amount).normalized;
+                var line=Vector3.RotateTowards(palm,toward,24*Mathf.Deg2Rad,0);
+                var elbow=wrist-line*forearm.magnitude;
                 var sleeve=fore.bone.position-arm.bone.position;
                 upper.SetPositionAndRotation(shoulder,Quaternion.FromToRotation(sleeve,elbow-shoulder)*arm.bone.rotation);
                 float scale=arm.bone.lossyScale.x/Root.lossyScale.x;
@@ -124,6 +131,7 @@ namespace PirateGame.Shipwright
             }
             Fit(1,upperL,lowerL,armL,foreL,handL);
             Fit(-1,upperR,lowerR,armR,foreR,handR);
+            PoseCameraWrists();
         }
 
         // Rest the shank over the nearest turn of the chain so the outer
@@ -160,13 +168,18 @@ namespace PirateGame.Shipwright
             }
             else if(chain) turn=FitGrip(arm,fore,hand,side,grip,turn,ref pole);
             var wrist=grip-turn*Palm(side)*Root.localScale.x;
-            if(pirate && pirate.Motion && (overRack || chain) && weight>0 && weight<1)
+            bool castReach=cameraL!=null && side>0 && overRack;
+            float transit=castReach ? Ease(weight,0,.22f)*(1-Ease(weight,.74f,1)) : 0;
+            if((castReach || pirate && pirate.Motion && (overRack || chain)) && weight>0 && weight<1)
             {
                 // Blending the joint rotations alone sweeps a half-open
                 // hand through the rack. Lift the wrist over the iron first
                 // and then reach forward. Reverse the arc after release.
                 var via=chain ? new Vector3(.333f*side,1.35f,-.018f) : side>0 ?
                     new Vector3(.126f,1.426f,-.074f) : new Vector3(-.374f,1.21f,-.052f);
+                // The eye sits forward of the shoulders. Approach the hook
+                // from below with the forearm still in front of the chest.
+                if(castReach) via=new Vector3(.34f,1.184f,.258f);
                 via.y-=Root.position.y;
                 var middle=Root.position+Root.rotation*via;
                 var start=hand.bone.position;
@@ -179,6 +192,9 @@ namespace PirateGame.Shipwright
             }
             Bend(arm.bone,fore.bone,hand,wrist,pole,turn,weight);
             Relax(side,rail || chain ? 55 : 42+13*rackGrip);
+            // In the middle of the reach the camera elbow has a separate
+            // pole. Follow the grip turn, then settle back onto the shaft.
+            if(transit>0) hand.bone.rotation=Quaternion.Slerp(hand.bone.rotation,turn*hand.RestInModel,transit);
             Shape(side,100*curl,tight);
         }
 

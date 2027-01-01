@@ -9,7 +9,7 @@ namespace PirateGame
         // and shared wardrobe keep the original skeleton.
         sealed class Cuffs
         {
-            readonly Transform right,left;
+            readonly Transform right,left,rightHem,leftHem;
 
             internal Cuffs(CombatActor actor)
             {
@@ -22,6 +22,8 @@ namespace PirateGame
                 actor.Rig.Clothes.AllowGatheredSleeves();
                 right=Insert(actor.Elbow);
                 left=Insert(actor.OffElbow);
+                rightHem=Insert(actor.Elbow.Find("RightHand")," Hem");
+                leftHem=Insert(actor.OffElbow.Find("LeftHand")," Hem");
                 foreach(var cloth in actor.Rig.Clothes.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
                     if(cloth.name=="Emerald-Signet")
@@ -42,6 +44,8 @@ namespace PirateGame
                     {
                         if(bones[i]==actor.Elbow) bones[i]=right;
                         if(bones[i]==actor.OffElbow) bones[i]=left;
+                        if(bones[i]==rightHem.parent) bones[i]=rightHem;
+                        if(bones[i]==leftHem.parent) bones[i]=leftHem;
                     }
                     cloth.bones=bones;
                 }
@@ -50,6 +54,15 @@ namespace PirateGame
             internal void Set(CombatActor actor,bool main,bool longGun)
             {
                 var bone=main ? right : left;
+                // A loose coat folds at the elbow without twisting through a
+                // half-turn when a fencer rolls the hand. Keep the sleeve seam
+                // aligned with the upper arm, including the last linen ring.
+                // The palm and its grip keep the full turn.
+                var bind=main ? actor.lowerRest : actor.offLowerRest;
+                var upper=Quaternion.Inverse(bone.parent.localRotation)*bind;
+                bone.localRotation=Quaternion.FromToRotation(upper*Vector3.up,Vector3.up)*upper;
+                var hem=main ? rightHem : leftHem;
+                hem.rotation=Quaternion.FromToRotation(bone.up,hem.parent.up)*bone.rotation;
                 var fore=actor.Rig.PalmAt(main)-bone.parent.position;
                 float angle=Vector3.Angle(actor.Rig.PalmAxis(main),fore);
                 float bend=SmoothStep(0,1,InverseLerp(12,60,angle));

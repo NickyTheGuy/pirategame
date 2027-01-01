@@ -79,8 +79,8 @@ namespace PirateGame.Shipwright
         float hookTurn;
         internal bool ThrowingHook => Id==40 && age>.78f;
         GunLoading cannon;
-        Quaternion attendTurn;
-        Vector3 attendStep;
+        Quaternion attendTurn,attendFacing;
+        Vector3 attendStep,attendLanding;
 
         internal bool Treat(float t,Vector3 face,Quaternion yaw,float lean)
         {
@@ -93,8 +93,12 @@ namespace PirateGame.Shipwright
             attendTurn=turn*Quaternion.Inverse(root.rotation);
             // A player can start farther out than the ship's physician.
             // Set the leading knee near the shoulder while the back toe trails.
-            float space=offset.magnitude-.82f;
-            attendStep=turn*Vector3.forward*(Mathf.Clamp(space,-.18f,.56f)*lean);
+            float space=Mathf.Clamp(offset.magnitude-.82f,-.18f,.56f);
+            attendStep=turn*Vector3.forward*(space*lean);
+            // The lead boot steps onto its final plank before the torso
+            // finishes leaning across the patient.
+            attendFacing=yaw*Quaternion.Inverse(turn);
+            attendLanding=yaw*Vector3.forward*space;
             return true;
         }
 
@@ -221,6 +225,11 @@ namespace PirateGame.Shipwright
                 // During a hand-off follow the actual grip that is being
                 // released until its pressure has completely faded out.
                 hold.wrist=Vector3.Lerp(previous?.wrist ?? wrist.position,hold.wrist,amount);
+                // Reach over the rack with an open elbow. The original straight
+                // interpolation squeezes the feed hand against the near shoulder.
+                // Start and end at the same free pose and moving chain grip.
+                if(!right && Id==40)
+                    hold.wrist+=root.forward*(.14f*4*amount*(1-amount));
                 hold.turn=Quaternion.Slerp(previous?.turn ?? wrist.rotation,hold.turn,amount);
                 hold.open=Mathf.Lerp(1,hold.open,amount);
                 if(Id is 60 or 61 or 62 or 63 && workStamp==serial)

@@ -213,7 +213,10 @@ namespace PirateGame
             {
                 // Set the palm outside the brass hoop so the three
                 // middle pads can roll under its lower arc.
-                var grip=centre+frame*(small ? new Vector3(side*.29f,.027f,.005f) : Vector3.right*(side*.401f));
+                // The rope rises towards its ends. Seat the fingers under
+                // the rising arc, clear of the strand nearest the sleeve.
+                var grip=centre+frame*(small ? new Vector3(side*.286f,.031f,-.005f) :
+                    new Vector3(side*.3985f,-.0125f,.011f));
                 grip+=frame*new Vector3(0,small ? .047f : .107f,small ? -.132f : -.24f)*(1-parcelCurl);
                 Vector3 free;
                 if(delivering)
@@ -234,7 +237,10 @@ namespace PirateGame
                 var toward=grip-eye.position;
                 float distance=toward.magnitude;
                 float reach=parcelReach*(1-.47f*EaseParcel(distance,1.06f,1.84f));
-                var stop=eye.position+Vector3.ClampMagnitude(toward,.895f);
+                // Leave room for the far hand to follow a little deck roll
+                // once both grips are seated.
+                float range=!small && !puttingDown ? .895f+.012f*EaseParcel(parcelAge,.81f,.96f) : .895f;
+                var stop=eye.position+Vector3.ClampMagnitude(toward,range);
                 palm=Vector3.Lerp(free,stop,reach);
                 palm+=eye.right*(.109f*4*reach*(1-reach)*side);
                 if(delivering && reach>0)
@@ -261,7 +267,7 @@ namespace PirateGame
                     // goes past one palm. Follow the corner onto its face.
                     var p=Quaternion.Inverse(frame)*(palm-centre);
                     float slack=Mathf.Max(EaseParcel(distance,.895f,.995f),1-EaseParcel(reach,.69f,.97f));
-                    float width=(small ? .255f : .401f)+.039f*slack;
+                    float width=(small ? .255f : .3985f)+.039f*slack;
                     float extent=Mathf.Max(Mathf.Abs(p.x)/width,Mathf.Abs(p.z)/(small ? .243f : .389f));
                     if(extent<1)
                     {
@@ -275,14 +281,12 @@ namespace PirateGame
                     // Reach around the case, keeping the spread fingers off
                     // the near corners until they can roll onto the rope.
                     var p=Quaternion.Inverse(frame)*(palm-centre);
-                    float width=(small ? .255f : .401f)+(small ? .010f : .008f)*EaseParcel(distance,.895f,.986f);
+                    float width=(small ? .255f : .3985f)+(small ? .010f : .008f)*EaseParcel(distance,.895f,.986f);
                     float edge=small ? .182f : .337f;
                     float overlap=1-EaseParcel(Mathf.Abs(p.z),edge,edge+.14f);
                     palm+=frame*Vector3.right*(side*overlap*Mathf.Max(0,width-side*p.x));
                 }
                 var wrap=small ? frame*Quaternion.Euler(10.5f,12*side,25*side) : frame;
-                var hold=wrap*Quaternion.Euler(-9,0,-side*12);
-                turn=Quaternion.Slerp(eye.rotation*Quaternion.Euler(-28,side*12,-side*36),hold,reach);
                 float pressure=EaseParcel(reach,.70f,1)*parcelCurl*(1-EaseParcel(distance,.895f,1.09f));
                 // Let the fingers slide free of a brass ring before opening
                 // the palm. Over a close lid, bring the open hands up earlier.
@@ -305,6 +309,7 @@ namespace PirateGame
                     // A turn beside the shelf can extend the far arm again.
                     // Keep both hands seated once the lift has settled.
                     clear*=1-EaseParcel(parcelAge,.81f,.96f);
+                    if(!small) pressure*=1-EaseParcel(clear,.0001f,.021f);
                     palm+=frame*new Vector3(side*clear,-(small ? .12f : .6f)*clear,0);
                 }
                 else if(!small)
@@ -313,6 +318,11 @@ namespace PirateGame
                     float back=delivering ? .022f*EaseParcel(distance,.895f,.916f)*(1-EaseParcel(parcelAge,.127f,.20f)) : 0;
                     palm+=frame*new Vector3(side*(slip+back),-.6f*slip-.5f*back,0);
                 }
+                // Lead with the fingertips, keeping the cuff outside the
+                // near strand until the fingers come up beneath the rope.
+                var hold=wrap*(small ? Quaternion.Euler(-52,-5*side,-18*side) :
+                    Quaternion.Euler(-36,-10*side*(1-pressure),-7*side));
+                turn=Quaternion.Slerp(eye.rotation*Quaternion.Euler(-28,side*12,-side*36),hold,reach);
                 curl=34+66*pressure;
             }
             Arm(1,out var right,out var rTurn,out float rCurl);

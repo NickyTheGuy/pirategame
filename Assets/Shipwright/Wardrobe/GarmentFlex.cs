@@ -1,4 +1,4 @@
-﻿namespace PG.CrewBases1710 {
+namespace PG.CrewBases1710 {
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -11,6 +11,11 @@ public sealed class GarmentFlex : MonoBehaviour {
     public int LastFrame {get;private set;}=-1;
     public int GarmentCount {get;private set;}
     MasterBendDriver bends;
+    readonly SashFold fold=new();
+    SkinnedMeshRenderer slops;
+    int seat;
+    TrouserFold.Compression[] calves;
+    readonly GarmentLift[] lift=new GarmentLift[2];
     // This driver owns the FlexL / FlexR channels. Group them by bend
     // angle so unchanged stops need no renderer calls.
     readonly List<int[]> channels=new();
@@ -43,6 +48,13 @@ public sealed class GarmentFlex : MonoBehaviour {
     void Awake(){
         bends=GetComponent<MasterBendDriver>();
         foreach(var r in GetComponentsInChildren<SkinnedMeshRenderer>(true)){
+            if(r.name=="Striped-Slops"){
+                seat=r.sharedMesh.GetBlendShapeIndex(TrouserFold.Open);
+                if(seat>=0){
+                    slops=r;
+                    calves=TrouserFold.Calves(r,seat);
+                }
+            }
             var map=Channels(r.sharedMesh);
             if(map==null)continue;
             channels.Add(map);
@@ -79,10 +91,11 @@ public sealed class GarmentFlex : MonoBehaviour {
             worn.Clear();
             for(int i=0;i<garments.Count;i++)
                 if(garments[i].enabled)worn.Add(i);
+            fold.Dress(GetComponent<CrewWardrobe>(),garments,kit);
             dirty=false;
         }
         LastFrame=Time.frameCount;
-        if(worn.Count==0)return;
+        if(worn.Count==0 && !(slops && slops.enabled))return;
         foreach(int i in worn){
             var current=garments[i].sharedMesh;
             if(current==lastMesh[i])continue;
@@ -93,7 +106,7 @@ public sealed class GarmentFlex : MonoBehaviour {
             var rotation=bends.Hip(side);
             if(!refresh && rotation.Equals(previous[side]))continue;
             previous[side]=rotation;
-            float angle=Quaternion.Angle(bends.HipBind(side),rotation);
+            float angle=lift[side].Angle(bends,side,rotation);
             // Only the two endpoints of the current interval can contribute.
             // Still visit every old channel to release it on a large step.
             int upper=1;
@@ -120,6 +133,8 @@ public sealed class GarmentFlex : MonoBehaviour {
                 }
             }
         }
+        fold.Pose(lift[0],lift[1],values);
+        TrouserFold.Pose(slops,seat,lift[0],lift[1],calves);
     }
 }
 

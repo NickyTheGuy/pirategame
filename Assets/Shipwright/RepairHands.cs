@@ -226,22 +226,29 @@ namespace PirateGame.Shipwright
             float tip=S(t,.538f,.79f)-S(t,.815f,.995f);
             float support=S(t,.228f,.468f)-S(t,.868f,.99f);
             float check=S(t,.44f,.525f)-S(t,.525f,.614f);
-            var hand=eyes.TransformPoint(.221f-.141f*lift-.031f*tip,
-                -.308f-.064f*dip+.421f*lift+.079f*tip+.013f*check-.42f*down,.491f+.052f*lift+.026f*tip);
-            var level=eyes.rotation*Quaternion.Euler(0,82*tip,-6*lift+4*check);
-            var handle=level*Quaternion.Euler(-9+4*lift+29*tip,0,0);
+            var hand=eyes.TransformPoint(.221f-.141f*lift+.083f*tip,
+                -.308f-.064f*dip+.421f*lift-.046f*tip+.013f*check-.42f*down,.491f+.052f*lift-.095f*tip);
+            // Empty over the side. The bail swings towards the holder as
+            // the other palm rolls the base up and away, clear of the cuff.
+            var level=eyes.rotation*Quaternion.Euler(0,-6*tip,-6*lift+4*check-93*tip);
+            var handle=level*Quaternion.Euler(-9+4*lift-48*tip,0,0);
             var hinge=hand-handle*top;
             bail.SetPositionAndRotation(hinge,handle);
-            var angle=level*Quaternion.Euler(-11-11*dip+3*lift+115*tip,0,0);
+            var angle=level*Quaternion.Euler(-11-11*dip+3*lift+24*tip,0,0);
             pail.SetPositionAndRotation(hinge-angle*Vector3.up*.068f,angle);
-            var axis=-bail.right;
-            var grasp=Quaternion.LookRotation(axis,eyes.TransformPoint(.31f,-.30f,.01f)-hand);
-            var bottom=pail.TransformPoint(-.086f,-.134f,-.018f);
+            // Grip the near end, and let the wood turn inside the hand as
+            // the pail swings. Aiming the palm at the shoulder would send
+            // the arm through the bail when the pail rolls over.
+            hand+=bail.right*.024f;
+            var tilt=Quaternion.AngleAxis(4-19*lift+22*tip,Vector3.right);
+            var grasp=Quaternion.LookRotation(-bail.right,level*tilt*Vector3.back);
+            var bottom=pail.TransformPoint(-.026f,-.143f,-.039f);
             var lower=Vector3.Lerp(eyes.TransformPoint(-.268f,-.638f,.37f),bottom,support);
             lower-=pail.up*(.111f*4*support*(1-support));
-            // The left palm takes the bottom. Hold the thumb across its
-            // width, the wrist towards the sailor, throughout the push.
-            var palm=Quaternion.LookRotation(-pail.right,-pail.forward);
+            // Turn on the base without lifting the palm off it. As the
+            // bucket tips, let the fingers sweep towards the far rim.
+            var palm=Quaternion.LookRotation(-pail.right,-pail.forward)*
+                Quaternion.AngleAxis(16-31*tip,Vector3.right);
             arms.FrameWork(eyes,hand,grasp,100,lower,palm,30,spread:1.21f*tip);
             Water(t,tip,downOnDeck,catchAt);
         }

@@ -199,9 +199,8 @@ namespace PirateGame.Shipwright
             float liftAnkle=Clearance(foot,Vector3.zero,bearing,scale,Vector3.up);
             float side=Mathf.Clamp(previousFeet.x-flightPlan.x,-.288f,.288f);
             side+=foot.side*.153f*scale*front.z;
-            // The iron edge rises 5 mm and the heel leather extends a
-            // further 7 mm below the three general sole landmarks.
-            var ankle=new Vector3(flightPlan.x+side-mid.x,h+.013f-liftAnkle,
+            // The iron edge rises 5 mm. Clearance includes the heel welt.
+            var ankle=new Vector3(flightPlan.x+side-mid.x,h+.0065f-liftAnkle,
                 flightPlan.start+run*boardRun+sign*.023f-mid.z);
             aim=Vector3.Lerp(aim,deck.position+deck.rotation*ankle,stairsMix);
             turn=Quaternion.Slerp(turn,deck.rotation*bearing,stairsMix);

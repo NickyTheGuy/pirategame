@@ -9,6 +9,7 @@ namespace PirateGame.Shipwright
     internal struct HandAction
     {
         internal Grasp form;
+        internal Transform hilt;
         internal bool settle;
         internal Vector3 face,elbowOffset;
         internal float pressure, spread, hook, brace, pinch;
@@ -26,12 +27,23 @@ namespace PirateGame.Shipwright
             return new HandShape(new Vector3(32,height,radius)-100*palm,palm,Vector3.up,fingers);
         }
 
-        internal static readonly HandShape Edge=Wrap(26,-1,27,
+        // Keep the thumb curved across the fingers. Turn the closed hand as
+        // a unit around the blade axis, leaving space inside the knuckle bow.
+        static HandShape EdgeGrip(params Vector3[] fingers)
+        {
+            var hand=Wrap(26,-1,27,fingers);
+            var roll=Quaternion.AngleAxis(27,Vector3.up);
+            for(int i=0;i<fingers.Length;i++) fingers[i]=roll*fingers[i];
+            return new HandShape(roll*hand.wrist*1000,roll*hand.turn*Vector3.up,
+                roll*hand.turn*Vector3.forward,fingers);
+        }
+
+        internal static readonly HandShape Edge=EdgeGrip(
             new(-38,2,23),new(-20,-1,-16),new(1,-2,-20),
-            new(-45,1,3),new(-11,-1,-25),new(10,-1,-19),
+            new(-45,1,6),new(-12,-1,-25),new(8,-1,-19),
             new(-41,-1,-4),new(-14,0,-21),new(6,1,-19),
             new(-34,-1,-8),new(-15,0,-15),new(-1,2,-16),
-            new(-31,19,24),new(-18,7,3),new(-15,-2,7));
+            new(-41,26,22),new(-20,1,6),new(-15,-15,12));
 
         internal static readonly HandShape Point=Wrap(32,1,27,
             new(-35,4,23),new(-23,0,-10),new(-6,-4,-19),

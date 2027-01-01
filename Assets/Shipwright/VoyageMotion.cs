@@ -22,6 +22,7 @@ namespace PirateGame.Shipwright
         static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B",
             "31L","33L","42L","55L","56L","57L","64S","65S","66S"};
         static byte[][] contacts;
+        internal static byte[] PlantTiming(int id) => contacts?[id];
         static AnimationClip[] clips;
         static bool read;
         internal static bool Available
@@ -84,6 +85,8 @@ namespace PirateGame.Shipwright
         }
 
         PirateModel model;
+        internal BladeContact EdgeContact=>model.Contact;
+        internal float Sheathed=>DrawingSteel ? 1-Ramp(.692f,.752f,bare) : 0;
         Transform root,hips,spine,chest,head,neck;
         Dictionary<string,Transform> map;
         Transform[] joints;
@@ -98,6 +101,8 @@ namespace PirateGame.Shipwright
         Vector3 fromHips;
         float mix,blendSeconds;
         bool fresh=true;
+        bool releaseDigits;
+        bool[] digit;
         int requested=-1,serial,consumed;
         int role;
         float persona,tempo;
@@ -143,9 +148,11 @@ namespace PirateGame.Shipwright
             rest=new Vector3[joints.Length]; bind=new Quaternion[joints.Length];
             lower=new bool[joints.Length]; source=new Quaternion[joints.Length];
             striding=new Quaternion[joints.Length];
+            digit=new bool[joints.Length];
             for(int i=0;i<joints.Length;i++)
             {
                 var b=joints[i];
+                digit[i]=b.parent && (b.parent.IsChildOf(map["RightHand"]) || b.parent.IsChildOf(map["LeftHand"]));
                 b.GetLocalPositionAndRotation(out rest[i],out bind[i]);
                 lower[i]=b==hips || b.IsChildOf(left.thigh) || b.IsChildOf(right.thigh);
             }
@@ -165,6 +172,11 @@ namespace PirateGame.Shipwright
 
         void Sample(int id,float progress)
         {
+            if(id==Id && StudyActive)
+            {
+                ReadMusket();
+                return;
+            }
             if(!graph.IsValid()) Open();
             var track=tracks[id];
             if(trackId!=id)
@@ -178,8 +190,7 @@ namespace PirateGame.Shipwright
                 output.SetSourcePlayable(track);
                 trackId=id;
             }
-            track.SetTime(Mathf.Clamp01(progress)*clips[id].length);
-            graph.Evaluate(0);
+            StartArms.Sample(id,Mathf.Clamp01(progress)*clips[id].length,track,graph,map);
         }
 
         // A B cut and the full-body graph take turns driving the same
@@ -208,6 +219,7 @@ namespace PirateGame.Shipwright
                     if(joints[i]) joints[i].SetLocalPositionAndRotation(rest[i],bind[i]);
                 Id=feetId=Plants=0;
             }
+            StudyActive=false;
             fresh=true;
             requested=-1;
             moving=false;
@@ -267,10 +279,16 @@ namespace PirateGame.Shipwright
             int next=layer==0 ? id : layer;
             bool wheel=id==58 && Id==58 && wheelChange==serial;
             bool enter=fresh || id!=Id || next!=feetId || wheel;
+            // A continuous loading take crosses the three original stage IDs.
+            // Do not crossfade back to the previous pose between stages.
+            if(PrepareMusket(id) && !fresh && layer==0 && feetId==Id) enter=false;
             PrepareLanding(next);
             if(feetId==34 && next==37) GatherAfterStun();
             if(enter)
             {
+                // Reload interruption frees the fingers immediately. Do not
+                // blend in the transient relax pose that replaced the grip.
+                releaseDigits=id==1 && Id is >=46 and <=49 or >=52 and <=54;
                 blendSeconds=wheel ? .117f : Transition(Id,id);
                 if(ladder && next is 10 or Down && Mathf.Abs((Quaternion.Inverse(deck.rotation)*root.forward).z)<.65f)
                     blendSeconds=.124f;
@@ -292,7 +310,9 @@ namespace PirateGame.Shipwright
                     fromHips=hips.localPosition;
                     for(int i=0;i<joints.Length;i++) source[i]=joints[i].localRotation;
                 }
-                if(fresh || feetId!=next) Plants=0;
+                // The same kneel continues across the two treatment takes.
+                // Keep the deck marks while the upper body changes action.
+                if(fresh || feetId!=next && !(feetId==68 && next==69)) Plants=0;
             }
             fresh=false;
             Id=id; Progress=Mathf.Clamp01(u);
@@ -323,8 +343,15 @@ namespace PirateGame.Shipwright
                 if(id is 68 or 69) Attend();
                 if(id is 60 or 61) BraceBody();
                 if(id==17) AcrossBelt();
-                Detail();
+                if(!StudyActive) Detail();
                 Reactions();
+            }
+            if(next==1 && (left.finish>0 || right.finish>0))
+            {
+                // Gather onto the actual standing soles. Using a boot
+                // mid-blend here would preserve the raised heel of a kneel.
+                left.returnPose=new Pose(left.ankle.position,left.ankle.rotation);
+                right.returnPose=new Pose(right.ankle.position,right.ankle.rotation);
             }
             if(mix<1)
             {
@@ -332,7 +359,8 @@ namespace PirateGame.Shipwright
                 float t=Ramp(0,1,mix);
                 hips.localPosition=Vector3.Lerp(fromHips,hips.localPosition,t);
                 for(int i=0;i<joints.Length;i++)
-                    joints[i].localRotation=Quaternion.Slerp(source[i],joints[i].localRotation,t);
+                    if(!releaseDigits || !digit[i])
+                        joints[i].localRotation=Quaternion.Slerp(source[i],joints[i].localRotation,t);
             }
             if(OnDeck) { Plants=0; sink=Stretch=Drift=0; SettleFallingFeet(); }
             else CorrectFeet();
