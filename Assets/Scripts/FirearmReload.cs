@@ -225,11 +225,18 @@ namespace PirateGame
         // All close weapons use the same elbow and wrist deformation.
         // The long meshes end 555 and 634 mm behind their wrist rings.
         void FitArm(MaterialPropertyBlock block,Vector3 wrist,Vector3 axis,Vector3 skin,
-            Vector3 elbowPoint,float side,float amount,bool sword=false,bool pistol=false)
+            Vector3 elbowPoint,float side,float amount,bool sword=false,bool pistol=false,float onStock=0)
         {
             const float lower=.305f;
             var line=(elbowPoint-wrist).normalized;
-            var upper=root.parent.TransformPoint(Shoulder(side))-elbowPoint;
+            var shoulder=root.parent.TransformPoint(Shoulder(side));
+            if(onStock>0)
+            {
+                // The eye-space shoulder can cross the heel when aiming.
+                float across=Vector3.Dot(shoulder-root.position,root.right);
+                shoulder+=root.right*(Mathf.Max(0,.09f-across)*onStock);
+            }
+            var upper=shoulder-elbowPoint;
             var bendWrist=Quaternion.FromToRotation(skin,line);
             float length=upper.magnitude/((sword ? .634f : .555f)-lower);
             block.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,amount));
@@ -253,12 +260,13 @@ namespace PirateGame
             FitArm(block,wrist,axis,axis,wrist+.305f*line,1,1,pistol:true);
         }
 
-        // The support thumb needs a little room over the widest fore-end.
-        const float CradleEase=.55f;
+        // Let the pads roll around the rammer as the fore-end rises.
+        float CradleEase=.55f;
         float CradleRoll=>Mathf.Lerp(-48,-22,raised);
 
         void Cradle(float roll,float slide)
         {
+            CradleEase=Mathf.Lerp(.55f,.59f,Ease(roll,-35,-27)*(1-Ease(roll,-18,-8)));
             var palm=cradlePivot;
             var turn=Quaternion.AngleAxis(roll,Vector3.forward);
             support.SetPositionAndRotation(root.TransformPoint(palm+Vector3.forward*slide-turn*palm),root.rotation*turn);
@@ -295,9 +303,26 @@ namespace PirateGame
             float limit=Mathf.Lerp(joint==support ? 21 : Mathf.Lerp(22,17,closed),24,transfer);
             var toward=Vector3.RotateTowards(neutral,delta.normalized,Mathf.Deg2Rad*limit,0);
             var line=Vector3.Slerp(skinAxis,toward,amount);
+            float onStock=0;
+            if(firstPerson && right && usingRight)
+            {
+                // Tuck the butt inside the firing arm. Only bias the elbow
+                // near the stock, leaving the wrist and finger targets alone.
+                var p=root.InverseTransformPoint(wrist);
+                // For a heel strike the hand deliberately passes under
+                // the timber and the elbow continues on the other side.
+                onStock=Ease(p.z,.09f,-.045f)*Ease(p.y,-.19f,-.11f)*Ease(p.x,0,.058f);
+                float across=Vector3.Dot(line,root.right);
+                if(onStock>0 && across<.23f)
+                {
+                    var along=Vector3.ProjectOnPlane(line,root.right).normalized;
+                    var clear=.23f*root.right+Mathf.Sqrt(1-.23f*.23f)*along;
+                    line=Vector3.Lerp(line,clear,onStock).normalized;
+                }
+            }
             var elbow=wrist+line*Mathf.Clamp(delta.magnitude,.297f,.322f);
             var rest=StockAxis(right);
-            FitArm(block,wrist,joint.TransformDirection(rest),skinAxis,elbow,side,amount);
+            FitArm(block,wrist,joint.TransformDirection(rest),skinAxis,elbow,side,amount,onStock:onStock);
             return elbow;
         }
 
@@ -319,9 +344,9 @@ namespace PirateGame
             if(support)
             {
                 brace.Clear();
-                // Relax the cradle just before the fore-end turns across
-                // the left fingers. The ready grip keeps its original fit.
-                float turn=Ease(t,0,.021f)*(1-Ease(t,.986f,1));
+                // Keep the fore-end seated while the trigger hand is free.
+                // Open the supporting fingers as the jaws take the load.
+                float turn=Ease(t,.056f,.093f)*(1-Ease(t,.986f,1));
                 brace.SetVector("_Pose",new Vector4(0,0,0,Mathf.Lerp(CradleEase,1,turn)));
                 supportElbow=Sleeve(brace,support,false,1);
                 supportingHand.SetPropertyBlock(brace);
