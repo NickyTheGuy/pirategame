@@ -59,6 +59,7 @@ Shader "PirateGame/Sailcloth"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Daylight.hlsl"
+            #include "Sailmaker.hlsl"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -95,6 +96,7 @@ Shader "PirateGame/Sailcloth"
                 float3 facing=cross(ddy(i.world),ddx(i.world));
                 facing*=rsqrt(max(dot(facing,facing),1e-14));
                 n=normalize(lerp(n,dot(n,facing)<0 ? -facing : facing,.36+.54*i.uv.z));
+                Sailmaker(i.uv.xy,_BaseColor.rgb,i.world,pigment,n);
                 half3 colour = LitCanvas(pigment,n,normalize(eye),sun,i.uv.xy);
                 // Keep local muzzle flashes on both faces of the linen.
                 #if defined(_ADDITIONAL_LIGHTS)

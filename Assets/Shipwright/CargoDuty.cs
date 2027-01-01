@@ -51,7 +51,7 @@ namespace PirateGame
             float start=unloading ? .393f : .298f;
             return Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,start+.347f,seconds));
         }
-        void WorkShelf(int i,bool unloading,bool small)
+        void WorkShelf(int i,bool unloading,bool small,bool port=false)
         {
             ref var trip=ref trips[i];
             ref var p=ref Watch.Poses[i];
@@ -60,7 +60,7 @@ namespace PirateGame
             trip.Unloading=unloading;
             var from=unloading ? p.Feet : crossing.There(p.Feet);
             trip.From=from;
-            trip.To=from+(unloading ? Vector3.right : Vector3.forward)*SlideLength(small);
+            trip.To=from+(unloading ? (port ? Vector3.left : Vector3.right) : Vector3.forward)*SlideLength(small);
         }
         bool ShiftFreight(int i,ref Trip trip,float dt)
         {
@@ -415,7 +415,7 @@ namespace PirateGame
         {
             if(!cargo.NearShelf(feet)) return false;
             cargo.ReserveNearest(box,feet);
-            if(box.Data.Slot>=PrizeCargo.Shelves ||
+            if(box.Data.Slot>=cargo.RackSlots || !cargo.NearShelf(feet,box.Data.Slot) ||
                 Mathf.Abs(cargo.Berth(box.Data.Slot).z-feet.z)>.8f) return false;
             cargo.Stow(box);
             return true;
@@ -500,14 +500,40 @@ namespace PirateGame
             return false;
         }
 
+        // The captain may still be inspecting the column just cleared by
+        // salvage. Reach from beside it, keeping the case aligned with the
+        // reserved berth and a full stride clear for the sailor's hands.
+        Vector3 ShelfApproach(int i,Parcel box,Vector3 target,Vector3 toward)
+        {
+            var feet=Watch.Poses[i].Feet;
+            if(Mathf.Abs(feet.y-target.y)>.06f) return target;
+            var id=CrewWatch.Id(i);
+            var slide=toward*SlideLength(box.Small);
+            if(!Blocked(id,target,target) && !Blocked(id,target,target+slide)) return target;
+            bool Clear(Vector3 p)=>OnJackal
+                ? DeckLayout.Clear(p.x,p.z,true,Battery.EmptyMask,broken:Range.JackalHull.BrokenStores)
+                : deckWalk.ClearOnLevel(p.x,p.z,p.y);
+            float step=Mathf.Sign(feet.z-target.z)*(CharacterBody.Spacing+.025f);
+            for(int sign=1;sign>=-1;sign-=2)
+            {
+                var side=target+Vector3.forward*(sign*step);
+                if(cargo.NearShelf(side,box.Data.Slot) && !Blocked(id,side,side) &&
+                    !Blocked(id,side,side+slide) && Clear(side) && Clear(side+slide*.5f) &&
+                    Clear(side+slide*.998f)) return side;
+            }
+            return target;
+        }
+
         void DeliverFleet(int i,Parcel box,float dt)
         {
             int slot=box.Data.Slot;
             var target=cargo.Berth(slot);
-            bool down=slot<PrizeCargo.Shelves;
+            bool down=slot<cargo.RackSlots;
+            var toward=cargo.Port(slot) ? Vector3.left : Vector3.right;
             if(down && !DownToShelf(i,dt)) return;
-            if(down) target=new Vector3(cargo.Shelf.x-OnShelf(box.Small)-SlideLength(box.Small),
+            if(down) target=new Vector3(target.x-toward.x*(OnShelf(box.Small)+SlideLength(box.Small)),
                 cargo.Shelf.y,target.z);
+            if(down) target=ShelfApproach(i,box,target,toward);
             // The upper approach is clear deck. Slow for the stair and
             // the turn at the shelf, then settle the case with both hands.
             bool level=Watch.Poses[i].Feet.y>=-.04f;
@@ -520,10 +546,10 @@ namespace PirateGame
                 WalkTo(i,target,dt*.58f);
                 return;
             }
-            bool slide=down && distance<=.016f && cargo.NearShelf(hand.Feet);
+            bool slide=down && distance<=.016f && cargo.NearShelf(hand.Feet,slot);
             if(slide)
             {
-                if(Blocked(CrewWatch.Id(i),hand.Feet,hand.Feet+Vector3.right*SlideLength(box.Small))) return;
+                if(Blocked(CrewWatch.Id(i),hand.Feet,hand.Feet+toward*SlideLength(box.Small))) return;
                 if(FaceCargo(ref hand,cargo.Berth(slot),ref trip,dt)) return;
             }
             if(down && !slide)
@@ -541,7 +567,7 @@ namespace PirateGame
             if(slide)
             {
                 trips[i].ClearShelf=true;
-                WorkShelf(i,true,box.Small);
+                WorkShelf(i,true,box.Small,cargo.Port(slot));
             }
             else trips[i].Pause=.59f;
         }
@@ -562,6 +588,7 @@ namespace PirateGame
         {
             ref var trip=ref trips[i];
             var feet=Watch.Poses[i].Feet;
+            if(spacingTest) Debug.Log($"PG-Test porter {i} stalled on {trip.Goal} at {feet:F2}, slot {box.Data.Slot}");
             if(trip.Goal>=Stop.Board)
             {
                 // A blocked crossing cannot award cargo still on the prize.
@@ -710,7 +737,10 @@ namespace PirateGame
             int slot=box?.Data.Slot ?? 0;
             var target=Waypoint(i,trip.Goal,slot,trip.AfterCastOff==0 ? fight.Side : trip.AfterCastOff);
             if(trip.Goal==Stop.Shelf && box!=null && slot<PrizeCargo.Shelves)
+            {
                 target.x=cargo.Shelf.x-OnShelf(box.Small)-SlideLength(box.Small);
+                target=ShelfApproach(i,box,target,Vector3.right);
+            }
             if(trip.Goal==Stop.Prize)
             {
                 // Choose the actual slot before entering the hold. Do not

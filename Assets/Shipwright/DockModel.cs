@@ -124,7 +124,7 @@ namespace PirateGame.Shipwright
                 Rig=new FleetRig("Dock/Rig/"+key,data,count);
                 // Skip the display vertices, triangles and textures on a dedicated server.
                 stream.BaseStream.Position=start+count*20+(full+reduced)*4+width*width*4*layers;
-                Probes=ReadProbes(stream,name);
+                Probes=ReadProbes(stream,name,key);
                 return;
             }
             mesh=new Mesh {name=name};
@@ -143,7 +143,7 @@ namespace PirateGame.Shipwright
             if(reduced!=0) return;
             mesh.UploadMeshData(true);
             stream.BaseStream.Position=start+count*20+full*4+width*width*4*layers;
-            Probes=ReadProbes(stream,name);
+            Probes=ReadProbes(stream,name,key);
         }
 
         IEnumerator Upload(byte[] data,int count,int width,int layers,string name,bool background)
@@ -151,7 +151,7 @@ namespace PirateGame.Shipwright
             int start=24+count*20+(full+reduced)*4;
             geometry=Rig.Bind(paint,data,null,background);
             while(!geometry.Ready)yield return null;
-            geometry.Apply(mesh);
+            geometry.Apply(mesh,Root,paint);
             // Transfer the moored ship during its staged preparation. Several
             // berths can enter the view together on a turn while boarding.
             // Keep the buffers readable for subsequent detail changes.
@@ -171,7 +171,7 @@ namespace PirateGame.Shipwright
             Root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
         }
 
-        static Mesh[] ReadProbes(BinaryReader stream,string name)
+        static Mesh[] ReadProbes(BinaryReader stream,string name,string key)
         {
             var probes=new Mesh[4];
             for(int i=0;i<probes.Length;i++)
@@ -186,6 +186,7 @@ namespace PirateGame.Shipwright
                 probe.SetSubMesh(0,new SubMeshDescriptor(0,indices));
                 probe.RecalculateBounds();
             }
+            DeckJoinery.Get(key)?.Cover.Fit(probes[1]);
             return probes;
         }
 

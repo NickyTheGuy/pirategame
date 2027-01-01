@@ -7,7 +7,7 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        // Ship condition belongs to the hull. People, stores and the voyage travel together.
+        // Damage and boarding prizes stay aboard. Crew and the sea chest travel.
         readonly FleetFit[] plans=new FleetFit[10];
         readonly HullDamage[] hullsByTier=new HullDamage[10];
         readonly GunBattery[] gunsByTier=new GunBattery[10];
@@ -20,6 +20,7 @@ namespace PirateGame
 
         void ClearShips()
         {
+            cargo.ClearVoyage();
             Array.Clear(plans,0,plans.Length);
             Array.Clear(hullsByTier,0,hullsByTier.Length);
             Array.Clear(gunsByTier,0,gunsByTier.Length);

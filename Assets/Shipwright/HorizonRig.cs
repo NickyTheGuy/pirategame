@@ -28,14 +28,15 @@ namespace PirateGame.Shipwright
                 }
             }
 
-            internal void Upload(Mesh.MeshData mesh,byte[] data,int start,int shared)
+            internal void Upload(Mesh.MeshData mesh,byte[] data,int start,int shared,int first,int remove)
             {
                 // Reserve a common span for the gate between the two fitted views.
-                mesh.SetIndexBufferParams(near+shared+total,IndexFormat.UInt32);
+                mesh.SetIndexBufferParams(near-remove+shared+total,IndexFormat.UInt32);
                 var indices=mesh.GetIndexData<byte>();
-                NativeArray<byte>.Copy(data,start,indices,0,near*4);
+                if(first>0) NativeArray<byte>.Copy(data,start,indices,0,first*4);
+                NativeArray<byte>.Copy(data,start+(first+remove)*4,indices,first*4,(near-first-remove)*4);
                 if(total==0)return;
-                int offset=(near+shared)*4;
+                int offset=(near-remove+shared)*4;
                 for(int i=0;i<triangles.Length;i+=2)
                 {
                     int size=triangles[i+1]*4;

@@ -64,6 +64,15 @@ namespace PirateGame
                     Verify(path.Count>0,$"open crew route T{n} gun {g+1}");
                 }
                 routes.Refresh(Outfit.BrokenStores);
+                if(spec.Joinery.Room is { } room)
+                {
+                    // The short holds have a person-wide aisle beside the
+                    // steps. CabinTest walks that section with the player.
+                    var goal=room.Hold ? new Vector3(0,0,-1.435f) :
+                        new Vector3(0,room.Floor,(room.Back+room.Front)*.5f);
+                    routes.Route(path,spec.spawn,goal);
+                    Verify(path.Count>0 && (path[0]-goal).sqrMagnitude<.1f,$"T{n} approach to cabin from spawn");
+                }
                 var gunView=GetComponent<GunView>();
                 Verify(gunView.CheckRopes(false),"pirate breeching T"+n);
                 var me=crew[LocalId];
@@ -71,6 +80,22 @@ namespace PirateGame
                 for(int g=0;g<=last;g++)
                 {
                     var feet=routes.posts[g];
+                    // A clear station can still put a shoulder through a post
+                    // when the loader steps behind a traversed carriage.
+                    if(spec.Joinery.Frames.Count>0)
+                    {
+                        for(int angle=-2;angle<=2;angle++)
+                        {
+                            var state=new GunBattery.State { Traverse=angle*GunCycle.MaxTraverse*.5f };
+                            var loader=GunLoading.Jackal(Battery,g,state);
+                            for(int k=0;k<=80;k++)
+                            {
+                                var p=loader.Footing(feet,k*.1f).position;
+                                if(spec.Joinery.Blocks(p.x,p.z,p.y))
+                                    Verify(false,$"T{n} gun {g+1} loader at {p:F3} against timber at {k*.1f}s, {state.Traverse} degrees");
+                            }
+                        }
+                    }
                     routes.Route(path,spec.spawn,feet);
                     Verify(path.Count>0,$"crew route T{n} gun {g+1}, {feet}");
                     for(int j=1;j<path.Count;j++)

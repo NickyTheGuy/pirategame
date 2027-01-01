@@ -969,7 +969,7 @@ namespace PirateGame
 
         void EndStations()
         {
-            cargo.Reset();
+            cargo.LoseHold();
             System.Array.Clear(trips,0,trips.Length);
             if(BoardingActive) CastOff();
             Watch.Stop(Battery,Hull);

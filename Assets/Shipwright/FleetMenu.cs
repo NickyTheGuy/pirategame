@@ -44,8 +44,10 @@ namespace PirateGame.Shipwright
                 c.Text(left,y+59,25,ship.title,Ink,true,false,true);
                 c.Text(left,y+83,16,ship.kind,Muted);
                 c.Line(left,y+100,x+407,y+100,1,Edge);
-                c.Text(left,y+117,16,ship.length.ToString("0.#",CultureInfo.InvariantCulture)+" m    /    "+
+                c.Text(left,y+117,15,ship.length.ToString("0.#",CultureInfo.InvariantCulture)+" m / "+
                     ship.speed.ToString("0.#",CultureInfo.InvariantCulture)+" m/s",Ink,true);
+                c.Line(left+131,y+109,left+131,y+125,1,Edge);
+                c.Text(left+173,y+117,15,(PrizeCargo.Shelves+2*i)+" crates",Ink,true,true);
                 c.Text(left,y+140,15,i==0 ? "Boarding starts at T2" : ship.Planks+" planks   /   "+2*ship.Planks+" carriers",Muted,true);
                 c.Text(left,y+174,17,aboard ? "CURRENT SHIP" : "Board ship  ›",aboard ? Mint : Gold,true);
             }

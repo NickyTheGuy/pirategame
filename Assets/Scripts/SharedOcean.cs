@@ -225,6 +225,7 @@ namespace PirateGame
                 {
                     if(ship.owner!=id || code<1 || code>9 || ship.PirateTier==code) return;
                     if(Busy(ship)) { SendFriends(id,2); return; }
+                    bool firstHold=companyTest && (code==2 || code==9) && ship.plans[code]==null;
                     ship.ChangeVessel(code);
                     if(companyTest && code==2) ship.CompanyDamage();
                     if(companyTest && code==9)
@@ -232,6 +233,7 @@ namespace PirateGame
                         while(ship.Hands.Roster.Count<ship.Hands.Limit) ship.Hands.Hire(ship.Hands.Offers[0]);
                         ship.Watch.Sync(ship.Hands,ship.Battery,ship.Hull);
                     }
+                    if(firstHold) ship.StageCompanyCargo();
                     ship.Announce(++revision);
                     Debug.Log($"Co-op player {id} selected T{code}");
                 }

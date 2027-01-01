@@ -170,7 +170,7 @@ namespace PirateGame.Shipwright
                 paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
                 geometry=Rig.Bind(paint,data,plan,!immediate,gate);
                 while(!immediate && !geometry.Ready)yield return null;
-                geometry.Apply(mesh);
+                geometry.Apply(mesh,Root,paint);
                 start+=count*20+(full+reduced)*4;
                 // Pay the initial transfer while preparing the relief ship.
                 // Detail switches still need the CPU copy of the indices.
@@ -210,6 +210,7 @@ namespace PirateGame.Shipwright
                 trim?.AddIndices(probe,indices);
                 probe.SetSubMesh(0,new SubMeshDescriptor(0,indices+(trim?.Indices ?? 0)));
                 probe.RecalculateBounds();
+                if(i==1) plan.Joinery.Cover.Fit(probe);
             }
             // Never return on cancellation. A background decode or geometry
             // task can still own the arrays when the enumerator is disposed.

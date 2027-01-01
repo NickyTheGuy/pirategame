@@ -1256,6 +1256,7 @@ namespace PirateGame.Gunnery
             {
                 gun.scale = scale;
                 gun.barrel.localScale=BoreScale(scale);
+                carriages.Refit(gun.bore,scale);
             }
             bool hire=state.Owner>=CrewWatch.Id(session.Hands.Limit-1);
             var shown=hire ? session.DisplayGun(index,false) : state;

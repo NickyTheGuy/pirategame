@@ -59,6 +59,7 @@ namespace PirateGame.Shipwright
 #pragma warning restore 0649
         internal Vector2[] sections;
         internal Deck waist, quarter;
+        internal DeckJoinery Joinery {get;private set;}
         internal int firstRifle;
         internal Vector3[] working;
 
@@ -219,6 +220,7 @@ namespace PirateGame.Shipwright
                     p.waist=Array.Find(p.decks,d=>d.id==1);
                     p.quarter=Array.Find(p.decks,d=>d.id==2);
                     foreach(var deck in p.decks)deck.IndexBoxes();
+                    p.Joinery=new DeckJoinery(p);
                     p.PlaceCrossings();
                     p.PlaceGunners();
                     p.firstRifle=Array.FindIndex(p.posts,h=>h.role==PatrolRange.WatchRole.Rifleman);
@@ -277,7 +279,7 @@ namespace PirateGame.Shipwright
 
         // Follow the nearest continuous floor. Repeated flights go down at
         // the same longitudinal position, so never choose by x/z alone.
-        const float WeatherLip=.445f;
+        internal const float WeatherLip=.445f;
         internal bool Floor(Vector3 at,out float y,bool avoid=true,uint broken=0,Vector3 plumb=default)
         {
             float gap=1.14f;
@@ -308,6 +310,7 @@ namespace PirateGame.Shipwright
                 // boot when bracing or working the lock.
                 float inset=d.y>0 ? WeatherLip : .14f;
                 if(p.z<d.start+inset || p.z>d.end-inset || Mathf.Abs(p.x)>d.Rail(p.z)-.29f) continue;
+                if(avoid && Joinery.Blocks(p.x,p.z,d.y)) continue;
                 bool blocked=false;
                 if(avoid) foreach(var box in d.Nearby(p.z))
                 {
