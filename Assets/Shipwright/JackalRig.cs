@@ -143,6 +143,9 @@ namespace PirateGame.Shipwright
                 if(span<=.05f || across.sqrMagnitude<.0001f || grip.sqrMagnitude<.0001f) return;
                 float fraction=(upper.position-target).magnitude/span;
                 float amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.858f,1.12f,fraction));
+                // A hanging arm is already near full length. Let the shoulder
+                // lead only as the left hand takes the weight of the glass.
+                if(hold.shape==HandShape.Objective) amount*=1-hold.open;
                 if(amount<=0) return;
                 var q=Quaternion.FromToRotation(across,grip);
                 collar.rotation=Quaternion.RotateTowards(Quaternion.identity,q,31*amount)*collar.rotation;
@@ -186,6 +189,7 @@ namespace PirateGame.Shipwright
                 if(!adjusted) return;
                 fore.localPosition=restFore;
                 hand.localPosition=restHand;
+                fingers.RestoreThumb();
                 adjusted=false;
             }
             // Select the free elbow angle on a two-link arm without
@@ -1016,7 +1020,13 @@ namespace PirateGame.Shipwright
             if(handsUp>=0)
                 foreach(var sleeve in sleeves) sleeve.Raise(handsUp);
             if(seated>0 && gun) FitStock();
-            Gear.Pose(free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
+            bool lookout=glassFrame==Time.frameCount && free && !working && !MovingPistol &&
+                (!authored || Motion.Id==59 || Motion.FreeCarry);
+            if(!lookout && glass) glass.gameObject.SetActive(false);
+            bool carrying=toolFrame==Time.frameCount && free && !working && !MovingPistol &&
+                (!authored || Motion.FreeCarry);
+            if(!carrying) handTool?.Select(Item.Empty);
+            Gear.Pose(!lookout && !carrying && free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
                 authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
                 MovingPistol ? 1-transfer : -1,authored && (Motion.TakingBottle || Motion.BeltTransfer) && free,
                 authored && Motion.KeepStock && free,authored ? Motion.TightHatch : 0,authored && Motion.UnderLip,
@@ -1129,6 +1139,16 @@ namespace PirateGame.Shipwright
                 workDeck=null;
             }
             bool temporaryRight=false,temporaryLeft=false;
+            if(lookout)
+            {
+                temporaryRight=true;
+                temporaryLeft=Lookout(authored ? Motion.Crouch : Gait.Crouch);
+            }
+            else if(carrying)
+            {
+                temporaryRight=true;
+                PoseTool(authored ? Motion.Crouch : Gait.Crouch);
+            }
             if(!authored && gun && seated>0 && braceWeight<=0) FinishShoulder();
             if(authored && Motion.DrawingSteel) Motion.PassGuard();
             if(authored && Motion.Take(true,sleeves[0].hand,out var rightHold,

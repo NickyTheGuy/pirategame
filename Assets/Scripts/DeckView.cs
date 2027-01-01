@@ -734,8 +734,8 @@ namespace PirateGame
                 data.scriptableRenderer.EnqueuePass(crossing);
             if (blur.Strength > 0)
                 data.scriptableRenderer.EnqueuePass(blur);
-            if (session.UsingSpyglass)
-                data.scriptableRenderer.EnqueuePass(session.Spyglass);
+            session.Spyglass?.Enqueue();
+            session.ToolView?.PoseArm();
         }
 
         bool InsideClosedHold()

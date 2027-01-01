@@ -3,7 +3,7 @@ namespace PirateGame
     internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass,
         Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire,
         Hat, Shirt, Pants, Shoes, PistolHolster, SingleStrap, TripleStrap, FourStrap,
-        ReadingSpectacles, SilverRosette, GuineaFob, LeatherEyepatch, HoopLeft, HoopRight, GuineaPendant, WatchChain, EmeraldSignet, TwistedCuff, CaptainsBaldric, BroadCrossbelt, SatchelStrap, CoiledLine, BlockTackle, SurgeonsBag, LinenRolls, PowderBox, FuseLine, LoopChisels, BibChisels, OakMallet, AdzeLoop, BrassRule, PistolFrog, SwordFrog, Farshore }
+        ReadingSpectacles, SilverRosette, GuineaFob, LeatherEyepatch, HoopLeft, HoopRight, GuineaPendant, WatchChain, EmeraldSignet, TwistedCuff, CaptainsBaldric, BroadCrossbelt, SatchelStrap, CoiledLine, BlockTackle, SurgeonsBag, LinenRolls, PowderBox, FuseLine, LoopChisels, BibChisels, OakMallet, AdzeLoop, BrassRule, PistolFrog, SwordFrog, Farshore, Hammer }
     internal enum Storage { Pack, Armory, Cannonballs, Planks, Linen, Loot,
         Tool, Pistol, Rifle, Melee, Hat, Shirt, Pants, Shoes, Accessory }
 
@@ -28,7 +28,7 @@ namespace PirateGame
         internal static bool IsWeapon(Item item) => IsFirearm(item) || IsCutlass(item);
         // All variants of an item share a fit, independent of their finish or charge.
         internal Storage Fit => Kind switch {
-            Item.Spyglass or Item.Lantern or Item.Compass or Item.RumBottle => Storage.Tool,
+            Item.Spyglass or Item.Lantern or Item.Hammer or Item.Compass or Item.RumBottle => Storage.Tool,
             Item.Hat => Storage.Hat, Item.Shirt => Storage.Shirt,
             Item.Pants => Storage.Pants, Item.Shoes => Storage.Shoes,
             _ when Ornament || PistolSlots>0 => Storage.Accessory,
@@ -41,7 +41,8 @@ namespace PirateGame
         internal bool Ornament => Kind is >=Item.ReadingSpectacles and <=Item.Farshore;
         internal bool Garment => Kind is Item.Hat or Item.Shirt or Item.Pants or Item.Shoes;
         internal bool Gear => Equippable && Kind!=Item.RumBottle;
-        internal static bool Drawn(Item kind) => kind==Item.RumBottle || IsWeapon(kind);
+        internal static bool HandTool(Item kind) => kind is Item.Spyglass or Item.Lantern or Item.Hammer or Item.Compass;
+        internal static bool Drawn(Item kind) => kind==Item.RumBottle || HandTool(kind) || IsWeapon(kind);
         internal bool Equippable => Fit!=Storage.Pack;
         internal const int GoodsLimit=20;
         internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : GoodsLimit;
@@ -68,10 +69,13 @@ namespace PirateGame
         // Slot IDs stay fixed when an accessory comes off. Only active keys can be drawn.
         internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=4;
         internal const int PackStart=BaseKeys+HolsterKeys, Pack=10, Clothing=PackStart+Pack;
+        internal const int HammerSlot=PackStart+2;
         internal const int Accessories=Clothing+4, AccessoryCount=5, Personal=Accessories+AccessoryCount;
-        internal const int BaseLoot=50; // Jackal playtest capacity, independent of prize hulls.
+        // One space per catalog entry (including garment cuts) and ten spare.
+        internal const int BaseLoot=106;
         internal const int HoldBonus=8;
-        internal const int JackalArms=9, JackalBalls=2;
+        // Two rows cover all nine weapon finishes plus tools and pistol carriers.
+        internal const int JackalArms=18, JackalBalls=2;
         internal const int PlankSlot=JackalArms+JackalBalls, LinenSlot=PlankSlot+1;
         internal readonly int Armory, Cannonballs, LootStart;
         internal int Loot => slots.Length-LootStart;
@@ -225,13 +229,14 @@ namespace PirateGame
             bag.slots[BaseKeys+1]=new Stack(Item.OfficerFlintlock);
             bag.slots[PackStart]=new Stack(Item.Compass);
             bag.slots[PackStart+1]=new Stack(Item.Coins,4);
+            bag.slots[HammerSlot]=new Stack(Item.Hammer);
             return bag;
         }
 
         // Zero is the Jackal. Each mooring and each patrol slot owns a distinct hold.
         internal static Inventory Ship(int tier)
         {
-            int arms=tier==0 ? JackalArms : 3+tier, balls=tier==0 ? JackalBalls : 2+tier, loot=tier==0 ? BaseLoot : 5+2*tier;
+            int arms=JackalArms, balls=tier==0 ? JackalBalls : 2+tier, loot=BaseLoot;
             int supplies=tier==0 ? 2 : 0;
             var hold=new Inventory(arms,balls,arms+balls+supplies+loot,supplies);
             hold.slots[0]=new Stack(tier>=7 ? Item.OfficerCutlass : tier>=4 ? Item.FineCutlass : Item.Cutlass);

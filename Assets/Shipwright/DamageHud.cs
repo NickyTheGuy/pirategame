@@ -45,7 +45,7 @@ namespace PirateGame.Shipwright
             Block(x,y,w*Mathf.Clamp01(fraction),6,color);
         }
 
-        public void Draw(DamageControl control, bool locked, CharacterHealth health, bool showFps)
+        public void Draw(DamageControl control, bool locked, CharacterHealth health, bool showFps,bool showSilver)
         {
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
@@ -59,6 +59,7 @@ namespace PirateGame.Shipwright
             float fpsTop = 24;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
             float mid = Screen.width / (2*scale);
+            float belowSilver=showSilver ? SilverReadout.Clearance : 0;
             var hull = control.Hull;
             var sails=control.Canvas;
             if (!hull.Lost && (inspect || health.HP < CharacterHealth.Maximum))
@@ -71,16 +72,16 @@ namespace PirateGame.Shipwright
             if (!hull.Lost && (inspect || sails.Progress>0))
             {
                 float x=Screen.width/scale-272;
-                Block(x,18,254,sails.Progress>0 ? 63 : 48,Paper);
+                Block(x,18+belowSilver,254,sails.Progress>0 ? 63 : 48,Paper);
                 for (int i=0;i<2;i++)
                 {
                     int hp=sails.Health(i);
                     float left=x+14+i*120;
                     string condition=sails.Fitted(i) ? hp+"%" : "—";
-                    Label(left,21,112,(i==0 ? "MAIN   " : "JIB   ")+condition,Ink,14);
-                    Bar(left,48,104,hp/100f,hp<50 ? Copper : Teal);
+                    Label(left,21+belowSilver,112,(i==0 ? "MAIN   " : "JIB   ")+condition,Ink,14);
+                    Bar(left,48+belowSilver,104,hp/100f,hp<50 ? Copper : Teal);
                 }
-                if (sails.Progress>0) Bar(x+14,65,224,sails.Progress,Brass);
+                if (sails.Progress>0) Bar(x+14,65+belowSilver,224,sails.Progress,Brass);
             }
             if (hull.Lost)
             {
@@ -142,7 +143,7 @@ namespace PirateGame.Shipwright
                         fpsTop = 150;
                     }
                 }
-                if (!inspect && shortLinen) Supply(Screen.width/scale-96,18,false,0);
+                if (!inspect && shortLinen) Supply(Screen.width/scale-96,18+belowSilver,false,0);
             }
             GUI.matrix = matrix;
             if (showFps)

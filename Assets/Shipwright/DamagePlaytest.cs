@@ -224,11 +224,20 @@ namespace PirateGame.Shipwright
                 yield return new WaitForSeconds(.5f);
                 yield return Capture("CriticalBreach");
             }
+            if(deck.IsSolo && !critical && view)
+            {
+                Check(deck.OpenInventory(false) && deck.MoveItem(Inventory.HammerSlot,1),"assign hammer");
+                deck.CloseInventory();
+                deck.Equip(1);
+                yield return new WaitForSeconds(.3f);
+                Check(deck.HeldTool==Item.Hammer,"hold hammer before repair");
+            }
             held = HullDamage.Repair;
             if (deck.IsSolo && !critical)
             {
                 yield return new WaitForSeconds(1.25f);
                 Check(hull.Sections[4].Progress > .25f,"progress");
+                Check(deck.HeldTool==Item.Empty,"only one hammer during repair");
                 yield return Capture("HullRepair");
                 held = 0;
                 yield return new WaitForSeconds(.15f);
@@ -237,6 +246,13 @@ namespace PirateGame.Shipwright
                 yield return new WaitForSeconds(.12f);
                 held = 0;
                 Check(hull.Sections[4].Health==0 && hull.Leaks==1 && hull.Cuts.Count == 1 && hull.Cuts[0].Hits == 2,"one wider opening");
+                if(view)
+                {
+                    // Wait for the last swing to withdraw and the next camera update.
+                    float readyBy=Time.time+.6f;
+                    while(deck.HeldTool==Item.Empty && Time.time<readyBy) yield return null;
+                    Check(deck.HeldTool==Item.Hammer,"hammer returns after interrupted patch");
+                }
                 yield return Capture("HullBreak");
                 held = HullDamage.Repair;
             }
@@ -305,6 +321,7 @@ namespace PirateGame.Shipwright
                 held = HullDamage.Bail;
                 yield return new WaitForSeconds(.62f);
                 Check(hull.Water == before,"restart scoop");
+                Check(deck.HeldTool==Item.Empty,"hammer clear of bucket");
                 yield return Capture("HullBail");
             }
             deadline = Time.time + 12;
@@ -319,6 +336,12 @@ namespace PirateGame.Shipwright
                 {
                     var water = deck.GetComponentInChildren<HoldWater>();
                     Check(water && !water.GetComponent<MeshRenderer>().enabled,"dry floor after bailing");
+                }
+                if(view)
+                {
+                    Check(deck.HeldTool==Item.Hammer,"hammer returns after bailing");
+                    deck.Equip(1);
+                    yield return null;
                 }
                 yield return Capture("HullDry");
                 // Reproduce high hits into an already exhausted section, then a submerged hit.

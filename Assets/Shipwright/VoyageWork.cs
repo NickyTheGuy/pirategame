@@ -244,6 +244,7 @@ namespace PirateGame.Shipwright
             if(workStamp==serial && workClip>0)
             {
                 u=workTime;
+                if(workClip==59) return WithStep(59);
                 if(workClip==65)
                 {
                     if(ladder || moving && (plank || duck>.4f))

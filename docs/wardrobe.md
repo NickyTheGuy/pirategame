@@ -4,12 +4,12 @@ On a normal voyage each player starts in the captain’s outfit with a double pi
 
 - Press **I** on foot. Drag a garment onto a matching slot or right-click it in your pack. Drag the character to turn the preview. Stow the extra pistols before removing a [pistol sling](pistol-straps.md).
 - Press **9** to manage your hires. Choose a name above the two inventories. The hire is on the left. Drag between slots or click the source and destination. Right-click transfers to the other pack. Hold **Shift** for one item. Press **9** or **Esc** to close.
-- Press **E** at the sea chest below deck to share items. Garments and ornaments go in general storage. Weapons go in the armory.
+- Press **E** at the sea chest below deck to share items. Garments and ornaments go in **General**. Weapons, tools and pistol slings go in the **Armory**.
 - An untouched recruit can leave with the issued kit. Once the hire’s inventory has changed, empty all fitted slots and the pack before dismissal.
 
 ## What other players see
 
-Use protocol 54 for the server and all clients. The server checks ownership, revisions, fit, empty pistol seats and conflicting accessories. Each player receives their own pack and the full inventories of the people they hired. Everyone receives the visible garment cuts, accessories and occupied sling seats. A hire stays aboard with their gear locked on disconnect. A new voyage resets the inventories.
+Use protocol 57 for the server and all clients. The server checks ownership, revisions, fit, empty pistol seats and conflicting accessories. Each player receives their own pack and the full inventories of the people they hired. Everyone receives the visible garment cuts, accessories and occupied sling seats. A hire stays aboard with their gear locked on disconnect. A new voyage resets the inventories.
 
 Headwear, upper layers, breeches and footwear use the four existing garment slots. A shirt change includes the coat, waistcoat and neckwear from the selected style. A hat includes its trim. Any of the five accessory slots can hold jewelry, job equipment or a pistol sling. Only one item fits each physical attachment, so glasses and an eyepatch conflict. Hair, facial hair and basic linen belong to the character and cannot be looted. Taking off a hat restores the full hairstyle.
 

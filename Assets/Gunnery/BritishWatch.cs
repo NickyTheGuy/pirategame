@@ -202,6 +202,8 @@ namespace PirateGame.Gunnery
 
         internal void Muster(int index)
         {
+            lastStrike[index]=null;
+            paid[index]=false;
             for(int p=0;p<5;p++) repairs[index,p]=default;
             int tier = index/2;
             Bind(index);

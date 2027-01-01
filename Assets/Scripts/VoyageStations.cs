@@ -10,21 +10,16 @@ namespace PirateGame
 
     public sealed partial class DeckSession
     {
-        // The glass is cosmetic. Preserve the empty weapon slot and the
-        // size of both packets. Only the authority interprets the held key.
+        // Selection persists across missed inputs. Only the spyglass lift expires.
         FirearmState PresentedWeapon(ulong id,Sailor sailor)
         {
             var state=sailor.Weapon;
-            if(state.Kind!=Item.Empty || (sailor.Input.Buttons&GuardButton)==0 ||
-                Time.time-sailor.LastInput>.25f || HandsBusy(id,sailor) ||
-                (sailor.Input.Buttons&(HullDamage.Repair|HullDamage.Bail))!=0) return state;
-            for(int slot=0;slot<sailor.Bag.KeyCount;slot++)
-                if(sailor.Bag[slot].Kind==Item.Spyglass)
-                {
-                    state.Glass=true;
-                    state.Pitch=sailor.Input.Pitch;
-                    break;
-                }
+            if(state.Kind!=Item.Empty || (uint)sailor.Key>=sailor.Bag.KeyCount ||
+                !Stack.HandTool(sailor.Bag[sailor.Key].Kind) || sailor.Health.Disabled || HandsBusy(id,sailor) ||
+                Hull.Stroke(id)>0 || Repairing(id)) return state;
+            state.SetTool(sailor.Bag[sailor.Key].Kind,(sailor.Input.Buttons&GuardButton)!=0 &&
+                Time.time-sailor.LastInput<=.25f);
+            state.Pitch=sailor.Input.Pitch;
             return state;
         }
 
@@ -32,12 +27,15 @@ namespace PirateGame
         {
             if(!sailor.Model || !sailor.Model.gameObject.activeInHierarchy) return;
             var rig=sailor.Figure.Rig.Wardrobe;
-            if(!rig || !rig.Motion) return;
+            if(!rig) return;
             bool busy=sailor.Health.Disabled || Hull.Lost || WorkingCaptain(id) || cargo.Load(id)!=null ||
                 sailor.Aid.Target!=0 || Battery.Held(id)>=0;
             var sight=solo ? PresentedWeapon(id,sailor) : sailor.Weapon;
-            rig.Motion.Instruments(helm,view.WheelCentre,sailing.Ship.Wheel,busy,
-                sight.Glass,sight.Pitch,sight.Kind!=Item.Empty);
+            bool steering=rig.Motion && rig.Motion.Steering(helm,view.WheelCentre,sailing.Ship.Wheel,
+                busy || !helm && sight.Kind!=Item.Empty);
+            var tool=busy || helm || steering ? Item.Empty : sight.Tool;
+            rig.Spyglass(tool==Item.Spyglass,sight.GlassRaised,sight.Pitch);
+            rig.CarryTool(tool,Sea.Rotation);
         }
     }
 }

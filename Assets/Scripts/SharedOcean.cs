@@ -33,6 +33,7 @@ namespace PirateGame
             {
                 public string identity;
                 public int code;
+                public int silver;
                 public List<int> friends=new(), pending=new();
             }
 
@@ -82,6 +83,11 @@ namespace PirateGame
                 ship.enabled=false;
                 ship.serverBoat=true;
                 ship.owner=id;
+                // One atomic profile write covers all shares, including visiting sailors.
+                ship.savePurses=()=>{
+                    foreach(var pair in ship.crew) online[pair.Key].silver=pair.Value.Purse.Balance;
+                    Save();
+                };
                 ship.network=net;
                 ship.Range=root.Range;
                 ship.Enemy=root.Enemy;
@@ -172,6 +178,8 @@ namespace PirateGame
                 present.Add(p.code,id);
                 var ship=Launch(id);
                 ship.crew[id]=ship.JoinDeck(id);
+                if((companyTest || root.moraleTest) && !HasFlag("-silverReload")) p.silver=0;
+                ship.crew[id].Purse=new Purse(p.silver);
                 if(companyTest)
                 {
                     ship.crew[id].Pose.Feet=HelmStance;
@@ -199,6 +207,7 @@ namespace PirateGame
                 dest.Respawn(id,p);
                 p.Health=health;
                 dest.Announce(++revision);
+                if(companyTest && dest.crew.Count==2 && !HasFlag("-silverReload")) dest.StageSilverBreach(2);
                 invitations.Remove(id);
             }
 

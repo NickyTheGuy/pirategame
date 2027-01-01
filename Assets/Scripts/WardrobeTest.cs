@@ -76,7 +76,9 @@ namespace PirateGame
                 // Empty the loaded carrier before taking it off. Keep the pistols in the hire's pack.
                 for(int i=0;i<2;i++) events.Add((Inventory.BaseKeys+i,personal+Inventory.PackStart+i));
                 events.Add((Inventory.Accessories,personal+Inventory.PackStart+2));
-                int empty=FreePack;
+                // Make room for all eight worn pieces while inspecting the base outfit.
+                events.Add((Inventory.HammerSlot,personal+Inventory.PackStart+3));
+                int empty=Inventory.HammerSlot;
                 for(int i=Inventory.Clothing;i<Inventory.Personal;i++)
                     if(i!=Inventory.Accessories && !Bag[i].Empty) events.Add((i,empty++));
                 yield return new WaitForSecondsRealtime(1);

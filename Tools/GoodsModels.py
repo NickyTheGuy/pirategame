@@ -7,7 +7,8 @@ from mathutils import Vector as V, Matrix as M, Quaternion as Q
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 goods=root/'Assets/Shipwright/Resources/Goods'
-icons=root/'Assets/Resources/ItemIcons'
+icons=root/'Builds/ItemIconStudies'
+icons.mkdir(parents=True,exist_ok=True)
 selected=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s=bpy.context.scene

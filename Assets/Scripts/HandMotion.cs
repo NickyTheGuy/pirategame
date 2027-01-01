@@ -9,15 +9,13 @@ namespace PirateGame
 
         // Use accepted work rather than a held key. A failed request must not
         // take the captain's weapon away. Strokes also arrive via snapshots.
-        bool WorkingByHand
+        bool WorkingByHand=>LocalStroke>0 || Repairing(LocalId);
+
+        bool Repairing(ulong id)
         {
-            get
-            {
-                if(LocalStroke>0) return true;
-                for(int i=0;i<Hull.Sections.Length;i++)
-                    if(Hull.Sections[i].Progress>0 && Working(i)) return true;
-                return false;
-            }
+            for(int i=0;i<Hull.Sections.Length;i++)
+                if(Hull.Sections[i].Progress>0 && Hull.Sections[i].Worker==id) return true;
+            return false;
         }
 
         // A tool can finish lowering after the action ends. The idle gun or

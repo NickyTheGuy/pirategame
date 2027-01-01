@@ -14,7 +14,7 @@ Every player starts with one pistol slot and a [holster](red-jackal.md#inventory
 
 The server spends the loaded round and reports the muzzle once. On each physics step it checks the distance the ball actually travelled against cover and sailors. Only the first contact can wound. Changing weapons during flight leaves the round in play. The opening volleys and boarding guard use the same flight model with their own accuracy, damage and range.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 54 builds on the server and all clients.
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 57 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
@@ -109,8 +109,8 @@ Run `-solo -healthTest -soundMix` to hear the local player and a hire take canno
 
 ## Art
 
-The pistol meshes, grain, ornament and transparent 512 × 512 icons are original project work made by Codex. The grip adapts the project's crew hand. The icons have no frame, number or background. Use them directly in a future UI. The full models are for the local camera and the lighter copies are for other sailors.
+Codex made the pistol meshes, grain and ornament for Pirate Game. The grip adapts the project's crew hand. The [inventory icons](item-icons.md) use transparent 1024 × 1024 renders of the three pistol grades. The full models are for the local camera and the lighter copies are for other sailors.
 
 The reference studies used Rijksmuseum objects NG-2002-23-139, NG-2002-23-135-A and NG-2002-23-136, plus The Met 1990.114.2. No museum imagery or external assets ship with the game. The art is for this project, with no separate public licence granted.
 
-The [Blender exporter](../Tools/ExportPistols.py) uses the separate original study folder containing `Flintlocks.blend` and `Models/*-Light.glb`. Building the game only needs the exported assets and Git LFS. To regenerate in a working copy, run Blender 5.3 from the repository root with `blender -b --factory-startup --python-exit-code 1 -P Tools/ExportPistols.py -- path/to/Flintlocks`. This replaces the generated assets. Keep the Unity metadata.
+The [Blender exporter](../Tools/ExportPistols.py) uses the separate original study folder containing `Flintlocks.blend` and `Models/*-Light.glb`. Building the game only needs the exported assets and Git LFS. To regenerate in a working copy, run Blender 5.3 from the repository root with `blender -b --factory-startup --python-exit-code 1 -P Tools/ExportPistols.py -- path/to/Flintlocks`. This updates the model assets and writes icon studies to `Builds/ItemIconStudies`. The approved inventory PNGs stay in place. Keep the Unity metadata.

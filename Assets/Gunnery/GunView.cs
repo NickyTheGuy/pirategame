@@ -941,7 +941,7 @@ namespace PirateGame.Gunnery
             selected = held;
             dirty = false;
             if (held < 0) return;
-            session.LowerSpyglass();
+            session.LowerHandTools();
             walkFov = eyes.fieldOfView;
             walkView = new Pose(eyes.transform.position, eyes.transform.rotation);
             aim.Traverse = session.Battery.Guns[held].Traverse;

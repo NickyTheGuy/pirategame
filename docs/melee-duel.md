@@ -24,7 +24,7 @@ Guard or evade during wind-up to abandon an attack. Once acceleration starts the
 
 Use `-duelDrill` on the server and both clients. The server assigns the first player the cutlass. The second views the exchange from out of the way and can look around. The active player presses **R** to swap roles and reset. If that player leaves, the remaining player gets a fresh bout. A replacement observes the current round.
 
-The server owns movement, timing, the regular, damage and reset. Solo uses the same simulation. Use drill revision 4202 on every peer. The standard voyage uses protocol 46. The drill has fixed equipment and no station, inventory, firing, hiring, grapple or reward actions. Close the player and restart without the drill flags for ordinary boarding. Start a matching ordinary server for regular co-op.
+The server owns movement, timing, the regular, damage and reset. Solo uses the same simulation. Use drill revision 4202 on every peer. The standard voyage uses protocol 57. The drill has fixed equipment and no station, inventory, firing, hiring, grapple or reward actions. Close the player and restart without the drill flags for ordinary boarding. Start a matching ordinary server for regular co-op.
 
 ## Close quarters
 

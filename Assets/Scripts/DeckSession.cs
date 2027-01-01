@@ -41,6 +41,8 @@ namespace PirateGame
         class Sailor
         {
             public readonly Inventory Bag = Inventory.Sailor();
+            public Purse Purse = new();
+            public int SentSilver = -1;
             public byte Outfit;
             public ulong Look;
             public ulong Attire => Look&WeaponKit.Clothes;
@@ -138,7 +140,7 @@ namespace PirateGame
             if(carryMesh) Destroy(carryMesh);
             Spyglass?.Dispose();
             if (inventorySettings) Destroy(inventorySettings);
-            if (lantern) Destroy(lantern.gameObject);
+            ToolView?.Dispose();
             if (windward) Destroy(windward.gameObject);
             if(serverBoat) CloseBoat();
             else
@@ -291,6 +293,7 @@ namespace PirateGame
 
         public void Leave()
         {
+            savePurses=null;
             ClearCompany();
             // Initialization also calls Leave. Only suppress station input
             // for the frame of a real panel close, never on an unopened voyage.
@@ -436,6 +439,7 @@ namespace PirateGame
             if (solo)
             {
                 crew[LocalId] = JoinDeck(LocalId);
+                OpenSoloPurse(crew[LocalId]);
                 // Restarts from Developer Options must not replay startup flags
                 // or recursively launch an automated test.
                 if (restart)
@@ -521,7 +525,10 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
-            if (solo && view && HasFlag("-spyglassTest")) StartCoroutine(SpyglassTest());
+            if (solo && HasFlag("-silverTest")) StartCoroutine(SilverTrial());
+            if (!solo && view && HasFlag("-heldToolTest")) StartCoroutine(HeldToolTest());
+            if (solo && view && HasFlag("-compassTest")) StartCoroutine(CompassTest());
+            if (view && HasFlag("-spyglassTest")) StartCoroutine(solo ? SpyglassTest() : SpyglassCrewTest());
             if (HasFlag("-clothingTest")) StartCoroutine(ClothingTest());
             if (HasFlag("-wardrobeTest")) StartCoroutine(WardrobeTest());
             if (HasFlag("-strapTest")) StartCoroutine(StrapTest());
@@ -1254,7 +1261,7 @@ namespace PirateGame
                     if (Surveying) windward.EndSurvey();
                     else
                     {
-                        LowerSpyglass();
+                        LowerHandTools();
                         windward.BeginSurvey(eyes,view);
                     }
                 }
@@ -1263,6 +1270,7 @@ namespace PirateGame
                     command.Move = Vector2.zero;
                     command.Buttons = 0;
                     InventoryInput();
+                    ShowQuickKeys();
                     windward.Fly(Sea);
                     return;
                 }
@@ -1323,6 +1331,7 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
+            ShowQuickKeys();
             displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,this,Melee.Reactions,Melee.Blood);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             cameraKick=Quaternion.identity;
@@ -1491,7 +1500,7 @@ namespace PirateGame
         void SetMouseLook(bool focused)
         {
             if (!eyes) return;
-            if (!focused || InMenu || StationLocked) LowerSpyglass();
+            if (!focused || InMenu || StationLocked) LowerHandTools();
             if (Application.isBatchMode) return;
             bool capture = !developerOpen && !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;

@@ -35,26 +35,40 @@ Select an item and press a matching number to assign it. On deck, press the numb
 
 [Starting equipment](equipment.png) · [Holster and spare pistols in the pack](holster-off.png) · [Hotbar on deck](equipment-bar.png)
 
-Select the spyglass with **1**. Hold **right click** to [raise it from below the screen](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it. The lantern lights the deck and the compass gives your bearing.
+Press **1** to hold the spyglass in your right hand. Your crewmates can see it there before you raise it and after you lower it. Hold **right click** to [raise it to your eye](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it back into view. Press **1** again to put it away.
+
+Press **2** to carry the lit lantern. To equip the hammer, press **I**, select the hammer in your pack and press **1** or **2**. Close the inventory and press that number to draw it. Press the same number again to put it away. You and other players can see both tools in hand, including the lantern’s moving light. The hammer takes one pack space at the start of a voyage.
+
+The compass starts in the first pack space. Select it and press **1** or **2**, then use that number on deck to draw or stow it. The case rests in your right palm with your thumb on the right and fingers around the opposite rim. The red tip points north. When you face east it points left. The number beside Compass shows the direction you face, measured clockwise from north. Looking up or down leaves that bearing unchanged. Crewmates and sailors on nearby ships can also see the compass in your hand.
+
+You can still hold **E** on a breach to repair it with any item selected. The working hands take over during a repair or while bailing with **Q**. Your selected tool returns when the work ends.
+
+For a multiplayer check, run a fresh server and two graphical clients with `-heldToolTest`. Look for `Network held tool test passed` on both clients. Compare `Compass.png`, `Lantern.png` and `Hammer.png` in each client’s Builds directory. The observer’s `CompassGrip.png`, `CompassSide.png` and `CompassArm.png` show the right hand, the case sitting on the palm and the full arm. Run `-solo -compassTest` to check the four cardinal directions, independent ship and sailor turns, steep views and crossing north. The `Compass` shot in `-voyageFilm` turns from west through north to east. Run `-solo -damageTest` to check the handoff during repairs and bailing.
 
 With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
-![Planks and linen under Cannonballs in the Jackal’s sea chest](equipment-chest.png)
+Every ship has **106 General slots**. The first page holds 60 and the second holds 46. Use the chevrons beside **General** or the mouse wheel to change pages. To move an item between pages, click the item, turn the page and click the destination. The cargo hold adds eight spaces to the second page for **114 total**. Move excess cargo out before removing the hold.
+
+The **Armory** has two rows of nine slots. It holds all nine weapon grades, the spyglass, hammer, lantern and compass, and all four [pistol slings](pistol-straps.md) with one space left. Store garments, ornaments, rum and valuables in **General**. Cannonballs and repair materials keep their dedicated slots.
+
+![Planks and linen in the Jackal’s sea chest](equipment-chest.png)
 
 | Ship | Armory | Cannonballs | Repairs | General |
 | --- | ---: | ---: | ---: | ---: |
-| Red Jackal | 9 | 2 | 2 | 50 |
-| British patrol brig | 4 | 3 | 0 | 7 |
-| British heavy brig | 5 | 4 | 0 | 9 |
-| British brigantine | 6 | 5 | 0 | 11 |
+| Red Jackal | 18 | 2 | 2 | 106 |
+| British patrol brig | 18 | 3 | 0 | 106 |
+| British heavy brig | 18 | 4 | 0 | 106 |
+| British brigantine | 18 | 5 | 0 | 106 |
 
 A fresh Jackal carries **20 planks**, **20 linen** and **8 bottles of rum** in its stores. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **General** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
 
-The Jackal’s 50 general spaces are a test value. The optional cargo hold adds eight more. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+Cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement.
 
-Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for clothing fit, holster removal, storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors test removing a loaded holster, emptying it, restoring the keys and trying a locked key. They then try to patch two holes with one plank in Loot. Check that only one closes until one sailor puts the rest of the planks back.
+After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+
+Starter items are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for clothing fit, holster removal, storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors test removing a loaded holster, emptying it, restoring the keys and trying a locked key. They then try to patch two holes with one plank in **General**. Check that only one closes until one sailor puts the rest of the planks back.
 
 ## Coordinates and gameplay
 
@@ -121,7 +135,7 @@ Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of
 
 ### Rum revival
 
-Open the sea chest just forward of the stairs below deck. Move rum from **Loot** into your pack. Hold **Shift** on drop to take a single bottle. Select it in the pack and press **1** or **2** to swap it into that hotbar slot. Close the chest, then press the same number again to draw it. Replenish the supply from [rum crates](cargo.md).
+Open the sea chest just forward of the stairs below deck. Move rum from **General** into your pack. Hold **Shift** on drop to take a single bottle. Select it in the pack and press **1** or **2** to swap it into that hotbar slot. Close the chest, then press the same number again to draw it. Replenish the supply from [rum crates](cargo.md).
 
 Stand near the head of a fallen player or hired pirate, aim at them and hold **E** or **left click**. Keep still through the pour and slap. The sailor opens their eyes at five seconds and recovers **50 of 100 health** in place. One bottle leaves the drawn stack. Releasing early, looking away, moving or putting the bottle away cancels the attempt without spending rum. British sailors and stunned survivors cannot be treated.
 
@@ -139,7 +153,7 @@ The [shipboard argument](https://www.youtube.com/watch?v=uhSwCDBV_4E&t=93s), [Pi
 
 ## Damage control
 
-An ordinary hole costs **one plank** and a critical breach costs **three planks**. Restoring a sail costs **one linen**. Players and hired hands draw from the reserved stack first, then from matching stacks in **Loot**. Private packs and unopened cargo are out of reach. Stopping partway through a plank costs nothing. Completed planks stay in place. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
+An ordinary hole costs **one plank** and a critical breach costs **three planks**. Restoring a sail costs **one linen**. Players and hired hands draw from the reserved stack first, then from matching stacks on either page of **General**. Private packs and unopened cargo are out of reach. Stopping partway through a plank costs nothing. Completed planks stay in place. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
 
 To try a shortage, take all the planks into your pack and stage a hit. The zero beside the plank icon at the damaged station shows the shortage. Stow one plank and patch the hole. For more supplies, open [naval stores or break down empty containers](cargo.md) at the rack, then stow the materials in the sea chest.
 
@@ -253,7 +267,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 54 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Patrol ships send crew slices with their commission, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 57 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Patrol ships send crew slices with their commission, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -352,7 +366,8 @@ Mac playtests covered closing the inventory with Esc, reversing the fade, walkin
 
 ## Verification
 
-- Run a focused graphical player with `-solo -spyglassTest`. Check the lift, a second raise during release, the inventory, changing tools and entering and leaving a cannon. Review `Builds/SpyglassRaise*.png`, `SpyglassLook.png` and `SpyglassLowered.png` in its working folder. In `SpyglassRaise28.png`, check that the brass, glass and sleeve stay lit while the sky and deck darken. Check `SpyglassWindow.png` at the actual window size. Add `-spyglassClip` for 60 fps frames under `Builds/Spyglass`. Follow the lip through frames 052–069 and 207–219. Its grooves should move with one continuous rim in both directions. For a background run on Mac, add `-batchmode` and leave graphics enabled. This checks the gold rim and black surround in the camera capture and skips the window screenshot.
+- To check the crew view, start a dedicated server with `-server -spyglassTest` and two graphical clients with `-connect 127.0.0.1 -spyglassTest` in separate working directories. The second sailor checks the first sailor’s grip, raise, return and stow. Review `Builds/SpyglassCrewReady.png`, `SpyglassCrewLook.png` and `SpyglassCrewLowered.png` on that client.
+- Run a focused graphical player with `-solo -spyglassTest`. Check the lift, a second raise during release, the inventory, changing tools and entering and leaving a cannon. Review `Builds/SpyglassReady.png`, `SpyglassRaise*.png`, `SpyglassLook.png` and `SpyglassLowered.png` in its working folder. In `SpyglassRaise28.png`, check that the brass, glass and sleeve stay lit while the sky and deck darken. Check `SpyglassWindow.png` at the actual window size. Add `-spyglassClip` for 60 fps frames under `Builds/Spyglass`. Follow the lip through frames 052–069 and 207–219. Its grooves should move with one continuous rim in both directions. For a background run on Mac, add `-batchmode` and leave graphics enabled. This checks the gold rim and black surround in the camera capture and skips the window screenshot.
 
 - Run `-solo -anchorTest` to compare stopping from half sail by anchoring or furling. The drill also checks quarter sail, coasting, reversing a partial drop, a full-sail refusal and handing off the anchored ship. Compare `Builds/AnchorsStowed.png` and `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.
 

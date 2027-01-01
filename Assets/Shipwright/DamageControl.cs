@@ -200,7 +200,7 @@ namespace PirateGame.Shipwright
             if (!deck.Playing || deck.MenuVisible || deck.Shipyard.IsOpen) return;
             // Keep the surround clear unless the player explicitly checks the ship.
             if (deck.UsingSpyglass && UnityEngine.InputSystem.Keyboard.current?.tabKey.isPressed != true) return;
-            hud.Draw(this, deck.StationLocked, deck.LocalHealth, deck.ShowFps);
+            hud.Draw(this, deck.StationLocked, deck.LocalHealth, deck.ShowFps, deck.ShowSilver);
         }
 
         void OnDestroy()
@@ -225,17 +225,17 @@ namespace PirateGame.Shipwright
             eyes = Camera.main.transform;
             mallet = new GameObject("Shipwright's mallet").transform;
             mallet.SetParent(parent,false);
-            BreachView.Piece(mallet,"Ash handle",kit.Plank,new Vector3(0,.06f,0),
-                new Vector3(.035f,.205f,.035f),0,PrimitiveType.Cylinder);
-            var head = BreachView.Piece(mallet,"Head",kit.Plank,new Vector3(0,.27f,0),new Vector3(.096f,.094f,.185f));
-            foreach (int k in new[]{-1,1})
-                BreachView.Piece(mallet,"Iron collar",kit.Iron,new Vector3(0,.27f,k*.067f),new Vector3(.1f,.1f,.022f));
-            BreachView.Piece(mallet,"Wedge",kit.Split,new Vector3(0,.27f,-.094f),new Vector3(.046f,.012f,.009f),11);
+            // The existing swing measures its grip 35 mm above the tool pivot.
+            var hammer=new GameObject("Oak hammer");
+            hammer.transform.SetParent(mallet,false);
+            hammer.transform.localPosition=.035f*Vector3.up;
+            hammer.AddComponent<MeshFilter>().sharedMesh=HandToolMesh.For(Item.Hammer);
+            hammer.AddComponent<MeshRenderer>().sharedMaterial=HandToolMesh.Finish;
 
             pail = new GameObject("Bailing bucket").transform;
             pail.SetParent(parent,false);
             // Only the water moves independently. Batch the 48 rigid pieces by paint once.
-            Mesh cube = head.GetComponent<MeshFilter>().sharedMesh;
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             var staves = new List<CombineInstance>();
             var pale = new List<CombineInstance>();
             var bands = new List<CombineInstance>();
