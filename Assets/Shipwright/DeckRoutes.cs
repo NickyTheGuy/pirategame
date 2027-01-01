@@ -223,7 +223,8 @@ namespace PirateGame.Shipwright
                 foreach(var ramp in ramps.Paths)
                 {
                     var d=p-ramp.Base(side);
-                    if(d.x*side>-.97f && Mathf.Abs(d.z)<1.18f) return true;
+                    // Keep space for two sailors to pass and turn onto the grid.
+                    if(d.x*side>-(2*CharacterBody.Spacing+Grid) && Mathf.Abs(d.z)<1.18f) return true;
                 }
                 return false;
             }
@@ -597,6 +598,7 @@ namespace PirateGame.Shipwright
                     hull.Release(w.Id);
                     w.section=-1;
                     if(deck.ActionAboard.Stage==Boarding.Phase.Storm) WatchRail(i,frame.Time,dt);
+                    else if(deck.ActionAboard.Stage==Boarding.Phase.Victory) ReturnToWatch(i,dt);
                     else Travel(i,FleetHome(i),dt,muster:true);
                     continue;
                 }

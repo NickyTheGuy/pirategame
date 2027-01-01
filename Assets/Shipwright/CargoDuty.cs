@@ -788,7 +788,10 @@ namespace PirateGame
             }
             if(trip.ToHatch)
             {
-                if(Watch.WalkLane(i,target,dt*.79f))
+                // Once on the bow side of the hatch, aim for the assigned
+                // stair lane. The shared centre waypoint blocks the other lane.
+                bool nearHatch=p.Feet.y==0 && p.Feet.z>=2.94f && (p.Feet-target).sqrMagnitude<=1.44f;
+                if(!nearHatch && Watch.WalkLane(i,target,dt*.79f))
                 {
                     if(box!=null && trip.BlockedByTraffic(Vector3.Distance(p.Feet,target),dt)) BlockedDelivery(i,box);
                     return;
