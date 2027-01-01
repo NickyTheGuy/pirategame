@@ -19,6 +19,30 @@ namespace PirateGame
             }
             internal bool Chatting => chatter && chatter.isPlaying;
 
+            internal void CheckRig()
+            {
+                // Exercise the replicated phases independently of crew pathfinding.
+                // The boarding and morale drills cover the voyage that produces them.
+                var f=d.fight;
+                f.Begin(Boarding.Phase.Haul,3);
+                Grapple(f,true);
+                Grapple(f,true);
+                f.Clock=.4f;
+                Grapple(f,true);
+                Grapple(f,true);
+                Grapple(default,true);
+                Grapple(default,true);
+                f.Clock=1;
+                Grapple(f,false);
+                Grapple(f,true);
+                Grapple(default,false);
+                var panels=new CanvasState();
+                Verify(panels.Observe(1,0,3,0,false)==0 && panels.Observe(1,0,3,2,true)==2 &&
+                    panels.Observe(1,0,3,2,true)==0 && panels.Observe(1,0,3,0,true)==2 &&
+                    panels.Observe(1,1,3,2,true)==0 && panels.Observe(1,1,1,0,true)==0,
+                    "sail loss, restoration, replacement and removal");
+            }
+
             internal void StepInHold()
             {
                 var feet=new Vector3(0,d.OnJackal ? DeckLayout.Hold : PirateWalk.Hold,0);
@@ -375,18 +399,34 @@ namespace PirateGame
             yield return new WaitForSeconds(.2f);
             Verify(Calls("SealHull")==seals+1,"reset stays quiet");
             Debug.Log("PG-Test interrupted repair, seal, patch failure and wet step passed");
+            int dropped=Calls("AnchorDrop"),raised=Calls("AnchorLift");
+            sailing.Ship.Anchored=!sailing.Ship.Anchored;
+            yield return new WaitForSeconds(.3f);
+            sailing.Ship.Anchored=!sailing.Ship.Anchored;
+            yield return new WaitForSeconds(.3f);
+            Verify(Calls("AnchorDrop")==dropped+1 && Calls("AnchorLift")==raised+1,"one anchor cue per change");
+            if(OnJackal)
+            {
+                var rig=Range.JackalHull;
+                int torn=Calls("SailRip"),restored=Calls("SailSet");
+                var first=rig.State(0);
+                for(int i=0;i<3;i++) rig.Tear(new PatrolRange.Contact { Panel=0 });
+                yield return new WaitForSeconds(.2f);
+                Verify(Calls("SailRip")==torn,"partial damage is not a sail loss");
+                rig.Tear(new PatrolRange.Contact { Panel=0 });
+                yield return new WaitForSeconds(.35f);
+                Verify(Calls("SailRip")==torn+1,"complete sail loss");
+                rig.Sync(0,first);
+                yield return new WaitForSeconds(.35f);
+                Verify(Calls("SailSet")==restored+1,"one restored panel");
+            }
             Verify(StartAudioFight(),"second grapple");
             yield return new WaitForSeconds(.2f);
             Verify(drums.isPlaying && Count("BoardingDrums")==2,"beat returns once");
-            deadline=Time.time+18;
-            while(Calls("LineTight")==0 && Time.time<deadline) yield return null;
+            deckMix.CheckRig();
             Verify(Calls("HookCatch")==1 && Calls("LineTight")==1,"one catch followed by tension");
-            CastOff();
-            yield return new WaitForSeconds(.3f);
             Verify(Calls("HookRelease")==1,"one release");
-            Debug.Log("PG-Test cast interruption, catch, haul and release passed");
-            Verify(StartAudioFight(),"leave on third grapple");
-            yield return new WaitForSeconds(.2f);
+            Debug.Log("PG-Test interrupted cast, grapple phases, mid-haul join and sail changes passed");
             deckMix.Heard=null;
             Leave();
             Verify(!Playing && !water.isPlaying && !drums.isPlaying,"leave voyage during boarding");

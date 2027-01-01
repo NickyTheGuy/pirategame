@@ -8,8 +8,8 @@ namespace PirateGame
     {
         sealed partial class DeckMix
         {
-            // One shuffle per listener and action. The material, not the shooter
-            // or weapon, owns the last take. A missed sound never advances it.
+            // Each listener shares one shuffle across weapons and shooters
+            // striking the same material. A missed sound never advances it.
             enum Effect
             {
                 ShotTimber, ShotIron, ShotCanvas, ShotWater, ShotCoat, ShotBlade,
