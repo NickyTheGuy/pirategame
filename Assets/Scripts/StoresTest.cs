@@ -274,7 +274,7 @@ namespace PirateGame
                 float length=PirateHull.At(tier).length;
                 float fore=.355f*length;
                 float back=-(tier==6 ? .334f : .357f)*length;
-                photo(key+"-ForwardHold",new Vector3(.16f,-.86f,fore-2.73f),new Vector3(0,-1.25f,fore));
+                photo(key+"-ForwardHold",new Vector3(key=="P9" ? -1.45f : .54f,-.86f,fore-2.73f),new Vector3(0,-1.25f,fore));
                 photo(key+"-AftHold",new Vector3(-.22f,-.86f,back+2.73f),new Vector3(0,-1.25f,back));
             }
             if(key=="P9")
@@ -355,6 +355,7 @@ namespace PirateGame
                 CheckCabin(key,root,Photo);
                 if(photographed.Add(key))
                 {
+                    BelowPhotos(key,root,Photo);
                     BroadsidePhotos(key,root,Photo);
                     WindowPhotos(key,root,Photo);
                     MoreWindowPhotos(key,root,Photo);

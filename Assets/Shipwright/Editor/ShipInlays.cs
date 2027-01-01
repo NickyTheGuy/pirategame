@@ -6,7 +6,7 @@ using static UnityEngine.Mathf;
 namespace PirateGame.Shipwright
 {
     // Thin, decorative surfaces only. Coordinates are in the ship's metre frame.
-    // One palette and one mesh per ship or room, no extra scene props or colliders.
+    // RoomFittings supplies the finished room meshes in the same import.
     sealed class ShipInlays
     {
         enum Ink { Pitch, Walnut, Copper, Brass, Gold, Bone, Red, Blue }
@@ -41,11 +41,7 @@ namespace PirateGame.Shipwright
             art.Save(ctx,"Jackal");
             art.Deck(true);
             art.Save(ctx,"Patrol");
-            foreach (var room in new[]{"Workshop","Pumps","Infirmary","Galley","Magazine","Hold"})
-            {
-                art.Cabinet(room);
-                art.Save(ctx,room);
-            }
+            RoomFittings.Bake(ctx,source);
             return material;
         }
 
@@ -184,94 +180,6 @@ namespace PirateGame.Shipwright
                     }
                     right=X; top=Z; normal=Y;
                 }
-            }
-        }
-
-        static Vector3 Bay(float x,float y,float z) => new(-1.216f+x,-2.32f+z,-2.965f+y);
-
-        void Dial(Vector3 p,float radius,float needle)
-        {
-            // The pump body curves away at either side of the instrument.
-            Ring(p-normal*(radius*.54f),radius*1.08f,radius,Ink.Copper,24,radius*.54f);
-            Ring(p,radius,radius*.8f,Ink.Brass,24,.014f);
-            p+=normal*.015f;
-            Ring(p,radius*.81f,0,Ink.Bone);
-            p+=normal*.002f;
-            for(int i=-6;i<=6;i++)
-            {
-                Vector3 d=Radial(i*.36f);
-                Strip(p+d*.55f*radius,p+d*.76f*radius,.007f,i>3 ? Ink.Red : Ink.Pitch);
-            }
-            Strip(p+normal*.002f,p+normal*.002f+Radial(needle)*radius*.64f,.012f,Ink.Red);
-            Ring(p+normal*.003f,.015f,0,Ink.Pitch,10,.006f);
-        }
-
-        void Latch(Vector3 p)
-        {
-            Strip(p-.053f*Y,p+.053f*Y,.092f,Ink.Copper);
-            Ring(p+.002f*X,.041f,0,Ink.Brass,12,.01f);
-            Ring(p+.013f*X,.016f,0,Ink.Pitch,8);
-            Strip(p+.014f*X,p+.014f*X-.031f*Y,.017f,Ink.Pitch);
-        }
-
-        void Cabinet(string room)
-        {
-            right=Z; top=Y; normal=X;
-            switch(room)
-            {
-                case "Workshop":
-                    var start=Bay(.44f,-1.13f,.846f);
-                    Strip(start,start+Z*2.26f,.051f,Ink.Brass);
-                    for(int j=0;j<=90;j++)
-                    {
-                        var p=start+Z*(.005f+.025f*j)+X*.002f+Y*.024f;
-                        Strip(p,p-Y*(j%5==0 ? .039f : .018f),.005f,Ink.Walnut);
-                    }
-                    break;
-                case "Pumps":
-                    foreach(float y in new[]{-.635f,.635f})
-                        Dial(Bay(.119f,y,.61f),.12f,y);
-                    break;
-                case "Infirmary":
-                    foreach(float y in new[]{-.62f,.18f,.72f})
-                    {
-                        var p=Bay(.301f,y,.217f);
-                        Strip(p-Z*.167f,p+Z*.167f,.073f,Ink.Copper);
-                        Ring(p+.002f*X,.062f,.042f,Ink.Gold,18,.008f);
-                    }
-                    for(int j=0;j<24;j++)
-                    {
-                        var p=Bay(.415f,-.934f+.044f*j,.53f);
-                        Strip(p,p+Z*.022f+Y*.014f,.009f,Ink.Bone);
-                    }
-                    break;
-                case "Galley":
-                    for(int j=-1;j<=1;j++)
-                    {
-                        var p=Bay(.421f,-.54f,.49f+.084f*j);
-                        Strip(p-Z*.324f,p+Z*.324f,.021f,Ink.Pitch);
-                    }
-                    Dial(Bay(.335f,-.54f,.792f),.058f,.7f);
-                    foreach(float y in new[]{.177f,.983f})
-                    foreach(float z in new[]{.33f,.64f})
-                        Strip(Bay(.384f,y-.054f,z),Bay(.384f,y+.054f,z),.044f,Ink.Brass);
-                    break;
-                case "Magazine":
-                    foreach(float y in new[]{-.713f,0,.713f})
-                    foreach(float z in new[]{.168f,1.02f})
-                    {
-                        var p=Bay(.382f,y,z);
-                        Strip(p-Z*.22f,p+Z*.22f,.036f,Ink.Brass);
-                        Ring(p+.002f*X,.043f,0,Ink.Gold,10,.009f);
-                    }
-                    break;
-                case "Hold":
-                    foreach(float y in new[]{-.765f,0,.765f})
-                    {
-                        Latch(Bay(.317f,y,.762f));
-                        if(y<.5f) Latch(Bay(.253f,y+.043f,1.45f));
-                    }
-                    break;
             }
         }
     }

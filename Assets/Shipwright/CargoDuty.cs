@@ -51,7 +51,7 @@ namespace PirateGame
             float start=unloading ? .393f : .298f;
             return Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,start+.347f,seconds));
         }
-        void WorkShelf(int i,bool unloading,bool small)
+        void WorkShelf(int i,bool unloading,bool small,bool port=false)
         {
             ref var trip=ref trips[i];
             ref var p=ref Watch.Poses[i];
@@ -60,7 +60,7 @@ namespace PirateGame
             trip.Unloading=unloading;
             var from=unloading ? p.Feet : crossing.There(p.Feet);
             trip.From=from;
-            trip.To=from+(unloading ? Vector3.right : Vector3.forward)*SlideLength(small);
+            trip.To=from+(unloading ? (port ? Vector3.left : Vector3.right) : Vector3.forward)*SlideLength(small);
         }
         bool ShiftFreight(int i,ref Trip trip,float dt)
         {
@@ -415,7 +415,7 @@ namespace PirateGame
         {
             if(!cargo.NearShelf(feet)) return false;
             cargo.ReserveNearest(box,feet);
-            if(box.Data.Slot>=PrizeCargo.Shelves ||
+            if(box.Data.Slot>=cargo.RackSlots || !cargo.NearShelf(feet,box.Data.Slot) ||
                 Mathf.Abs(cargo.Berth(box.Data.Slot).z-feet.z)>.8f) return false;
             cargo.Stow(box);
             return true;
@@ -504,9 +504,10 @@ namespace PirateGame
         {
             int slot=box.Data.Slot;
             var target=cargo.Berth(slot);
-            bool down=slot<PrizeCargo.Shelves;
+            bool down=slot<cargo.RackSlots;
+            var toward=cargo.Port(slot) ? Vector3.left : Vector3.right;
             if(down && !DownToShelf(i,dt)) return;
-            if(down) target=new Vector3(cargo.Shelf.x-OnShelf(box.Small)-SlideLength(box.Small),
+            if(down) target=new Vector3(target.x-toward.x*(OnShelf(box.Small)+SlideLength(box.Small)),
                 cargo.Shelf.y,target.z);
             // The upper approach is clear deck. Slow for the stair and
             // the turn at the shelf, then settle the case with both hands.
@@ -520,10 +521,10 @@ namespace PirateGame
                 WalkTo(i,target,dt*.58f);
                 return;
             }
-            bool slide=down && distance<=.016f && cargo.NearShelf(hand.Feet);
+            bool slide=down && distance<=.016f && cargo.NearShelf(hand.Feet,slot);
             if(slide)
             {
-                if(Blocked(CrewWatch.Id(i),hand.Feet,hand.Feet+Vector3.right*SlideLength(box.Small))) return;
+                if(Blocked(CrewWatch.Id(i),hand.Feet,hand.Feet+toward*SlideLength(box.Small))) return;
                 if(FaceCargo(ref hand,cargo.Berth(slot),ref trip,dt)) return;
             }
             if(down && !slide)
@@ -541,7 +542,7 @@ namespace PirateGame
             if(slide)
             {
                 trips[i].ClearShelf=true;
-                WorkShelf(i,true,box.Small);
+                WorkShelf(i,true,box.Small,cargo.Port(slot));
             }
             else trips[i].Pause=.59f;
         }

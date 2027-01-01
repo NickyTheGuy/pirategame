@@ -178,7 +178,7 @@ namespace PirateGame
                     string name=last==0 ? "" : deck.RoutePirate(last);
                     rack.Write($"{frame},{deck.PirateTier},{b.Id},{b.Place},{b.Slot},{last},{(prop.gameObject.activeInHierarchy ? 1 : 0)}");
                     rack.Write(XYZ(shelf.position)+Position(prop.position)+Direction(prop.forward));
-                    if(b.Slot>=0 && b.Slot<PrizeCargo.Shelves)
+                    if(b.Slot>=0 && b.Slot<deck.cargo.RackSlots)
                     {
                         var berth=deck.cargo.Berth(b.Slot);
                         rack.Write(Position(berth)+XYZ(shelf.InverseTransformVector(prop.position-berth)));

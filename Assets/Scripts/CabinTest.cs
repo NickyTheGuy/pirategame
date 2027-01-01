@@ -9,6 +9,9 @@ namespace PirateGame
         {
             var join=DeckJoinery.Get(key);
             var mesh=join==null ? new DeckCarving(key) : new DeckCarving(join,0);
+            if(join==null || key=="P1") mesh.ClassicHold();
+            Verify(key=="S1" ? mesh.frames==24 : mesh.bunks>0 && mesh.lamps>0,key+" crew spaces");
+            Debug.Log($"PG-Test {key} new ribs or sweeps {mesh.frames}, lanterns {mesh.lamps}, hammocks {mesh.bunks}");
             Verify(mesh.openings.Count>0,key+" hull window openings");
             Debug.Log($"PG-Test {key} {mesh.openings.Count} hull windows");
             Verify(mesh.headTriangles>0 && mesh.sternTriangles>0,key+" end carving");

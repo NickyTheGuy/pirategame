@@ -22,25 +22,29 @@ namespace PirateGame.Shipwright
             name.EndsWith(" - carriage") || name.EndsWith(" - trucks & breeching");
 
         internal Material Paint(string name) => paints.TryGetValue(name,out var mat) ? mat : null;
+        internal Material Fittings => paints["Fittings"];
         internal Mesh Detail(string name) => trim[name];
 
-        void Attach(Transform parent, string key)
+        void Attach(Transform parent, string key, bool room=false)
         {
             // Baked in deck metres, including the local FBX axis correction.
             var part = new GameObject("Trim - "+key);
             part.transform.SetParent(parent,true);
             part.AddComponent<MeshFilter>().sharedMesh = Detail(key);
             var renderer = part.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = Inlay;
+            // Retain the original module and socket for swapping and collision.
+            // Only the new single-mesh kit should be visible in a fitted bay.
+            if (room) parent.GetComponent<MeshRenderer>().enabled=false;
+            renderer.sharedMaterial = room ? Fittings : Inlay;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         internal void Install(Transform ship, Transform kit)
         {
             Attach(ship,"Jackal");
-            Attach(ship.Find(ShipFittings.Workshop),"Workshop");
+            Attach(ship.Find(ShipFittings.Workshop),"Workshop",true);
             foreach (var choice in Refit.Choices(Berth.LowerDeck))
-                if (choice != Part.Workshop) Attach(kit.Find(choice.ToString()),choice.ToString());
+                if (choice != Part.Workshop) Attach(kit.Find(choice.ToString()),choice.ToString(),true);
         }
 
         internal void Patrol(Transform ship) => Attach(ship,"Patrol");

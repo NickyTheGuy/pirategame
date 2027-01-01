@@ -51,6 +51,7 @@ Shader "PirateGame/Warships"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Daylight.hlsl"
+            #include "../Sailmaker.hlsl"
             TEXTURE2D_ARRAY(_Cloth);
             SAMPLER(sampler_Cloth);
             half4 Paint(Frag f) : SV_Target
@@ -69,6 +70,8 @@ Shader "PirateGame/Warships"
                     pigment = StrikeWood(pigment,f.rest,true);
                 UNITY_BRANCH if (f.tint.a>=1 && f.tint.a<101 && frac(f.tint.a)>.125 && frac(f.tint.a)<.375 && dot(eye,eye)<36*36)
                     TurnedIron(f.world,(int)f.tint.a-1,n,pigment);
+                UNITY_BRANCH if(f.uv.z>=63 && _Distant<.5)
+                    Sailmaker(f.uv.xy,f.uv.z>=127 ? _ForeCloth.rgb : _MainCloth.rgb,f.world,pigment,n);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
                 return half4(FleetDaylight(pigment,f.uv.z,f.uv.xy,f.rest,n,eye,sun,_HullPlan,f.tint.a),1);
             }

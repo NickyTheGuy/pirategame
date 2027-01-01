@@ -15,7 +15,7 @@ namespace PirateGame.Shipwright
         readonly List<Piece> pieces = new();
         readonly List<Mesh> shaped = new();
         readonly ShipFinish finish = new();
-        readonly MeshRenderer[] cannon = Resources.Load<GameObject>("DeckCannon").GetComponentsInChildren<MeshRenderer>();
+        readonly CarriageModel cannon = new();
         static readonly Matrix4x4 Chart = Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Rotate(Quaternion.Euler(0,90,0));
         sealed class Piece
         {
@@ -35,8 +35,7 @@ namespace PirateGame.Shipwright
             hull = new Material(Resources.Load<Shader>("JackalInspection")) { hideFlags=HideFlags.HideAndDontSave };
             ends=new DeckCarving("P1").EndMesh("P1",inspection:true);
             shaped.Add(ends);
-            Read("RedJackal",false);
-            Read("JackalFittings",true);
+            Read("RedJackal");
             AddTrim("Jackal",false);
             foreach (var part in Refit.Choices(Berth.LowerDeck)) AddTrim(part.ToString(),true);
         }
@@ -44,21 +43,22 @@ namespace PirateGame.Shipwright
         void AddTrim(string name, bool room)
         {
             pieces.Add(new Piece { name=name, kit=room, mesh=finish.Detail(name), matrix=Chart,
-                maps=new[] {finish.Inlay.mainTexture}, colors=new[] {Color.white} });
+                maps=new[] {(room ? finish.Fittings : finish.Inlay).mainTexture}, colors=new[] {Color.white} });
         }
 
-        void Read(string name,bool kit)
+        void Read(string name)
         {
             var root=Resources.Load<GameObject>(name).transform;
             var align=ShipFittings.Align(root);
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
             {
+                if(r.name==ShipFittings.Workshop) continue;
                 var mats=r.sharedMaterials;
                 var frame=align*r.localToWorldMatrix;
                 var filter=r.GetComponent<MeshFilter>();
-                var carved=kit ? null : ClassicPlanking.Shape(filter,mats,frame);
+                var carved=ClassicPlanking.Shape(filter,mats,frame);
                 if(carved) shaped.Add(carved);
-                var p=new Piece { name=r.name, kit=kit, mesh=carved ? carved : filter.sharedMesh,
+                var p=new Piece { name=r.name, mesh=carved ? carved : filter.sharedMesh,
                     matrix=Chart*frame, maps=new Texture[mats.Length], colors=new Color[mats.Length] };
                 for (int i=0;i<mats.Length;i++)
                 {
@@ -100,6 +100,8 @@ namespace PirateGame.Shipwright
                 if (inside && !p.kit && (!ShipFittings.Inside(p.name) ||
                     (!menu.View.Hull && p.name!=ShipFittings.Workshop))) continue;
                 if (!ShipFittings.Visible(p.name,p.kit,menu.Plan,out var tint)) continue;
+                bool canvas=p.name==ShipFittings.Sails[0] || p.name==ShipFittings.Sails[1];
+                if(canvas) props.SetFloat("_Canvas",1);
                 for(int i=0;i<p.maps.Length;i++)
                 {
                     props.SetTexture("_MainTex",p.maps[i]);
@@ -107,6 +109,7 @@ namespace PirateGame.Shipwright
                     props.SetVector("_Paint",QualitySettings.activeColorSpace==ColorSpace.Linear ? color.linear : color);
                     commands.DrawMesh(p.mesh,p.matrix,hull,i,0,props);
                 }
+                if(canvas) props.SetFloat("_Canvas",0);
             }
         }
 
@@ -114,20 +117,15 @@ namespace PirateGame.Shipwright
         {
             var model = Matrix4x4.TRS(GunView.ModelOffset,GunView.ModelFacing,GunView.ModelScale);
             props.SetVector("_Paint",Color.white);
-            props.SetTexture("_MainTex",cannon[0].sharedMaterial.mainTexture);
             for (int i=0; i<GunBattery.Count; i++)
             {
                 var gun = plan[Refit.Gun(i)];
                 if (gun == Part.Empty) continue;
                 var mount = Chart * Matrix4x4.TRS(GunBattery.Pivot(i),GunBattery.Bore(i,0,0),Vector3.one);
+                var scale=ShipFittings.BarrelScale(gun);
                 var barrel = mount * Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(-10.6f,0,0),
-                    GunView.BoreScale(ShipFittings.BarrelScale(gun))) * Matrix4x4.Rotate(Quaternion.Inverse(GunView.RestPitch));
-                foreach (var part in cannon)
-                {
-                    var pose = GunView.BarrelPart(part.name) ? barrel : mount;
-                    commands.DrawMesh(part.GetComponent<MeshFilter>().sharedMesh,
-                        pose * model * part.localToWorldMatrix,hull,0,0,props);
-                }
+                    GunView.BoreScale(scale)) * Matrix4x4.Rotate(Quaternion.Inverse(GunView.RestPitch));
+                cannon.Inspect(commands,mount*model,barrel*model,scale,hull,props);
             }
         }
 
@@ -188,6 +186,7 @@ namespace PirateGame.Shipwright
         public void Dispose()
         {
             commands.Release();
+            cannon.Close();
             foreach(var mesh in shaped) Release(mesh);
             if(target) { target.Release(); Release(target); }
             Release(hull);

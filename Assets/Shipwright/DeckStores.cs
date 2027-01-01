@@ -19,6 +19,13 @@ namespace PirateGame.Shipwright
         readonly Dictionary<string, ShipGlass> glass = new();
         readonly Texture2DArray grain;
         readonly Material paint;
+        internal Material Paint=>paint;
+        internal Mesh PrizeRack(int columns)
+        {
+            string key="Prize rack "+columns;
+            if(!batches.TryGetValue(key,out var mesh)) batches.Add(key,mesh=DeckCarving.PrizeRack(columns));
+            return mesh;
+        }
 
         internal DeckStores()
         {
@@ -87,6 +94,7 @@ namespace PirateGame.Shipwright
                 if(!carvings.TryGetValue(key,out var ends))
                 {
                     var carving=new DeckCarving(key);
+                    carving.ClassicHold();
                     carvings.Add(key,ends=carving.EndMesh(key));
                     glass.Add(key,carving.glass);
                 }

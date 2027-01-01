@@ -41,6 +41,7 @@ namespace PirateGame.Shipwright
 
         internal DeckCarving(DeckJoinery plan,float rise) : this(plan.Fleet,plan.Tier,rise)
         {
+            LowerWorks(plan);
             if(plan.Room!=null) GreatCabin(plan.Room);
             foreach(var edge in plan.Edges) Rim(edge);
             foreach(var bent in plan.Frames) Support(bent);
@@ -74,6 +75,7 @@ namespace PirateGame.Shipwright
         // Identify the axis from the actual stock, even for a horizontal board.
         uint Surface(Color32 c,Vector3 stock)
         {
+            if(c.Equals(Wick)) return 0x4680;
             if(c.Equals(Glass) || c.Equals(SkyGlass)) return 0x4400;
             if(c.Equals(Gold) || c.Equals(Brass)) return 0x4500;
             if(c.Equals(Bone) || c.Equals(Amber) || c.Equals(Linen) || c.Equals(Paper)) return 0x4600;

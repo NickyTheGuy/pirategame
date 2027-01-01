@@ -20,6 +20,7 @@ namespace PirateGame
 
         void ClearShips()
         {
+            cargo.ClearVoyage();
             Array.Clear(plans,0,plans.Length);
             Array.Clear(hullsByTier,0,hullsByTier.Length);
             Array.Clear(gunsByTier,0,gunsByTier.Length);

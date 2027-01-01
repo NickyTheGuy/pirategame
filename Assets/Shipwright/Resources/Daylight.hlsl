@@ -259,6 +259,18 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         colour += reflection*close;
         UNITY_BRANCH if(plan.x>0 && part<.5 && local.y<.88 && !floorboard && !glass && range<108)
             colour=WetWood(colour,_WorldSpaceCameraPos-eye,n,eye,detail,sun.shadowAttenuation);
+        // Packed U 6.25 is woven canvas, 6.5 is the illuminated horn
+        // of a deck lantern. No additional light or screen colour pass.
+        UNITY_BRANCH if (layer<0 && uv.x>6.19 && uv.x<6.6)
+        {
+            if(uv.x>6.4) colour=half3(1.64,.69,.123)+half3(.05,.035,.016)*sin(5*_Time.y+local.z);
+            else
+            {
+                float2 fibre=sin((local.xz+local.y*float2(.48,.76))*611);
+                colour=pigment*(ambient+direct+half3(.12,.078,.042))*
+                    (1+.068*(fibre.x+fibre.y)*(1-smoothstep(.001,.009,detail)));
+            }
+        }
         if (part>=200) colour += .31*pigment*sun.color*saturate(dot(-n,sun.direction));
     }
     UNITY_BRANCH if (_VolleyCount>0 && range<158)

@@ -5,7 +5,7 @@ namespace PirateGame.Shipwright
 {
     // Shared by the fitted hull, crew routing and the voyage authority.
     // Dimensions are deck-local metres, even on displays with a keel offset.
-    internal sealed class DeckJoinery
+    internal sealed partial class DeckJoinery
     {
         internal readonly int Tier;
         internal readonly char Fleet;
@@ -61,6 +61,7 @@ namespace PirateGame.Shipwright
             Pirate=h;
             Tier=h.tier;
             Fleet='P';
+            LayOutHold();
             if(Tier==1) return;
             float q=h.QuarterHeight;
             if(Tier<5)
@@ -116,6 +117,7 @@ namespace PirateGame.Shipwright
             Naval=h;
             Fleet=h.key[0];
             Tier=h.key[1]-'0';
+            LayOutHold();
             if(Tier==3)
             {
                 // The Spanish schooner's companionway lands in the room.
@@ -164,7 +166,7 @@ namespace PirateGame.Shipwright
 
         internal bool Blocks(float x,float z,float y)
         {
-            if(Room!=null && Room.Blocks(x,z,y)) return true;
+            if(Room!=null && Room.Blocks(x,z,y) || UnderHammock(x,z,y)) return true;
             float dx=Mathf.Abs(x);
             foreach(var frame in Frames)
             {

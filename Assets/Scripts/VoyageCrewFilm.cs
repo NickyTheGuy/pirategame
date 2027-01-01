@@ -70,22 +70,23 @@ namespace PirateGame
         // against the upper plank of the home or prize rack. Handles count.
         // Positive values demand a visual check. A rounded chest does not
         // necessarily fill the corners of its oriented bounds.
-        static Renderer FilmUpperShelf(Transform rack)
+        static float FilmUpperShelf(Renderer box,Transform rack,int columns=CargoRack.Standard)
         {
-            if(rack && rack.gameObject.activeInHierarchy)
-                foreach(Transform part in rack)
-                    if(part.localPosition.y>PrizeHold.Shelf && part.localScale.z>.5f)
-                        return part.GetComponent<Renderer>();
-            return null;
+            // The combined mesh also includes tall uprights and the lower
+            // boards. Test only the box occupied by the real upper boards.
+            if(!rack || !rack.gameObject.activeInHierarchy) return 0;
+            return FilmOverlap(box,rack,CargoRack.Plank(columns,1));
         }
 
-        static float FilmOverlap(Renderer box,Renderer shelf)
+        static float FilmOverlap(Renderer box,Renderer shelf) =>
+            FilmOverlap(box,shelf.transform,shelf.localBounds);
+
+        static float FilmOverlap(Renderer box,Transform b,Bounds shelf)
         {
             var a=box.transform;
-            var b=shelf.transform;
             var ea=box.localBounds.extents;
-            var eb=shelf.localBounds.extents;
-            var delta=a.TransformPoint(box.localBounds.center)-b.TransformPoint(shelf.localBounds.center);
+            var eb=shelf.extents;
+            var delta=a.TransformPoint(box.localBounds.center)-b.TransformPoint(shelf.center);
             var ax=a.TransformVector(Vector3.right*ea.x);
             var ay=a.TransformVector(Vector3.up*ea.y);
             var az=a.TransformVector(Vector3.forward*ea.z);
@@ -128,8 +129,6 @@ namespace PirateGame
                     model.Wardrobe.FilmPose(work,frame,"P"+member.Key,member.Key,model.Root.position);
             }
             if(goods==null) return;
-            var home=FilmUpperShelf(homeShelf);
-            var away=FilmUpperShelf(enemyShelf);
             foreach(var box in cargo.Items)
             {
                 var b=box.Data;
@@ -145,8 +144,9 @@ namespace PirateGame
                 foreach(var renderer in parts)
                 {
                     bounds.Encapsulate(renderer.bounds);
-                    if(home) here=Mathf.Max(here,FilmOverlap(renderer,home));
-                    if(away) there=Mathf.Max(there,FilmOverlap(renderer,away));
+                    here=Mathf.Max(here,FilmUpperShelf(renderer,homeShelf));
+                    here=Mathf.Max(here,FilmUpperShelf(renderer,portShelf,portColumns));
+                    there=Mathf.Max(there,FilmUpperShelf(renderer,enemyShelf));
                 }
                 var lo=bounds.min;
                 var hi=bounds.max;

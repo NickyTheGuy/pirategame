@@ -50,23 +50,54 @@ namespace PirateGame.Shipwright
         internal static bool ByRack(Vector3 p) => Mathf.Abs(p.y-DeckLayout.Hold)<.05f &&
             p.x>=-.34f && p.x<1 && Mathf.Abs(p.z-Rack.z)<1.64f;
 
-        internal readonly List<Parcel> Items=new();
+        // A ship owns its manifest for the voyage. Sources and item IDs are
+        // shared across ships so a switch cannot duplicate a captured prize.
+        readonly List<Parcel>[] manifests=new List<Parcel>[10];
+        internal List<Parcel> Items { get; private set; }
+        internal PrizeCargo()=>Fit(null);
         PirateHull hull;
+        internal int Columns=>hull==null ? 0 : hull.tier-1;
+        internal int RackSlots=>Shelves+2*Columns;
         internal Vector3 Shelf => hull?.Shelf ?? Rack;
-        internal Vector3 Berth(int slot) => hull==null ? Stowed(slot) : slot<Shelves ?
-            Shelf+Facing*PrizeHold.Berth(slot) : new Vector3(slot==Shelves ? -1 : 1,0,
-                hull.tier==2 ? -5.74f : hull.tier<5 ? -6.39f : -1.05f);
-        internal bool NearShelf(Vector3 feet) => hull==null ? ByRack(feet) :
-            Mathf.Abs(feet.y-Shelf.y)<.06f && Mathf.Abs(feet.z-Shelf.z)<1.66f &&
-            feet.x<Shelf.x && feet.x>Shelf.x-1.86f;
+        internal Vector3 PortShelf => hull?.PortShelf ?? default;
+        internal bool Port(int slot)=>slot>=Shelves && slot<RackSlots;
+        internal bool Upper(int slot)=>slot<Shelves ? slot>=3 : slot>=Shelves+Columns && slot<RackSlots;
+
+        internal Vector3 Berth(int slot)
+        {
+            if(hull==null) return Stowed(slot);
+            if(slot<Shelves) return Shelf+Facing*PrizeHold.Berth(slot);
+            if(Port(slot))
+            {
+                int column=(slot-Shelves)%Columns;
+                return PortShelf+new Vector3(0,.055f+(Upper(slot) ? PrizeHold.Shelf : 0),
+                    (column-(Columns-1)*.5f)*PrizeHold.Pitch);
+            }
+            return new Vector3(slot==RackSlots ? -1 : 1,0,hull.tier==2 ? -5.74f : hull.tier<5 ? -6.39f : -1.05f);
+        }
+
+        internal bool NearShelf(Vector3 feet,int slot=-1)
+        {
+            if(hull==null) return ByRack(feet);
+            if(Mathf.Abs(feet.y-Shelf.y)>.06f) return false;
+            bool main=feet.x<Shelf.x && feet.x>Shelf.x-1.86f && Mathf.Abs(feet.z-Shelf.z)<1.66f;
+            bool port=feet.x>PortShelf.x && feet.x<PortShelf.x+1.86f &&
+                Mathf.Abs(feet.z-PortShelf.z)<Columns*PrizeHold.Pitch*.5f+.39f;
+            return slot<0 ? main || port : Port(slot) ? port : main;
+        }
 
         internal void Fit(PirateHull nextHull)
         {
             hull=nextHull;
-            // Only secured prizes travel. Preserve the same parcel, stock,
-            // reservation and source history, even when the rack moves.
-            foreach(var box in Items)
-                if(box.Home && box.Data.Slot>=0) Stow(box);
+            Items=manifests[hull?.tier ?? 1]??=new List<Parcel>();
+            Revision++;
+        }
+        internal void ClearVoyage()
+        {
+            System.Array.Clear(manifests,0,manifests.Length);
+            Fit(null);
+            next=0;
+            Reset();
         }
 
         readonly int[] generation=new int[PatrolBrig.Count], taken=new int[PatrolBrig.Count];
@@ -76,7 +107,13 @@ namespace PirateGame.Shipwright
         {
             Items.Clear();
             System.Array.Clear(taken,0,taken.Length);
-            next=0;
+            Revision++;
+        }
+
+        internal void LoseHold()
+        {
+            if(Items.Count==0) return;
+            Items.Clear();
             Revision++;
         }
 
@@ -99,7 +136,7 @@ namespace PirateGame.Shipwright
         {
             var box=Find(id);
             if(box==null || box.Data.Place!=Stowage.Rack || box.Data.Revision!=revision ||
-                !NearShelf(feet) || !bag.TakeFrom(box.Contents,slot,single)) return false;
+                !NearShelf(feet,box.Data.Slot) || !bag.TakeFrom(box.Contents,slot,single)) return false;
             box.Data.Revision=++Revision;
             return true;
         }
@@ -108,7 +145,7 @@ namespace PirateGame.Shipwright
         {
             var box=Find(id);
             if(box==null || box.Data.Place!=Stowage.Rack || box.Data.Revision!=revision ||
-                !NearShelf(feet) || !box.Empty || !Inventory.RecoverPlanks(box.PlankYield,bag,chest)) return false;
+                !NearShelf(feet,box.Data.Slot) || !box.Empty || !Inventory.RecoverPlanks(box.PlankYield,bag,chest)) return false;
             Items.Remove(box);
             foreach(var other in Items) other.Deferred=false;
             Revision++;
@@ -145,16 +182,20 @@ namespace PirateGame.Shipwright
 
         // Reserve a destination on pickup. Two sailors at the last space
         // cannot both start a run. Always prefer a newly freed shelf.
-        internal int Space(Parcel except=null,Vector3? near=null,bool deckOnly=false)
+        internal int Space(Parcel except=null,Vector3? near=null,bool deckOnly=false,bool local=false)
         {
             int used=0;
             foreach(var box in Items)
                 if(box!=except && box.Data.Slot>=0) used|=1<<box.Data.Slot;
             int best=-1;
             float distance=float.PositiveInfinity;
-            for(int i=deckOnly ? Shelves : 0;i<Capacity;i++)
+            int limit=RackSlots;
+            for(int i=deckOnly ? limit : 0;i<limit+2;i++)
             {
-                if(i==Shelves && best>=0) break;
+                // Porters fill the original receiving rack first. A player
+                // can use either rack from its own aisle, including exchanges.
+                if((i==limit || i==Shelves && !local) && best>=0) break;
+                if(local && (i>=limit || !NearShelf(near.Value,i))) continue;
                 if((used&(1<<i))!=0) continue;
                 if(!near.HasValue) return i;
                 var offset=Berth(i)-near.Value;
@@ -201,7 +242,7 @@ namespace PirateGame.Shipwright
                 if(box.Data.Place!=Stowage.Deck &&
                     !(box.Data.Place==Stowage.Loose && box.Data.Feet.y>=0)) continue;
                 int slot=Space(box);
-                if(slot>=0 && slot<Shelves) return box;
+                if(slot>=0 && slot<RackSlots) return box;
             }
             return null;
         }
@@ -239,14 +280,15 @@ namespace PirateGame.Shipwright
         }
         // Exchange the carrier's overflow reservation for one occupied berth.
         // The displaced parcel stays sealed and in that same sailor's hands.
-        internal bool Shelve(Parcel box,Parcel exchange,bool outward=false)
+        internal bool Shelve(Parcel box,Parcel exchange,bool outward=false,Vector3? feet=null)
         {
             if(!box.Held) return false;
-            int slot=Space(box);
-            if(slot<Shelves) box.Data.Slot=slot;
+            int slot=Space(box,feet,local:feet.HasValue);
+            if(slot>=0 && slot<RackSlots) box.Data.Slot=slot;
             else
             {
-                if(exchange==null || exchange.Data.Place!=Stowage.Rack) return false;
+                if(exchange==null || exchange.Data.Place!=Stowage.Rack ||
+                    feet.HasValue && !NearShelf(feet.Value,exchange.Data.Slot)) return false;
                 exchange.Data.Place=Stowage.Held;
                 exchange.Data.Carrier=box.Data.Carrier;
                 exchange.Data.Outward=outward;
@@ -261,9 +303,9 @@ namespace PirateGame.Shipwright
             Secure(box);
             PutDown(box);
             ref var b=ref box.Data;
-            b.Place=b.Slot<Shelves ? Stowage.Rack : Stowage.Deck;
+            b.Place=b.Slot<RackSlots ? Stowage.Rack : Stowage.Deck;
             b.Feet=Berth(b.Slot);
-            b.Yaw=b.Slot<Shelves ? (b.Outward ? 90 : -90) : 180;
+            b.Yaw=b.Slot<RackSlots ? (b.Outward!=Port(b.Slot) ? 90 : -90) : 180;
         }
         internal void Drop(Parcel box,Vector3 point,float yaw,bool aboard,bool plank=false)
         {

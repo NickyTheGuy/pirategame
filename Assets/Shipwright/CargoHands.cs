@@ -32,17 +32,19 @@ namespace PirateGame
 
         // Looking up with a loaded crate can tip the far corner through
         // the next shelf. Tuck the load into the waist as the rack pitches.
-        static void TuckParcel(Transform rack,bool small,Vector3 eye,ref Vector3 point,ref Quaternion turn)
+        static void TuckParcel(Transform rack,bool small,Vector3 eye,ref Vector3 point,ref Quaternion turn,
+            int columns=CargoRack.Standard)
         {
             if(!rack || !rack.gameObject.activeSelf) return;
             var p=rack.InverseTransformPoint(point);
-            if(p.z<-1.4f || p.z>1.5f || Mathf.Abs(p.x)>2.6f || p.y>2.6f || p.y<-.5f) return;
+            float end=CargoRack.Radius(columns);
+            if(p.z<-1.4f || p.z>1.5f || Mathf.Abs(p.x)>end+1.28f || p.y>2.6f || p.y<-.5f) return;
             var frame=Quaternion.Inverse(rack.rotation)*turn;
             float back=.348f+CornerDepth(small,frame,Vector3.forward)-p.z;
             if(back<=0) return;
             float side=Mathf.Abs(p.x)-CornerDepth(small,frame,Mathf.Sign(p.x)*Vector3.right);
             float bottom=p.y-CornerDepth(small,frame,Vector3.up);
-            float weight=(1-EaseParcel(side,1.32f,1.61f))*EaseParcel(p.z,-1.4f,-.85f)
+            float weight=(1-EaseParcel(side,end,end+.29f))*EaseParcel(p.z,-1.4f,-.85f)
                 *(1-EaseParcel(bottom,1.39f,1.62f));
             // Level the load about the held handles before tucking it in.
             // A tilted lid can touch the shelf well before the handles do.
@@ -141,6 +143,7 @@ namespace PirateGame
             var destination=centre-frame*Vector3.up*(small ? .071f : .268f);
             TuckParcel(homeShelf,small,eye.position,ref destination,ref frame);
             TuckParcel(enemyShelf,small,eye.position,ref destination,ref frame);
+            TuckParcel(portShelf,small,eye.position,ref destination,ref frame,portColumns);
             if(slidingParcel && t<1)
             {
                 if(rack) fromParcel=stored;
@@ -158,8 +161,9 @@ namespace PirateGame
             HoldHandles(item,small);
         }
 
-        void PutDown(bool small,Transform item,UnityEngine.Pose shelf,bool rack,bool upper)
+        void PutDown(bool small,Transform item,UnityEngine.Pose shelf,Transform destination,bool upper)
         {
+            bool rack=destination!=null;
             if(!puttingDown)
             {
                 puttingDown=true;
@@ -177,7 +181,7 @@ namespace PirateGame
             {
                 // A loose case may arrive latch first. Both orientations
                 // still approach the same open face of the rack.
-                float aisle=Vector3.Dot(shelf.rotation*Vector3.forward,homeShelf.forward)<0 ? -1 : 1;
+                float aisle=Vector3.Dot(shelf.rotation*Vector3.forward,destination.forward)<0 ? -1 : 1;
                 SlideParcel(item,small,shelf,fromParcel,EaseParcel(t,.62f,.97f),
                     1-EaseParcel(t,.065f,.62f),upper,1-EaseParcel(t,.012f,.54f),aisle);
             }
