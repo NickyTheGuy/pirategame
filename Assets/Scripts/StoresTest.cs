@@ -104,6 +104,54 @@ namespace PirateGame
             Debug.Log("PG-Test walkable gear, sprint contact, backing away and overlapping decks passed");
         }
 
+        // The sun and the open water beside a commissioned ship are both to
+        // starboard. Use the same lens and deck coordinates for each refit.
+        void BroadsidePhotos(string key,Transform root,System.Action<string,Vector3,Vector3> photo)
+        {
+            int tier=key[1]-'0';
+            bool pirate=key[0]=='P';
+            var hull=pirate ? PirateHull.At(tier) : null;
+            var plan=pirate ? null : WarshipPlan.Get((key[0]=='S' ? 10 : 0)+tier);
+            float length=hull?.length ?? plan?.length ?? new[]{0,21,26,30}[tier];
+            float rail=pirate ? hull.beam*.5f : plan?.beam*.5f ?? new[]{0,3.06f,3.84f,4.29f}[tier];
+            Vector3 Here(float x,float y,float z)=>pirate ? new Vector3(x,y,z) : root.TransformPoint(x,y,z);
+
+            // Look along the waist toward the gate, centred on a real gun
+            // just aft of it. S1 carries only bow chasers, so show its oars.
+            float station=-.1f*length, port=station, nearest=float.MaxValue;
+            void Consider(Vector3 at)
+            {
+                float d=Mathf.Abs(at.z-station);
+                if(at.x<=0 || Mathf.Abs(at.y)>1.2f || d>=nearest) return;
+                nearest=d;
+                port=at.z;
+            }
+            if(pirate)
+            {
+                foreach(var gun in hull.cannons) Consider(gun);
+            }
+            else if(plan!=null)
+            {
+                foreach(var gun in plan.guns) if(!gun.bow) Consider(gun.at);
+            }
+            else
+            {
+                for(int i=PatrolBattery.Start(tier-1);i<PatrolBattery.Start(tier);i++)
+                    Consider(PatrolBattery.Pivot(i));
+            }
+
+            float field=eyes.fieldOfView;
+            try
+            {
+                eyes.fieldOfView=48;
+                photo(key+"-Hull",Here(rail+.58f*length,1.64f,-.45f*length),
+                    Here(.45f*rail,.85f,-.115f*length));
+                photo(key+"-Ports",Here(rail+3.58f,1.15f,port-2.93f),
+                    Here(rail,plan!=null && tier>=5 ? -.38f : .11f,port+.28f));
+            }
+            finally { eyes.fieldOfView=field; }
+        }
+
         IEnumerator StoresTest()
         {
             helmTest = true;
@@ -128,6 +176,7 @@ namespace PirateGame
                     if(visible) grip.gameObject.SetActive(true);
                 }
             }
+            var photographed=new System.Collections.Generic.HashSet<string>();
             void Check(Transform root, string key)
             {
                 var gear = root.Find(key + " deck stores");
@@ -138,6 +187,7 @@ namespace PirateGame
                 Debug.Log("PG-Test deck stores " + key + " on " + root.name);
                 CheckTimbers(key);
                 CheckCabin(key,root,Photo);
+                if(photographed.Add(key)) BroadsidePhotos(key,root,Photo);
             }
             // Return to the Jackal and refit the flagship to exercise reuse.
             foreach (int tier in new[] { 1,2,3,4,5,6,7,8,9,1,9 })
