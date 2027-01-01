@@ -290,15 +290,14 @@ namespace PirateGame.Shipwright
                     }
                 }
             }
-            // Keep the facing independent of the rail returns. The aft mast
-            // and the command rigging pass through separate breaks in the lip.
+            // Keep the facing independent of the rail returns. Leave room
+            // for the mast, accounting for the rake above the command deck.
             Apron(-e.apron,e.stair-e.half);
             float inner=e.stair+e.half;
             if(e.centreGap>0)
             {
                 Apron(inner,-.29f);
-                Apron(.29f,.78f);
-                inner=.89f;
+                inner=.29f;
             }
             else if(tier==5 && fleet=='P')
             {

@@ -92,7 +92,9 @@ namespace PirateGame.Shipwright
             // header even aboard the lower naval gun decks.
             if(tier>=5)
             {
-                float lintel=Mathf.Min(h-.156f,clear+.09f);
+                // A naval rider can cross the lintel at 2.17 m above the sole.
+                // Keep the entire boss below its lower face.
+                float lintel=fleet=='P' ? Mathf.Min(h-.256f,clear+.09f) : 2.021f;
                 var seal=face+.112f*Z+Y*lintel;
                 Beam(face-X*c.Door+Y*(lintel+.03f),face+X*c.Door+Y*(lintel+.03f),
                     .233f,.066f,Walnut,.016f);
@@ -103,6 +105,7 @@ namespace PirateGame.Shipwright
             if(c.Prize) ChartBoard(aft+Z*.09f+Y*1.38f);
             else if(!c.Hold) SternLights(aft,w,h);
             ChartTable(c);
+            Backstaff(c);
             if(c.Seat!=default) Navigator(c);
             if(c.CanSleep) Bed(c.Berth);
             if(tier>=5)
@@ -285,6 +288,55 @@ namespace PirateGame.Shipwright
             Round(barrel-.063f*axis,barrel-.04f*axis,.053f,.053f,Gold);
         }
 
+
+        // A working backstaff hung above the charts. The two graduated
+        // arcs share a pivot. Dimensions follow Greenwich NAV0048, c.1700.
+        void Backstaff(Cabin c)
+        {
+            var pivot=new Vector3(-c.Half+.119f,c.Floor+(tier<6 ? 1.334f : 1.802f),c.Desk.z+.311f);
+            const float radius=.612f;
+            Vector3 At(float r,float angle)=>pivot+r*(Mathf.Sin(angle*Mathf.Deg2Rad)*Y-Mathf.Cos(angle*Mathf.Deg2Rad)*Z);
+            var bottom=At(radius,0);
+            var peak=At(radius,30);
+            var joint=At(radius*.79f,0);
+            // Brass hooks are anchored in the planking behind the rule.
+            foreach(float r in new[]{.142f,.469f})
+            {
+                var hook=At(r,0)-Y*.023f;
+                Round(hook-.069f*X,hook+.021f*X,.012f,.012f,Brass,8);
+                Round(hook+.021f*X,hook+.021f*X+.029f*Y,.012f,.009f,Brass,8);
+            }
+            Beam(bottom-Z*.021f,pivot,.021f,.029f,Oak,.004f);
+            Beam(peak,pivot,.021f,.025f,Oak,.004f);
+            Beam(joint,At(radius*.84f,30),.015f,.024f,Oak,.004f);
+            Beam(At(.15f,0)+X*.011f,At(.349f,0)+X*.011f,.002f,.015f,Bone,0);
+            void Arc(float size,float width,int sweep,int count)
+            {
+                int start=vertices.Count;
+                for(int i=0;i<=count;i++)
+                {
+                    float theta=(float)sweep*i/count;
+                    var inner=At(size-width,theta);
+                    var outer=At(size,theta);
+                    Point(inner-.012f*X,Honey); Point(outer-.012f*X,Honey);
+                    Point(outer+.012f*X,Bone); Point(inner+.012f*X,Bone);
+                    if(i!=0) Strip(vertices.Count-8,4);
+                }
+                Cap(start,4);
+                Cap(vertices.Count-4,4);
+                for(int i=1;i<count;i++)
+                {
+                    float theta=(float)sweep*i/count;
+                    float len=width*(i%5==0 ? .8f : .42f);
+                    Beam(At(size-.002f,theta)+.013f*X,At(size-len,theta)+.013f*X,.002f,.002f,Ink,0);
+                }
+            }
+            Arc(radius,.039f,30,30);
+            Arc(.084f,.02f,-60,10);
+            Beam(pivot,At(.084f,-60),.017f,.021f,Oak,.003f);
+            foreach(var pin in new[]{pivot,bottom,peak,joint,At(radius*.84f,30)})
+                Round(pin+.011f*X,pin+.017f*X,.012f,.009f,Gold,4);
+        }
 
         void ChartTable(Cabin c)
         {
