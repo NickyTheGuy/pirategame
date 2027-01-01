@@ -189,6 +189,7 @@ namespace PirateGame.Shipwright
                 if(!adjusted) return;
                 fore.localPosition=restFore;
                 hand.localPosition=restHand;
+                fingers.RestoreThumb();
                 adjusted=false;
             }
             // Select the free elbow angle on a two-link arm without

@@ -119,7 +119,7 @@ namespace PirateGame.Shipwright
             new(-40,7,22),new(-3,26,-1),new(15,18,-8),
             new(-38,11,14),new(-4,25,0),new(13,16,-2),
             new(-32,14,7),new(-2,21,1),new(10,15,4),
-            new(11,38,-10),new(-5,10,15),new(-14,-2,16));
+            new(6,37,19),new(-5,17,9),new(-14,4,16));
 
         internal static readonly HandShape Spoke=new(new(69,-8,-78),new(-30,0,95),Vector3.up,
             new(-28,0,32),new(-24,1,-5),new(-17,0,-12),
@@ -289,6 +289,14 @@ namespace PirateGame.Shipwright
 
         internal void AfterSample() { held=false; atRest=false; }
 
+        Vector3? thumbRest;
+        internal void RestoreThumb()
+        {
+            if(!thumbRest.HasValue) return;
+            bones[12].localPosition=thumbRest.Value;
+            thumbRest=null;
+        }
+
         internal void Relax()
         {
             held=false;
@@ -307,6 +315,16 @@ namespace PirateGame.Shipwright
 
         internal void Close(HandHold hold,bool watch)
         {
+            if(hold.shape==HandShape.Compass)
+            {
+                // Start the thumb at the heel of the open palm. The default
+                // grip pivots near the knuckles and folds back over the case.
+                var thumb=bones[12];
+                thumbRest??=thumb.localPosition;
+                var wrist=thumb.parent;
+                thumb.position=wrist.position+wrist.rotation*new Vector3(-.004f,.006f,.006f);
+            }
+
             // An unsampled legacy watch pose can retain the digit rotations.
             // Authored animation invalidates this cache in AfterSample.
             if(hold.authored>0) held=false;
