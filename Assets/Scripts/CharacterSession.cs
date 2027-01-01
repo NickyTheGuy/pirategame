@@ -190,12 +190,13 @@ namespace PirateGame
                     var here=crossing.There(from);
                     var next=crossing.There(to);
                     if(fight.Stores.Blocks(here,next,fight.BrokenStores)) return false;
-                    // On the prize, a sideways detour can find solid wood
+                    // On the prize, an empty-handed sailor can find wood
                     // on another file's ramp and cut off the sailor leaving
-                    // that way. Keep the turn in the aisle. CrossFleet owns
-                    // the steps outboard of the landing.
+                    // that way. Keep their turn in the aisle. Porters need
+                    // the full approach to their own assigned loading lane.
                     if(detour && fight.Stage==Boarding.Phase.Victory && session.gangways!=null &&
                         id!=fight.Captain && session.advance[CrewWatch.Berth(id)]>=1 &&
+                        session.cargo.Load(id)==null &&
                         Mathf.Abs(here.y)<.12f && fight.Bank*(next.x-here.x)>0 &&
                         fight.Bank*(next.x-session.gangways.Aisle(fight).x)>CharacterBody.Spacing*.5f)
                         return false;
