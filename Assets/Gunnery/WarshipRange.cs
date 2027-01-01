@@ -94,16 +94,22 @@ namespace PirateGame.Gunnery
             bool canvas=panels.TryGetValue(face,out int panel);
             // One baked surface can carry multiple masts. Filter the actual
             // ship's lost spars, never disable its sister's shared mesh.
-            if(ship.Masts.Broken && p.y>MastState.Hinge && !hull.Contains(face))
+            if(ship.Masts.Broken && !hull.Contains(face))
             {
                 int slice=FleetWater.Navy(ship);
                 if(ship.Plan==null)
                 {
                     if(canvas) return !ship.Supported(panel);
                     string part=face.name;
-                    if(part.StartsWith("Bowsprit") || part.StartsWith("Spritsail")) return false;
+                    if(!part.Contains("lower mast") && !part.Contains("yard, lifts") &&
+                        !part.Contains("gaff, boom")) return false;
                     int side=part.StartsWith("Fore") ? 1 : part.StartsWith("Main") ? 0 : MastState.Nearest(slice,p);
                     return ship.Masts.Hits(side)==2;
+                }
+                if(!canvas && p.y<=MastState.Hinge)
+                {
+                    int shaft=MastState.Shaft(slice,p);
+                    return shaft>=0 && ship.Masts.Hits(shaft)==2;
                 }
                 var station=p;
                 if(ship.ShipTier>=4)
@@ -112,7 +118,6 @@ namespace PirateGame.Gunnery
                     station.z+=p.x*Mathf.Tan(yaw);
                 }
                 if(ship.Masts.Hits(MastState.Nearest(slice,station))==2) return true;
-
             }
             if(ship.Plan==null || !canvas || ship.Aft.Hits+ship.Fore.Hits==0) return false;
             var sail=ship.Cloth(panel);
