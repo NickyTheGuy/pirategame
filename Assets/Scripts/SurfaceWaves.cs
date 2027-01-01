@@ -44,6 +44,8 @@ namespace PirateGame
             sea = material;
             Wreckage=wreckage;
             sea.SetTexture("_Wash", Texture2D.blackTexture);
+            Shader.SetGlobalTexture("_PlankWash",Texture2D.blackTexture);
+            Shader.SetGlobalVector("_PlankPatch",Vector4.zero);
             sea.SetTexture("_Trail", Texture2D.blackTexture);
             if (!SystemInfo.supportsComputeShaders ||
                 !SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGBHalf)) return;
@@ -247,11 +249,21 @@ namespace PirateGame
             sea.SetTexture("_Wash", field);
             var patch=new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size);
             sea.SetVector("_Patch",patch);
+            // The damp planks sample the same buffer as the open sea.
+            // Publish it here so a solver step cannot leave the film
+            // reading the opposite side of the double buffer.
+            Shader.SetGlobalTexture("_PlankWash",field);
+            Shader.SetGlobalVector("_PlankPatch",patch);
             Wreckage?.Surface(field,patch);
         }
 
         internal void Dispose()
         {
+            if(field && Shader.GetGlobalTexture("_PlankWash")==field)
+            {
+                Shader.SetGlobalTexture("_PlankWash",null);
+                Shader.SetGlobalVector("_PlankPatch",Vector4.zero);
+            }
             Object.Destroy(momentum);
             Object.Destroy(nextMomentum);
             Object.Destroy(trace);

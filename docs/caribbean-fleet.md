@@ -19,6 +19,14 @@ When a ship starts to founder, remove its dry interior from the mask. Real leaks
 
 The first three seconds of a loss still use the original descent. After that, taller rigs sink farther so the last flags pass beneath the waves before removal. The nine-second wreck lifetime and the relief ship’s arrival time stay the same. The solo warship check measures the last visible rig against the sea on both heels.
 
+### Where the wave meets the boards
+
+The director chose ripples and wet reflections at rest and broken foam under way. The water samples the nearest planking at the current wave height. At the bow and stern it also looks a little farther inboard, so the colour and froth can wrap around the last section. The dry mask, hull motion and trailing wake are unchanged.
+
+A thin sheet runs up the boards and drains away. Both sides use the same drifting ripple pattern and local wake height, including when another ship crosses the wake. Nearby dock exhibits keep a wet line too. The timber effect approximates contact using 64 samples per side. A steep breaking crest can get ahead of the stain. This is cosmetic and never admits water to the hold.
+
+Use `-solo -helmTest -classicPatrol` with `-waterlineFilm` and set `PG_TEST_FFMPEG` to a local FFmpeg executable. The existing helm drill records 14 seconds from rest to full sail as `PG-Test.mp4` and six 1920 × 1080 stills under `Builds`. Check the line below the guns and along the bow. Run the same helm drill separately with `-wakeSpeeds -waterFrames -uncapped` to measure the broadside and wake without the encoder.
+
 ## Asset and damage rules
 
 - The sky, timber relief, contact shade, smoke and foliage come from original procedural importers in this repository. They reuse the game's own geometry, chart and colours. No external texture library, new service or separate art licence is required.
