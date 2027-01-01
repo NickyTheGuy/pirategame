@@ -204,6 +204,7 @@ namespace PirateGame
                     }
                     HangJackal(model);
                     Planks=new PlankDamage(Root,view.Finish);
+                    view.Stores.Install(Root,"P1",exhibit:false);
                 }
                 else
                 {

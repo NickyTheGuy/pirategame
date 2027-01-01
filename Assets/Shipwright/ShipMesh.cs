@@ -14,6 +14,8 @@ namespace PirateGame.Shipwright
         Task packing;
         SubMeshDescriptor close, distant;
         bool pending;
+        ShipGlass windows;
+        MeshRenderer glass;
 
         internal bool Ready=>packing==null || packing.IsCompleted;
 
@@ -44,6 +46,8 @@ namespace PirateGame.Shipwright
             var carving=plan==null ? DeckCarving.ClassicDisplay(data,layout) : new DeckCarving(plan,waist);
             if(courses is not null) carving.Planking(courses,plan);
             carving?.RigLeads(data,tags,layout);
+            carving?.CutWindows(data,tags,layout);
+            windows=carving?.glass;
             int extra=carving?.indices.Count ?? 0;
             target.SetVertexBufferParams(count+(gate?.Corners ?? 0)+(carving?.vertices.Count ?? 0),
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
@@ -56,6 +60,7 @@ namespace PirateGame.Shipwright
             int first=0,remove=0;
             carving?.OriginalHead(layout.near,out first,out remove);
             layout.Upload(target,data,24+count*20,shared+extra,first,remove);
+            carving?.OmitWindows(target.GetIndexData<int>(),first,remove);
             layout.near-=remove;
             if(extra>0)
             {
@@ -85,21 +90,30 @@ namespace PirateGame.Shipwright
 
         const MeshUpdateFlags Prepared=MeshUpdateFlags.DontValidateIndices|MeshUpdateFlags.DontRecalculateBounds;
 
-        internal void Apply(Mesh mesh)
+        internal void Apply(Mesh mesh,Transform root)
         {
             packing?.GetAwaiter().GetResult();
             packing=null;
             Mesh.ApplyAndDisposeWritableMeshData(buffers,mesh,Prepared);
             pending=false;
             mesh.bounds=close.bounds;
+            glass=windows?.Fit(root);
         }
 
-        internal void Detail(Mesh mesh,bool far)=>mesh.SetSubMesh(0,far ? distant : close,Prepared);
+        internal void Detail(Mesh mesh,bool far)
+        {
+            if(glass) glass.forceRenderingOff=far;
+            mesh.SetSubMesh(0,far ? distant : close,Prepared);
+        }
 
         public void Dispose()
         {
             // A canceled relief or a dock closed mid-load can still be writing.
-            if(!pending)return;
+            if(!pending)
+            {
+                windows?.Dispose();
+                return;
+            }
             try { packing?.GetAwaiter().GetResult(); }
             finally
             {

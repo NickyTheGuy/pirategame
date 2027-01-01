@@ -43,17 +43,19 @@ namespace PirateGame.Shipwright
         internal static Mesh Shape(MeshFilter part,Material[] paint,Matrix4x4 frame)
         {
             string name=part.name;
-            if(!name.EndsWith("shell") && !name.EndsWith("strakes") &&
+            bool counter=name is "Counter - solid stern" or "Patrol | low taffrail and two stern lamps"
+                or "Gallery | raked mouldings" or "Gallery | carved counter";
+            if(!counter && !name.EndsWith("shell") && !name.EndsWith("strakes") &&
                 !name.EndsWith("wales and gilding") && !name.EndsWith("rubbing wales") &&
                 !name.EndsWith("bulwarks") && !name.EndsWith("open gunports")) return null;
             var source=part.sharedMesh;
             if(!source.isReadable || source.name.EndsWith(" moulded") || source.subMeshCount!=paint.Length ||
                 !source.HasVertexAttribute(VertexAttribute.Normal) ||
                 !source.HasVertexAttribute(VertexAttribute.TexCoord0)) return null;
-            return new ClassicPlanking(part,paint,frame).Finish(source);
+            return new ClassicPlanking(part,paint,frame,counter).Finish(source);
         }
 
-        ClassicPlanking(MeshFilter part,Material[] paint,Matrix4x4 frame)
+        ClassicPlanking(MeshFilter part,Material[] paint,Matrix4x4 frame,bool counter)
         {
             var source=part.sharedMesh;
             string name=part.name;
@@ -74,8 +76,66 @@ namespace PirateGame.Shipwright
                 slots[i]=new List<int>();
                 source.GetTriangles(slots[i],i);
             }
-            for(int i=0;i<slots.Length;i++)
-                if(paint[i]) Cut(slots[i],paint[i].name);
+            if(!counter)
+                for(int i=0;i<slots.Length;i++)
+                    if(paint[i]) Cut(slots[i],paint[i].name);
+            if(counter || bulwarks) OpenLights(frame);
+        }
+
+        // The two galleries are separate FBX parts on the brigantine. Both
+        // and the bulwark behind them need the same set of clear sight lines.
+        // These cutters are used only when binding a model, on the main thread.
+        static readonly Dictionary<string,WindowCutter> lights=new();
+        void OpenLights(Matrix4x4 frame)
+        {
+            // The patrol mesh names are shared between sizes. Their aft stations
+            // are distinct (-10.5, -13 and -15 m), even with the mouldings.
+            float aft=0;
+            if(!jackal)
+                foreach(var p in deck) aft=Mathf.Min(aft,p.z);
+            string key=jackal ? "P1" : aft< -14 ? "B3" : aft< -12 ? "B2" : "B1";
+            if(!lights.TryGetValue(key,out var cutter))
+                lights.Add(key,cutter=new WindowCutter(new DeckCarving(key).openings));
+
+            // Include the relief added by Cut as well as the original inner
+            // wall. Keep intact faces in place, appending replacements after
+            // the original index span so they are never processed twice.
+            Vector3 Position(int i)=>i<deck.Length ? deck[i] : frame.MultiplyPoint3x4(points[i]);
+            var corners=new Dictionary<Vector3,int>();
+            foreach(var faces in slots)
+            {
+                int count=faces.Count, write=0;
+                for(int i=0;i<count;i+=3)
+                {
+                    int a=faces[i],b=faces[i+1],c=faces[i+2];
+                    if(!cutter.Cut(Position(a),Position(b),Position(c)))
+                    {
+                        if(write<i) { faces[write]=a; faces[write+1]=b; faces[write+2]=c; }
+                        write+=3;
+                        continue;
+                    }
+                    added++;
+                    corners.Clear();
+                    foreach(var w in cutter.kept)
+                    {
+                        if(w.Equals(Vector3.right)) faces.Add(a);
+                        else if(w.Equals(Vector3.up)) faces.Add(b);
+                        else if(w.Equals(Vector3.forward)) faces.Add(c);
+                        else
+                        {
+                            if(!corners.TryGetValue(w,out int index))
+                            {
+                                corners.Add(w,index=points.Count);
+                                points.Add(points[a]*w.x+points[b]*w.y+points[c]*w.z);
+                                normals.Add((normals[a]*w.x+normals[b]*w.y+normals[c]*w.z).normalized);
+                                uv.Add(uv[a]*w.x+uv[b]*w.y+uv[c]*w.z);
+                            }
+                            faces.Add(index);
+                        }
+                    }
+                }
+                faces.RemoveRange(write,count-write);
+            }
         }
 
         Mesh Finish(Mesh source)

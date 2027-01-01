@@ -16,6 +16,7 @@ namespace PirateGame.Shipwright
         internal StoreFragments Fragments(StorePlan.Kind kind) => patterns[(int)kind];
         readonly Dictionary<string, Mesh> batches = new();
         readonly Dictionary<string, Mesh> carvings = new();
+        readonly Dictionary<string, ShipGlass> glass = new();
         readonly Texture2DArray grain;
         readonly Material paint;
 
@@ -84,7 +85,11 @@ namespace PirateGame.Shipwright
             if(classic)
             {
                 if(!carvings.TryGetValue(key,out var ends))
-                    carvings.Add(key,ends=new DeckCarving(key).EndMesh(key));
+                {
+                    var carving=new DeckCarving(key);
+                    carvings.Add(key,ends=carving.EndMesh(key));
+                    glass.Add(key,carving.glass);
+                }
                 parts[used++] = new CombineInstance { mesh=ends, transform=Matrix4x4.identity };
                 count=ends.vertexCount;
             }
@@ -127,11 +132,13 @@ namespace PirateGame.Shipwright
             group.AddComponent<MeshFilter>().sharedMesh = batch;
             var renderer = group.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = paint;
+            if(!exhibit && glass.TryGetValue(key,out var lights)) lights.Fit(group.transform);
             return renderer;
         }
 
         public void Dispose()
         {
+            foreach (var lights in glass.Values) lights.Dispose();
             foreach (var carving in carvings.Values) Object.Destroy(carving);
             foreach (var batch in batches.Values) Object.Destroy(batch);
             foreach (var part in pieces) Object.Destroy(part);

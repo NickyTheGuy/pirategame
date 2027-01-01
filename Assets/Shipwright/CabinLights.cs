@@ -6,37 +6,83 @@ namespace PirateGame.Shipwright
     {
         static readonly Color32 Mahogany=new(114,57,34,0), SkyGlass=new(140,178,177,0);
 
-        // The fitted stern is opaque. Line the inner lights up with the
-        // exterior gallery's stations, omitting bays beyond the bulkheads.
-        void SternLights(Vector3 aft,float half,float ceiling)
+        // A single transverse bulkhead closes against the existing shell.
+        // The last board is scribed to the hull instead of cutting through it.
+        void Bulkhead(Cabin c,Vector3 face,Vector3 side)
         {
-            (int count,float pitch)=fleet switch {
-                'B'=>tier switch {4=>(1,.976f),5=>(2,.971f),6=>(3,.899f),
-                    7=>(4,.913f),8=>(5,.909f),_=>(6,.988f)},
-                'S'=>tier switch {4=>(2,1.315f),5=>(3,1.244f),6=>(3,1.007f),
-                    7=>(2,1.495f),8=>(3,1.31f),_=>(5,1.206f)},
-                _=>tier switch {5=>(3,.978f),6=>(1,1.131f),7=>(2,.820f),8=>(5,.676f),_=>(5,.843f)}
-            };
-            float top=fleet=='P' ? 1.895f : fleet=='B' ? 1.73f : tier<7 ? 1.625f : 1.852f;
-            for(int i=0;i<count;i++)
+            float h=c.Height;
+            float outer=c.Half-.16f;
+            float start=c.Door+.077f;
+            float span=outer-start;
+            int bays=Mathf.Max(1,Mathf.RoundToInt(span/1.24f));
+            float pitch=span/bays;
+            Vector3 At(float x,float y)=>face+side*x+Y*y;
+            void Edge(float y)
             {
-                float x=pitch*(i-(count-1)*.5f);
-                float width=Mathf.Min(.85f*pitch,2*(half-Mathf.Abs(x)-.136f));
-                if(width<.35f) continue;
-                LightFrame(aft+X*x+.051f*Z+.86f*Y,width,top-.86f);
+                float limit=c.Inside(y)+.036f;
+                var a=At(outer,y);
+                var b=At(limit,y);
+                Point(a-Z*.051f,Mahogany,0x4000);
+                Point(b-Z*.051f,Mahogany,0x4000);
+                Point(b+Z*.051f,Mahogany,0x4000);
+                Point(a+Z*.051f,Mahogany,0x4000);
+                if(y>0) Strip(vertices.Count-8,4);
             }
-            var sill=aft+.104f*Z+.827f*Y;
-            var extent=X*(half-.097f);
-            Beam(sill-extent,sill+extent,.17f,.066f,Honey,.013f);
-            Lantern(aft+.14f*Z+Y*(ceiling-.326f));
+            Edge(0);
+            if(c.Hold) { Edge(.7f); Edge(1.6f); }
+            Edge(h);
+            Beam(At(outer,0),At(outer,h),.12f,.157f,Oak,.016f);
+            void Rail(float y,float depth,float height,Color32 colour)=>
+                Beam(At(start,y),At(c.Inside(y)+.016f,y),depth,height,colour);
+            Rail(.082f,.143f,.164f,Pitch);
+            Rail(.167f,.154f,.032f,Oak);
+            Rail(.736f,.157f,.083f,Oak);
+            Rail(.786f,.161f,.023f,trim);
+            Rail(h-.11f,.165f,.174f,paint);
+            Rail(h-.20f,.175f,.026f,trim);
+
+            float width=pitch-.156f;
+            float lightHeight=Mathf.Min(.891f,h-1.36f);
+            float spring=.906f+lightHeight-LightCurve(lightHeight);
+            for(int i=0;i<bays;i++)
+            {
+                float edge=start+i*pitch;
+                var p=At(edge+pitch*.5f,0);
+                // Short planks meet the sill and head. Never put a solid
+                // board behind a light, even on the least ornate ships.
+                int count=Mathf.CeilToInt(pitch/.204f);
+                float board=pitch/count;
+                for(int j=0;j<count;j++)
+                {
+                    var a=At(edge+board*(j+.5f),0);
+                    var shade=j%4==0 ? Walnut : Mahogany;
+                    Beam(a,a+Y*.906f,board,.102f,shade,.005f);
+                    Beam(a+Y*spring,a+Y*h,board,.102f,shade,.005f);
+                }
+                for(int k=-1;k<=1;k+=2)
+                {
+                    var stile=p+side*(k*(width*.5f+.039f));
+                    Beam(stile+.906f*Y,stile+spring*Y,.078f,.102f,Mahogany,.004f);
+                }
+                if(i>0) Beam(At(edge,.18f),At(edge,h-.20f),.085f,.143f,Oak);
+                Field(p+.429f*Y+.064f*Z,width,.433f,tier>=6 && i==0);
+                Field(p+.429f*Y-.064f*Z,width,.433f,false,inside:true);
+                LightFrame(p+Y*.906f,width,lightHeight);
+                Box(p+Y*.865f,width+.048f,.082f,.223f,Honey,.016f);
+                if(tier>=8)
+                    Scroll(At(edge+.069f,1.862f)+Z*.059f,side,pitch-.138f,.084f);
+            }
         }
+
+        float LightCurve(float height)=>Mathf.Min(height*.18f,tier<6 ? .025f :
+            fleet=='B' ? .068f : fleet=='S' ? .131f : .098f);
 
         // Build a rebated surround with separate lights between the bars.
         // The arched head is swept as one ribbon so no mitre ends poke out.
         void LightFrame(Vector3 basePoint,float width,float height)
         {
             float half=width*.5f;
-            float curve=Mathf.Min(height*.18f,tier<6 ? .025f : fleet=='B' ? .068f : fleet=='S' ? .131f : .098f);
+            float curve=LightCurve(height);
             float spring=height-curve;
             var origin=basePoint+.021f*Z;
             var head=origin+Y*spring;
@@ -49,17 +95,15 @@ namespace PirateGame.Shipwright
             float y1=spring-.031f;
             int cols=width<.51f ? 2 : Mathf.Clamp(Mathf.RoundToInt(width/.217f),3,8);
             int rows=height<.82f ? 3 : 4;
-            var pane=origin-.01f*Z;
+            var bottom=basePoint+Y*y0;
+            var top=basePoint+Y*y1;
+            var side=X*right;
+            Glaze((bottom+top)*.5f,new[]{bottom-side,bottom+side,top+side,top-side});
             float dx=right*2/cols,dy=(y1-y0)/rows;
-            for(int i=0;i<cols;i++)
+            for(int i=1;i<cols;i++)
             {
                 float x=-right+i*dx;
-                for(int j=0;j<rows;j++)
-                {
-                    var colour=j==rows-1 ? SkyGlass : Glass;
-                    Box(pane+X*(x+dx*.5f)+Y*(y0+(j+.5f)*dy),dx-.003f,dy-.003f,.017f,colour,.003f);
-                }
-                if(i>0) Beam(origin+x*X+Y*y0,origin+x*X+Y*y1,.019f,.048f,Pitch,.003f);
+                Beam(origin+x*X+Y*y0,origin+x*X+Y*y1,.019f,.048f,Pitch,.003f);
             }
             for(int j=1;j<rows;j++)
             {
@@ -107,7 +151,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        void Field(Vector3 p,float w,float h,bool emblem)
+        void Field(Vector3 p,float w,float h,bool emblem,bool inside=false)
         {
             // Recessed centre between the stiles, with a raised inner bead.
             if(w<.136f) return;
@@ -118,7 +162,7 @@ namespace PirateGame.Shipwright
             {
                 var u=X*(w*.5f-inset);
                 var v=Y*(h*.5f-inset);
-                var at=p+Z*z;
+                var at=p+Z*(inside ? -z : z);
                 // All rings share a grain axis, avoiding a material change within a mitre.
                 const uint uv=0x4000;
                 int k=vertices.Count;

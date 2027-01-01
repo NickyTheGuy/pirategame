@@ -70,6 +70,8 @@ namespace PirateGame.Shipwright
             }
             else if(fleet=='B') AdmiraltyLights(AdmiraltyCounters[tier-1]);
             else IndiesLights(ArmadaCounters[tier-1]);
+            if((fleet=='P' && tier is 3 or 4) || (fleet=='S' && tier==3)) HoldLights();
+            afterLights=indices.Count;
         }
 
         Color32 Gilding=>tier>=6 ? Gold : tier>=3 ? Brass : Honey;
@@ -86,8 +88,7 @@ namespace PirateGame.Shipwright
             float bead=Min(.067f,Min(width,height)*.112f);
             float depth=Min(.144f,bead*2.23f);
             var sash=fleet=='B' ? Bone : fleet=='P' ? Oak : Brass;
-            var glass=warm ? new Color32(235,150,59,0) :
-                fleet=='P' ? new Color32(55,124,121,0) : new Color32(55,106,134,0);
+            if(warm && fleet!='B') sash=Honey;
             int n=arch<.001f ? 1 : fleet=='S' && tier==6 ? 2 : tier>=7 ? 12 : 8;
             int size=n+3;
             int first=vertices.Count;
@@ -112,16 +113,12 @@ namespace PirateGame.Shipwright
             Ring(bead,depth*.48f,Walnut,0x4000);
             Ring(bead,0,Pitch,0x4000);
 
-            // Independent glass normals give a broad sky reflection even when
-            // the steep inner bevel and the glazing share an arris.
-            int pane=vertices.Count;
-            var normal=(outboard+Y*lean).normalized;
-            for(int j=0;j<size;j++)
-            {
-                var p=vertices[pane-size+j].p-Y*rise;
-                Point(p,Wash(glass,j<2 ? .70f : 1.08f),0x4400,normal);
-            }
-            Cap(pane,size);
+            // Cut the old hull to this exact inner ring, then glaze the
+            // opening separately. Keep the stiles and bars in the opaque hull.
+            var rim=new Vector3[size];
+            for(int j=0;j<size;j++) rim[j]=vertices[vertices.Count-size+j].p-Y*rise;
+            Glaze(centre,rim);
+            Reveal(centre,rim,outboard);
 
             float radius=Min(.022f,bead*.34f), opening=width*.5f-bead;
             var mid=centre+outboard*(depth*.53f);
@@ -216,7 +213,7 @@ namespace PirateGame.Shipwright
             if(tier<=4)
             {
                 (float x,float y,float depth,float w,float h)=tier switch {
-                    1=>(.713f,.287f,.058f,.525f,.274f),
+                    1=>(.477f,.265f,.058f,.43f,.24f),
                     2=>(.635f,.763f,.122f,.465f,.238f),
                     3=>(.671f,.804f,.129f,.533f,.265f),
                     _=>(.591f,.461f,.089f,.851f,.356f)
@@ -228,10 +225,10 @@ namespace PirateGame.Shipwright
                     var end=new Vector3(sign*(tier==4 ? 2.172f : x+w*.5f+.158f),y,s.aft-(tier==1 ? .028f : tier==4 ? .058f : .09f));
                     CounterScroll(end,X*sign,tier==4 ? .147f : .102f,.022f);
                 }
-                if(tier==1) QuarterBadge(s,1,.62f,.601f,.323f,.332f);
+                if(tier==1) QuarterBadge(s,1,.62f,.601f,.803f,.332f);
                 else if(tier==2) QuarterBadge(s,1,1.474f,.612f,.728f,.428f);
                 else if(tier==3) QuarterBadge(s,2,1.298f,.561f,.759f,.488f);
-                else QuarterBadge(s,2,1.505f,.72f,.505f,.575f);
+                else QuarterBadge(s,2,1.505f,.72f,.42f,.426f);
                 return;
             }
             (int count,float quarter)=tier switch {
@@ -271,8 +268,10 @@ namespace PirateGame.Shipwright
                     float d=row==0 ? .876f+j*1.375f : .55f+j*.71025f;
                     float y=row==0 ? 1.315f : quarter+1.367f;
                     float x=s.Width(d,y,true)+(row==0 ? .321f : .485f);
-                    SternLight(new Vector3(sign*x,y,s.aft+d),Z*sign,
-                        row==0 ? 1.152f : .654f,row==0 ? 1.18f : 1.56f,.193f,.184f,0,true,true);
+                    // Stop the upper aft pane at the bronze corner post.
+                    bool corner=row==1 && j==0;
+                    SternLight(new Vector3(sign*x,y,s.aft+d+(corner ? .084f : 0)),Z*sign,
+                        row==0 ? 1.152f : corner ? .486f : .654f,row==0 ? 1.18f : 1.56f,.193f,.184f,0,true,true);
                 }
             }
         }
@@ -292,11 +291,11 @@ namespace PirateGame.Shipwright
                     }
                     else
                     {
-                        SternLight(new Vector3(sign*.841f,.481f,s.aft-.057f),X,.75f,.487f,.077f,.078f);
-                        CounterScroll(new Vector3(sign*1.461f,.483f,s.aft-.034f),sign*X,.171f,.031f);
+                        SternLight(new Vector3(sign*.841f,.728f,s.aft-.057f),X,.75f,.487f,.077f,.078f);
+                        CounterScroll(new Vector3(sign*1.461f,.728f,s.aft-.034f),sign*X,.171f,.031f);
                     }
                 }
-                QuarterBadge(s,1,.675f,.677f,.462f,.424f);
+                QuarterBadge(s,1,.675f,.677f,.728f,.424f);
                 return;
             }
             if(tier<=3)

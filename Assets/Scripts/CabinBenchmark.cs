@@ -91,12 +91,12 @@ namespace PirateGame
                         yield return end;
                         bool hidden=probe.EyeFrames==0;
                         if(hidden) eyes.Render();
+                        if(start==0 && ships==0) ships=view.BenchmarkShips();
                         yield return null;
                         double now=Time.realtimeSinceStartupAsDouble;
                         if(start==0)
                         {
                             if(now-warm<warmSeconds) continue;
-                            ships=view.BenchmarkShips();
                             Verify(!sea || ships>=2,"multiple display ships in fleet view");
                             Verify(eyes.pixelWidth==1920 && eyes.pixelHeight==1080 && pipeline.renderScale==1 &&
                                 QualitySettings.vSyncCount==0 && Application.targetFrameRate==-1,"1080p uncapped benchmark");

@@ -70,15 +70,12 @@ namespace PirateGame.Shipwright
                     span=h.HalfWidth(h.quarter-.115f,q)-.412f,
                     apron=h.HalfWidth(h.quarter,q)-.169f });
                 if(Tier>=3)
-                    Room=new Cabin(PirateWalk.Hold,Tier==3 ? -5.37f : -6.19f,-.357f*h.length+.064f,
-                        Tier==3 ? 2.04f : 1.77f,-PirateWalk.Hold,hold:true);
+                    Room=new Cabin(this,PirateWalk.Hold,Tier==3 ? -5.37f : -6.19f,
+                        -.357f*h.length+.064f,-PirateWalk.Hold);
                 return;
             }
 
-            // Place pairs on the transverse beams between the working lanes.
-            // The pink's narrowing stern requires a shorter room farther forward.
-            float half=Tier switch {5=>1.32f,6=>1.08f,7=>1.51f,8=>1.82f,_=>2.37f};
-            Room=new Cabin(0,h.cannons[0].z-1.35f,-h.length*.5f+(Tier==6 ? 1.05f : .26f),half,q);
+            Room=new Cabin(this,0,h.cannons[0].z-1.35f,-h.length*.5f+(Tier==6 ? 1.05f : .26f),q);
             void Raised(float z,float y,float sign,float stair,float gap,float x,params float[] ribs)
             {
                 float apron=h.HalfWidth(z,y)-.199f;
@@ -123,16 +120,11 @@ namespace PirateGame.Shipwright
             {
                 // The Spanish schooner's companionway lands in the room.
                 // Preserve the prize rack and both approaches to it.
-                Room=new Cabin(-2.44f,-8.80f,-11.11f,2.31f,2.44f,prize:true);
+                Room=new Cabin(this,-2.44f,-8.80f,-11.11f,2.44f);
             }
             if(h.quarter!=null)
             {
-                float half=Fleet=='B' ? Tier switch {
-                    4=>1.11f,5=>1.50f,6=>1.53f,7=>1.83f,8=>2.38f,_=>2.92f
-                } : Tier switch {
-                    4=>1.11f,5=>1.58f,6=>1.83f,7=>2.45f,8=>2.55f,_=>3.05f
-                };
-                Room=new Cabin(0,-.39f*h.length-1.65f,-.5f*h.length+.2f,half,h.quarter.y);
+                Room=new Cabin(this,0,-.39f*h.length-1.65f,-.5f*h.length+.2f,h.quarter.y);
             }
             foreach(var s in h.stairs)
             {
@@ -193,23 +185,62 @@ namespace PirateGame.Shipwright
         internal readonly float Breadth,Length;
         internal bool CanSleep=>Berth!=default;
         internal float ClearHeight=>Mathf.Min(2.10f,Height-.175f);
-        internal Cabin(float floor,float front,float back,float half,float rise,bool hold=false,bool prize=false)
+        // Beam at the forward bulkhead, measured on the inside faces of the
+        // imported shell at floor and soffit. The third column is the useful
+        // half-width at the furniture, clear of inward rake, knees and reveals.
+        // The two pirate holds flare sharply just above the lower sole.
+        static (float foot,float head,float clear) Station(char fleet,int tier)=>(fleet,tier) switch {
+            ('P',3)=>(2.67f,2.88f,2.33f), ('P',4)=>(3.13f,3.47f,2.82f),
+            ('P',5)=>(3.00f,2.72f,2.42f), ('P',6)=>(3.37f,3.06f,1.83f),
+            ('P',7)=>(3.37f,3.06f,2.52f), ('P',8)=>(3.66f,3.33f,2.59f),
+            ('P',9)=>(5.19f,4.72f,4.12f),
+            ('B',4)=>(2.81f,2.69f,2.14f), ('B',5)=>(3.28f,3.12f,2.53f),
+            ('B',6)=>(3.51f,3.33f,2.77f), ('B',7)=>(3.97f,3.76f,3.19f),
+            ('B',8)=>(4.49f,4.30f,3.68f), ('B',9)=>(5.27f,5.05f,4.43f),
+            ('S',3)=>(2.81f,2.90f,2.22f), ('S',4)=>(3.19f,3.04f,2.39f),
+            ('S',5)=>(3.62f,3.43f,2.78f), ('S',6)=>(4.02f,3.80f,3.11f),
+            ('S',7)=>(4.95f,4.68f,3.89f), ('S',8)=>(4.94f,4.69f,3.99f),
+            ('S',9)=>(5.69f,5.44f,4.63f),
+            _=>throw new System.ArgumentOutOfRangeException(nameof(tier))
+        };
+
+        internal readonly float Foot,Head;
+        readonly bool needlefish;
+        internal float Inside(float y)
         {
-            Floor=floor; Front=front; Back=back; Half=half;
-            Height=rise-(Mathf.Approximately(rise,2.44f) ? .145f : .136f);
-            Hold=hold; Prize=prize;
-            Door=prize ? .85f : Mathf.Clamp(half*.45f,.62f,.87f);
-            Breadth=half<1.42f ? .47f : half>2.1f ? .77f : .60f;
-            Length=Mathf.Min(front-back-.48f,half>2.1f ? 1.58f : 1.15f);
-            // The pirate hold already contains the sea chest and port casks.
-            // The Spanish rack occupies the middle of the back wall.
-            if(hold) { Breadth=.58f; Length=.89f; }
-            Desk=new Vector3(-half+Breadth*.5f+.13f,floor,
-                hold ? front-.64f : (front+back)*.5f-.06f);
-            if(!hold && !prize && half>=1.81f)
+            if(Hold)
+            {
+                float turn=needlefish ? 2.84f : 3.37f;
+                if(y<=.7f) return Mathf.Lerp(Foot,turn,y/.7f);
+                return Mathf.Lerp(turn,Head,Mathf.Clamp01((y-.7f)/.9f));
+            }
+            return Mathf.Lerp(Foot,Head,y/Height);
+        }
+
+        internal Cabin(DeckJoinery hull,float floor,float front,float back,float rise)
+        {
+            int tier=hull.Tier;
+            var station=Station(hull.Fleet,tier);
+            Floor=floor; Front=front; Back=back;
+            Foot=station.foot; Head=station.head;
+            Half=Mathf.Min(Foot,Head);
+            Height=rise-(hull.Pirate==null ? .145f : .136f);
+            Hold=floor<0 && hull.Pirate!=null;
+            Prize=floor<0 && hull.Naval!=null;
+            needlefish=Hold && tier==3;
+            Door=Prize ? .85f : tier<=4 ? .69f : tier<=6 ? .78f : .87f;
+
+            float span=station.clear;
+            Breadth=Hold ? .58f : tier<6 ? .65f : .77f;
+            Length=Hold ? .89f : Mathf.Min(front-back-.48f,tier<6 ? 1.21f : 1.58f);
+            // Leave the lower hold's chest, port casks and prize approach in
+            // place. The writing desk stands forward of the cask in each hold.
+            float centre=(front+back)*.5f;
+            Desk=new Vector3(-span+Breadth*.5f+.055f,floor,Hold ? front-.68f : centre-.045f);
+            if(tier>=6 && span>2.1f)
                 Seat=Desk+Vector3.right*(.5f*Breadth+.275f);
-            if(!hold && front-back>=2.22f && half>1.42f)
-                Berth=new Vector3(half-.49f,floor,(front+back)*.5f);
+            if(!Hold && front-back>=2.22f)
+                Berth=new Vector3(span-.46f,floor,centre);
         }
 
         internal bool Blocks(float x,float z,float y)
@@ -218,16 +249,16 @@ namespace PirateGame.Shipwright
             if(Hold && Mathf.Abs(y-Floor)<=.55f)
             {
                 // Existing chest and port cask, measured from the fitted hold.
-                bool needlefish=Half>2;
                 float aft=needlefish ? -7.1035f : -8.2365f;
                 if(Mathf.Abs(x-1.036f)<.429f+CharacterBody.Radius &&
                     Mathf.Abs(z-aft)<.593f+CharacterBody.Radius) return true;
                 float barrel=x+(needlefish ? 1.632f : 2.194f), dz=z+(needlefish ? 7.1775f : 8.323f);
                 if(barrel*barrel+dz*dz<.601f*.601f) return true;
             }
-            if(z>Front+pad || z<Back-pad || Mathf.Abs(y-Floor)>.55f || Mathf.Abs(x)>Half+pad) return false;
-            float dx=Mathf.Abs(x);
-            if(z<Back+pad || dx>Half-pad || z>Front-pad && dx>Door-pad) return true;
+            // The deck footprint already follows the stern and both hull
+            // sides. Only the entrance and the actual furnishings add solids.
+            if(z>Front+pad || z<Back-pad || Mathf.Abs(y-Floor)>.55f) return false;
+            if(z>Front-pad && Mathf.Abs(x)>Door-pad) return true;
             bool Touch(Vector3 p,float w,float l)=>Mathf.Abs(x-p.x)<w*.5f+CharacterBody.Radius &&
                 Mathf.Abs(z-p.z)<l*.5f+CharacterBody.Radius;
             return Touch(Desk,Breadth,Length) || CanSleep && Touch(Berth,.7f,1.88f) ||

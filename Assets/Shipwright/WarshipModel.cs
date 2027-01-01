@@ -170,7 +170,7 @@ namespace PirateGame.Shipwright
                 paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
                 geometry=Rig.Bind(paint,data,plan,!immediate,gate);
                 while(!immediate && !geometry.Ready)yield return null;
-                geometry.Apply(mesh);
+                geometry.Apply(mesh,Root);
                 start+=count*20+(full+reduced)*4;
                 // Pay the initial transfer while preparing the relief ship.
                 // Detail switches still need the CPU copy of the indices.

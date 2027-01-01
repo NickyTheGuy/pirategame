@@ -9,6 +9,8 @@ namespace PirateGame
         {
             var join=DeckJoinery.Get(key);
             var mesh=join==null ? new DeckCarving(key) : new DeckCarving(join,0);
+            Verify(mesh.openings.Count>0,key+" hull window openings");
+            Debug.Log($"PG-Test {key} {mesh.openings.Count} hull windows");
             Verify(mesh.headTriangles>0 && mesh.sternTriangles>0,key+" end carving");
             Debug.Log($"PG-Test {key} bow {mesh.headTriangles} and stern {mesh.sternTriangles} triangles");
             float clearance=mesh.FigureAir();
@@ -74,6 +76,11 @@ namespace PirateGame
             if(tier<3 || key=="B3") return;
             var room=DeckJoinery.Get(key).Room;
             Verify(room!=null && room.Half>room.Door && room.Front>room.Back,"cabin layout "+key);
+            // With the sides and stern exposed the only added cover inside
+            // this footprint should be furniture, never stored deck gear.
+            foreach(var item in StorePlan.Get(key).Items)
+                Verify(Mathf.Abs(item.at.y-room.Floor)>.4f || item.at.z>room.Front || item.at.z<room.Back,
+                    key+" loose stores inside the cabin");
             bool pirate=key[0]=='P';
             var walk=pirate ? new PirateWalk(PirateHull.At(tier),room.Floor) : null;
             var plan=pirate ? null : WarshipPlan.Get(tier+(key[0]=='S' ? 10 : 0));
@@ -148,6 +155,13 @@ namespace PirateGame
                 StepTo(At(0,outside));
             }
             WalkTo(inside);
+            if(key is "P9" or "B9" or "S9")
+            {
+                // The old inset walls closed these lanes on either side of
+                // the rug. Check them through the normal movement footprint.
+                float lane=key=="P9" ? 2.36f : key=="B9" ? 2.9f : 3.03f;
+                Verify(Clear(At(-lane,inside-.69f)) && Clear(At(lane,inside)),key+" full cabin width");
+            }
             WalkTo(outside);
             if(room.Hold)
             {
@@ -162,6 +176,8 @@ namespace PirateGame
             photo(key+"-Door",Here(eye),Here(At(0,room.Front)+Vector3.up*1.23f));
             var corner=At(-Mathf.Sign(room.Desk.x)*room.Door*.55f,room.Front-.34f);
             photo(key+"-Cabin",Here(corner+Vector3.up*EyeHeight),Here(room.Desk+Vector3.up*1.02f));
+            photo(key+"-Interior",Here(At(0,room.Front-.09f)+Vector3.up*EyeHeight),
+                Here(At(0,room.Back)+Vector3.up*1.12f));
             if(room.CanSleep)
                 photo(key+"-Berth",Here(At(-room.Door*.52f,room.Front-.25f)+Vector3.up*EyeHeight),
                     Here(room.Berth+Vector3.up*1.01f));

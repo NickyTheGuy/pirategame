@@ -106,7 +106,8 @@ namespace PirateGame.Shipwright
         // colliders share the imported mesh until a second hit opens a passage.
         internal PlankDamage() { }
 
-        internal static bool Cuttable(string name) => Timber(name) || name == "Trim - Patrol" || name == "Counter | glazed gallery";
+        internal static bool Cuttable(string name) => Timber(name) || name == "Trim - Patrol" ||
+            name == "Counter | glazed gallery" || name == "Patrol | low taffrail and two stern lamps";
 
         internal static bool Timber(string name) =>
             name.EndsWith("strakes") || name.EndsWith("rubbing wales") || name.EndsWith("inner frames") ||

@@ -28,16 +28,17 @@ namespace PirateGame.Shipwright
         {
             if(plan.Room is { } c)
             {
-                float len=c.Front-c.Back,height=c.Height;
+                float height=c.Height;
                 float y=c.Floor+height*.5f;
                 for(int side=-1;side<=1;side+=2)
                 {
-                    Timber(new Vector3(side*c.Half,y,c.Front-len*.5f),.102f,height,len);
-                    Timber(new Vector3(side*(c.Half+c.Door)*.5f,y,c.Front),c.Half-c.Door,height,.102f);
+                    // The original hull probes supply both sides and the
+                    // transom. Only the transverse bulkhead is extra cover.
+                    float edge=c.Inside(height*.5f);
+                    Timber(new Vector3(side*(edge+c.Door)*.5f,y,c.Front),edge-c.Door,height,.102f);
                 }
                 float head=height-c.ClearHeight;
                 Timber(new Vector3(0,c.Floor+height-head*.5f,c.Front),2*c.Door,head,.134f);
-                if(!c.Hold) Timber(new Vector3(0,y,c.Back),2*c.Half,height,.102f);
                 Timber(c.Desk+Vector3.up*.75f,c.Breadth,.217f,c.Length);
                 if(c.Seat!=default)
                 {

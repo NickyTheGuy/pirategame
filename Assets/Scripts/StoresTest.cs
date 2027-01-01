@@ -194,6 +194,61 @@ namespace PirateGame
             finally { eyes.fieldOfView=field; }
         }
 
+        // Inspect the same light in both directions. These are measurements
+        // on the source hulls so changes to the cabin do not move the shot.
+        void WindowPhotos(string key,Transform root,System.Action<string,Vector3,Vector3> photo)
+        {
+            int tier=key[1]-'0';
+            if(tier<3) return;
+            Vector3 Here(Vector3 p)=>key[0]=='P' ? p : root.TransformPoint(p);
+            Vector3 inside,outside,pane;
+            if(key is "P3" or "P4" or "S3")
+            {
+                // The three low cabins have side lights. Keep the camera
+                // above the wave crests and aim between the two glazing bars.
+                var (x,z)=key switch { "P3"=>(3.005f,-7.105f), "P4"=>(3.575f,-8.212f), _=>(3.557f,-10.253f) };
+                pane=new Vector3(x,-.623f,z+.155f);
+                inside=new Vector3(.67f,-.805f,z+.45f);
+                outside=new Vector3(x+1.92f,-.33f,z+.54f);
+            }
+            else if(key=="P9")
+            {
+                inside=new Vector3(.28f,1.55f,-23.92f);
+                outside=new Vector3(1.85f,1.61f,-29.35f);
+                pane=new Vector3(.81f,1.32f,-26.25f);
+            }
+            else
+            {
+                // Choose a starboard bay off the rudder axis. B3's
+                // stepped cabin has its own raised floor beneath the lights.
+                var (x,y)=key switch {
+                    "P5"=>(.81f,1.462f), "P6"=>(.17f,1.462f),
+                    "P7"=>(.54f,1.462f), "P8"=>(.78f,1.462f),
+                    "B3"=>(.89f,.297f), "B4"=>(.17f,1.132f),
+                    "B5"=>(.63f,1.132f), "B6"=>(.75f,1.132f),
+                    "B7"=>(.61f,1.132f), "B8"=>(.77f,1.132f), "B9"=>(.64f,1.132f),
+                    "S4"=>(.51f,1.035f), "S5"=>(1.06f,1.106f), "S6"=>(.87f,1.158f),
+                    "S7"=>(.60f,1.035f), "S8"=>(1.13f,1.098f), _=>(1.04f,1.106f)
+                };
+                float length=key=="B3" ? 30 : key[0]=='P' ? PirateHull.At(tier).length :
+                    WarshipPlan.Get(tier+(key[0]=='S' ? 10 : 0)).length;
+                float stern=-length*.5f;
+                pane=new Vector3(x,y+.14f,stern);
+                float depth=key=="B3" ? 2.64f : Mathf.Min(2.44f,DeckJoinery.Get(key).Room.Front-stern-.28f);
+                inside=new Vector3(.13f,key=="B3" ? .39f : 1.56f,stern+depth);
+                outside=new Vector3(x+.58f,y+.38f,stern-2.81f);
+            }
+            float original=eyes.fieldOfView;
+            try
+            {
+                eyes.fieldOfView=62;
+                photo(key+"-LookingOut",Here(inside),Here(pane));
+                eyes.fieldOfView=52;
+                photo(key+"-LookingIn",Here(outside),Here(key=="P9" ? new Vector3(.81f,1.35f,-25.28f) : pane));
+            }
+            finally { eyes.fieldOfView=original; }
+        }
+
         IEnumerator StoresTest()
         {
             helmTest = true;
@@ -247,9 +302,16 @@ namespace PirateGame
                     Debug.Log($"PG-Test {key} shaped {sides} hullsides, {rails} wales and {ports} port panels");
                     Verify(sides>0 && rails>0 && ports>0,"moulded hull parts "+key);
                 }
+                var glazing=root.Find("Leaded lights") ?? gear.Find("Leaded lights");
+                Verify(glazing && glazing.GetComponent<MeshRenderer>().sharedMaterial.shader.isSupported &&
+                    glazing.GetComponent<MeshFilter>().sharedMesh.vertexCount>0,key+" glass mesh");
                 CheckTimbers(key);
                 CheckCabin(key,root,Photo);
-                if(photographed.Add(key)) BroadsidePhotos(key,root,Photo);
+                if(photographed.Add(key))
+                {
+                    BroadsidePhotos(key,root,Photo);
+                    WindowPhotos(key,root,Photo);
+                }
             }
             // Return to the Jackal and refit the flagship to exercise reuse.
             foreach (int tier in new[] { 1,2,3,4,5,6,7,8,9,1,9 })
@@ -298,7 +360,7 @@ namespace PirateGame
             Photo("Rail",new(-2.71f,4.56f,-7.52f),new(.75f,3.42f,-4.54f));
             Photo("Knee",new(2.25f,1.59f,-3.74f),new(1.18f,2.35f,-5.19f));
             Photo("Spindles",new(2.45f,4.19f,-6.12f),new(1.46f,3.48f,-4.97f));
-            Photo("Writing",new(-.64f,1.47f,-23.01f),new(-1.89f,1.03f,-23.94f));
+            Photo("Writing",new(-2.31f,1.47f,-23.01f),new(-3.69f,1.03f,-23.94f));
             Photo("Gallery",new(0,1.47f,-21.69f),new(0,1.15f,-25.98f));
             Photo("BowSteps",new(-2.04f,1.62f,.14f),new(.23f,2.05f,6.18f));
             Shipyard.Toggle();

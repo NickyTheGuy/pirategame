@@ -34,7 +34,7 @@ namespace PirateGame.Shipwright
             ctx.DependsOnSourceAsset(plans);
             foreach(string part in new[]{"DeckShadeSource","DeckJoinery","DeckCarving","HullFinish","GreatCabin","CabinLights",
                 "PortCarving","HullCourses","Editor/StrakeReader","Figureheads","NavalHeads",
-                "PirateHeads","SternCarving","TopCleats","CounterSupports","SparJaws"})
+                "PirateHeads","SternCarving","WindowReveals","TopCleats","CounterSupports","SparJaws"})
                 ctx.DependsOnSourceAsset("Assets/Shipwright/"+part+".cs");
             var keys=File.ReadAllLines(list);
             var fittings=new DeckShadeSource(File.ReadAllText(roster),File.ReadAllText(plans));
