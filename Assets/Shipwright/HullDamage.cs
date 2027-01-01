@@ -12,6 +12,11 @@ namespace PirateGame.Shipwright
         public const float Floor = -2.32f;
         public const int DrillDamage = 55;
         const float PerHole = 1.25f;
+        // A strong hit square to the planks, within the narrow band
+        // around the actual wave. Scale both radii for three times the area.
+        internal const float CriticalBand = .35f, CriticalPower = .82f;
+        internal const int CriticalPlanks = 3;
+        static readonly float CriticalScale = (float)Math.Sqrt(CriticalPlanks);
         public const float Waterline = -1.4f, WaterlineBand = .35f;
         // Same vertical radii as the timber cutter, scaled for the repair station.
         internal const float SmallRadius = .148f, LargeRadius = .286f, StationScale = .84f;
@@ -30,9 +35,12 @@ namespace PirateGame.Shipwright
             internal int Index, Section, Hits, Changed;
             internal bool Open;
             internal float X, Y, Z, Nx, Ny, Nz;
-            internal bool Patched;
+            internal bool Patched, Critical;
+            internal byte Boards;
+            internal int Severity => Critical ? CriticalPlanks : 1;
+            internal float Scale => Critical ? CriticalScale : 1;
             internal float Fill;
-            internal float Radius => StationScale * (Hits > 1 ? LargeRadius : SmallRadius);
+            internal float Radius => Scale * StationScale * (Hits > 1 ? LargeRadius : SmallRadius);
             internal float Depth; // metres from the centre to the surface, positive underwater
         }
 
@@ -173,6 +181,7 @@ namespace PirateGame.Shipwright
                     Openings[i].Remove(cut);
                     if (cut.Patched) section.Patched = false;
                     cut.Open = cut.Patched = false;
+                    cut.Boards = 0;
                     cut.Fill = 0;
                 }
                 else if (count > cut.Hits && !cut.Open)
@@ -180,6 +189,7 @@ namespace PirateGame.Shipwright
                     Openings[i].Add(cut);
                     cut.Open = true;
                     cut.Patched = section.Patched = false;
+                    cut.Boards = 0;
                 }
                 cut.Hits = count;
                 cut.Changed = ++Revision;
@@ -263,7 +273,11 @@ namespace PirateGame.Shipwright
                     Nx = nx, Ny = ny, Nz = nz, Depth = Waterline - y };
                 Cuts.Add(cut);
             }
+            // A repeat can enlarge this same opening, never compound the
+            // multiplier. Only a hit on this cut can knock off seated boards.
             cut.Hits++;
+            if (normalPower >= CriticalPower && Math.Abs(aboveSea) <= CriticalBand)
+                cut.Critical = true;
             cut.Changed = ++Revision;
             if (!cut.Open && (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f)))
             {
@@ -272,6 +286,7 @@ namespace PirateGame.Shipwright
                 cut.Patched = false;
                 s.Patched = false;
             }
+            if (cut.Open) cut.Boards = 0;
             Measure(index);
             return true;
         }
@@ -287,7 +302,7 @@ namespace PirateGame.Shipwright
                 float fill = Math.Max(0, Math.Min(1, .5f + hole.Depth / (2 * hole.Radius)));
                 section.Height = Math.Min(section.Height, hole.Y);
                 hole.Fill = fill;
-                section.Wet += SubmergedArea(fill);
+                section.Wet += hole.Severity * SubmergedArea(fill);
                 section.Fill = Math.Max(section.Fill, fill);
             }
         }
@@ -324,7 +339,7 @@ namespace PirateGame.Shipwright
             if (Work(sailor,x,y,z,input,dt,aimed)) stores.SpendSupply(Item.Planks);
         }
 
-        // Call once per sailor per tick, including idle input. True only on a completed patch.
+        // Call once per sailor per tick, including idle input. True only on seating a plank.
         public bool Work(ulong sailor, float x, float y, float z, byte input, float dt, int aimed = 0)
         {
             if (sailor == 0 || Lost) return false;
@@ -363,10 +378,18 @@ namespace PirateGame.Shipwright
                 s.Progress += dt / PatchSeconds;
                 if (s.Progress >= .99999f)
                 {
+                    // Keep the normal work cycle for every board. Seated
+                    // boards survive release, supply shortages and takeover.
+                    chosen.Boards++;
+                    chosen.Changed = ++Revision;
+                    if (chosen.Boards < chosen.Severity)
+                    {
+                        s.Progress = 0;
+                        return true;
+                    }
                     chosen.Open = false;
                     chosen.Patched = true;
                     chosen.Fill = 0;
-                    chosen.Changed = ++Revision;
                     Openings[target].Remove(chosen);
                     Measure(target);
                     s.Patched = !s.CanPatch;

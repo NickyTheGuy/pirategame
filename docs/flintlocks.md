@@ -10,14 +10,24 @@ On foot, draw a pistol with **3**, **6** or **7**. Larger [pistol straps](pistol
 
 ## Decisions and test
 
-Every player starts with one pistol slot and a [holster](red-jackal.md#inventory) that adds two more. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
+Every player starts with one pistol slot and a [holster](red-jackal.md#inventory) that adds two more. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. Player rounds fly up to 100 m. Pistols launch at 350 m/s and muskets at 450 m/s. Allow for gravity, air resistance and the motion of both ships. Aiming a pistol narrows its spread from 0.65° to 0.30°. Muskets use 0.14°. These are half-angles. Grades share the same handling.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 51 builds on the server and all clients.
+The server spends the loaded round and reports the muzzle once. On each physics step it checks the distance the ball actually travelled against cover and sailors. Only the first contact can wound. Changing weapons during flight leaves the round in play. The opening volleys and boarding guard use the same flight model with their own accuracy, damage and range.
+
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 54 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
 3. Put an empty pistol in the sea chest, then take it back. It should still need a reload. In co-op, check the other player's hand and muzzle flash.
 4. Use `-solo -pistolTest` for the scripted checks and camera captures. For co-op run a fresh server, then two clients with `-connect 127.0.0.1 -pistolTest`. Run `-inventoryTest` and `-cannonTest` separately. Each test exits on completion.
+
+## Reading your shots
+
+After the smoke clears, look for a dark hole with a chipped rim in timber, broken threads on canvas or a bright-edged dent in metal. Both pistols and muskets leave marks. Aim at a plank, switch weapons and compare the two strikes. The musket leaves a slightly wider mark. Water only splashes and a hit on a sailor uses the wound described below.
+
+The server sends the actual contact in the struck ship's frame with the impact. A dent on one of your own guns follows the barrel as it turns. Broken cover and replacement ships lose their marks. These visual marks do not open leaks, cut sail panels or change collision. Each viewer keeps the latest 48 impacts from player firearms during the voyage. A late join starts with a clean view of these cosmetic marks.
+
+For the camera check, run `-solo -pistolTest -impactStudy -mooredDrill -classicPatrol`. Repeat with the same drill flags on a local server and both clients. One sailor fires while both clients check the deck, gun and rolling target. Compare their local contact coordinates in the logs and the gameplay and detail captures in each Builds folder.
 
 ## Confirming a hit
 
@@ -51,7 +61,7 @@ The [1764 drill](https://www.battlefields.org/learn/primary-sources/manual-exerc
 
 [Pistol flash](flintlock-flash.png) · [Musket held between the arms](musket-lock.png) · [Turning the ramrod](musket-ramrod.png)
 
-Watch the finger and trigger, the flint striking the steel and the little flash beside the pan. The barrel flash and kick follow. The shot still resolves immediately. The smoke starts along the barrel and drifts independently of where you look. Try turning away and back, or shooting while underway. The [muskets](muskets.md) have a larger cloud. Try interrupting a reload with a thrust while the ramrod is out. The rod should return to the gun and the chamber should stay empty.
+Watch the finger and trigger, the flint striking the steel and the little flash beside the pan. The barrel flash and kick follow. The muzzle flash and the hit now arrive separately. The smoke starts along the barrel and drifts independently of where you look. Try turning away and back, or shooting while underway. The [muskets](muskets.md) have a larger cloud. Try interrupting a reload with a thrust while the ramrod is out. The rod should return to the gun and the chamber should stay empty.
 
 The [National Park Service drill](https://www.nps.gov/paal/planyourvisit/musket-drill.htm) informed the half-cock, cartridge, pan, muzzle and ramrod motions. It describes a later drill. The animation borrows its sequence for these earlier guns. [Charleston Museum’s pistol](https://www.charlestonmuseum.org/research/collection/flintlock-pistol/1E489930-3996-404C-844D-632861737499) illustrates a wooden rod under the barrel. The [Smithsonian](https://americanhistory.si.edu/collections/object/nmah_316227) describes the action of the flint and frizzen. The [U.S. Army’s historical account](https://history.army.mil/Revwar250/Continental-Soldier/tactics/tactics/tactics/) describes the white smoke. The timing, density and breeze are game tuning. No museum assets ship with the game.
 

@@ -12,7 +12,7 @@ namespace PirateGame
         // reliable delta carries older cuts, repeat hits and repairs without
         // taking any room from the 1200 byte watch and station packets.
         const string TimberMessage="deck.timber";
-        const int BatchCuts=24, CutBytes=38;
+        const int BatchCuts=24, CutBytes=40;
         struct SentTimber
         {
             internal HullDamage Hull;
@@ -88,6 +88,8 @@ namespace PirateGame
                     packet.WriteValueSafe(cut.Hits);
                     packet.WriteValueSafe(cut.Open);
                     packet.WriteValueSafe(cut.Patched);
+                    packet.WriteValueSafe(cut.Critical);
+                    packet.WriteValueSafe(cut.Boards);
                     packet.WriteValueSafe(new Vector3(cut.X,cut.Y,cut.Z));
                     packet.WriteValueSafe(new Vector3(cut.Nx,cut.Ny,cut.Nz));
                     written++;
@@ -135,6 +137,8 @@ namespace PirateGame
                 reader.ReadValueSafe(out cut.Hits);
                 reader.ReadValueSafe(out cut.Open);
                 reader.ReadValueSafe(out cut.Patched);
+                reader.ReadValueSafe(out cut.Critical);
+                reader.ReadValueSafe(out cut.Boards);
                 reader.ReadValueSafe(out Vector3 point);
                 reader.ReadValueSafe(out Vector3 normal);
                 if((uint)cut.Section>=HullDamage.Count || (uint)cut.Index>hull.Cuts.Count) return;

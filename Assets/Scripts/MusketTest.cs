@@ -209,6 +209,8 @@ namespace PirateGame
             if(view) { view.Capture("MusketAim"); yield return new WaitForSeconds(.15f); }
             RequestFirearm(FirearmAction.Fire);
             RequestFirearm(FirearmAction.Fire);
+            Verify(me.Shots==previousShots+1 && target[0].Health.HP==100,"musket leaves the barrel before impact");
+            yield return new WaitForFixedUpdate();
             Verify(me.Shots==previousShots+1 && Bag[Inventory.Rifle].Spent && target[0].Health.HP==25 &&
                 target[0].Health.Bullet.Present,"one aimed shot leaves a wound");
             if(view)

@@ -7,7 +7,7 @@ using Action = PirateGame.Gunnery.GunBattery.Action;
 namespace PirateGame.Gunnery
 {
     [DefaultExecutionOrder(-100)]
-    public sealed class GunView : MonoBehaviour
+    public sealed partial class GunView : MonoBehaviour
     {
         sealed class Mount
         {
@@ -954,6 +954,7 @@ namespace PirateGame.Gunnery
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
             try { DrawTargets(); }
             finally { foreach(var b in brigs)b?.flags.Finish(); }
+            UpdateImpacts();
             bool active = session.Playing && !session.MenuVisible && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
             reticle.enabled = active && !session.UsingSpyglass && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
@@ -1362,6 +1363,7 @@ namespace PirateGame.Gunnery
 
         void OnDestroy()
         {
+            CloseImpacts();
             shadow.Close();
             foreach(var piece in spillage)piece?.Close();
             foreach(var mount in starter) mount?.tackle?.Close();

@@ -63,12 +63,18 @@ namespace PirateGame
             const float dt=.02f;
             var player=crew[LocalId];
             var eye=player.Pose.Feet+Vector3.up*1.28f+Vector3.right*1.5f;
-            RifleStrike(AuthorityFrame,eye,Vector3.forward);
+            void Strike(Vector3 direction)
+            {
+                FireFromWatch(AuthorityFrame,1,-1,eye,direction,true);
+                StepBullets(AuthorityFrame,dt);
+            }
+            Strike(Vector3.forward);
             Verify(player.Health.HP==100,"miss");
-            RifleStrike(AuthorityFrame,eye,Vector3.left);
+            Strike(Vector3.left);
             Verify(player.Health.HP==75 && !player.Health.Disabled,"musket hit without cannon stun");
-            for(int n=0;n<3;n++) RifleStrike(AuthorityFrame,eye,Vector3.left);
+            for(int n=0;n<3;n++) Strike(Vector3.left);
             Verify(player.Health.Dead,"four hits");
+            bullets.Clear();
             Recover(LocalId,player,CharacterHealth.RespawnSeconds);
             Verify(player.Health.Dead,"musket casualty waits for rum");
             Respawn(LocalId,player);
@@ -141,6 +147,7 @@ namespace PirateGame
             Verify(Range.Watch[1][^1].FiredAt==0,"cover interrupted the volley");
             StepRifles(sea,dt);
             Verify(Range.Watch[1][^1].FiredAt==1,"exposed at exactly 20 metres");
+            bullets.Clear();
             Respawn(LocalId,player);
             Range.Reset();
         }
@@ -260,7 +267,7 @@ namespace PirateGame
                 yield break;
             }
             var frame=view ? new WaitForEndOfFrame() : null;
-            float deadline=Time.time+55,first=0;
+            float deadline=Time.time+55,first=0,aimSince=0;
             bool photo=false,smoke=false,second=false;
             while(Time.time<deadline)
             {
@@ -270,7 +277,13 @@ namespace PirateGame
                 var pose=brig.At(Sea.Time);
                 void Photo(string name,Vector3 at,Vector3 to,float angle) =>
                     FleetPhoto(name,pose.position+pose.rotation*at,pose.position+pose.rotation*to,angle);
-                if(!photo && view && Sea.Time>1 && (brig.Position-sailing.Ship.Position).magnitude<23)
+                // StageLine starts outside firing range. Measure the actual
+                // shouldered pose after the rifleman has settled on target.
+                bool aiming=hands[^3].Action==TaskAtSea.Aim && hands[^3].FiredAt==0 &&
+                    (brig.Position-sailing.Ship.Position).magnitude<=RifleLine.RangeMetres;
+                if(!aiming) aimSince=0;
+                else if(aimSince==0) aimSince=Sea.Time;
+                if(!photo && view && aiming && Sea.Time-aimSince>=.6f)
                 {
                     photo=true;
                     var feet=hands[^3].Feet;
@@ -299,6 +312,7 @@ namespace PirateGame
                 }
                 if(!smoke)
                 {
+                    Verify(!view || photo,"inspected grip before opening volley");
                     Debug.Log($"Rifle shot times {hands[^3].FiredAt:F2}, {hands[^2].FiredAt:F2}, {hands[^1].FiredAt:F2}");
                     Verify(count>=2 && (!solo || passTime>=2+RifleLine.OpeningAim-.03f),
                         "simultaneous opening volley at close range");

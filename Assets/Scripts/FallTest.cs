@@ -270,6 +270,7 @@ namespace PirateGame
                 if(frame==25)
                 {
                     RequestFirearm(FirearmAction.Fire);
+                    yield return new WaitForFixedUpdate();
                     Verify(practice[0].Health.HP==50 && practice[0].Reaction.Cause==CrewReaction.Sound.Wounded,
                         "first hit triggers a flinch");
                 }
@@ -281,6 +282,7 @@ namespace PirateGame
                 if(frame==105)
                 {
                     RequestFirearm(FirearmAction.Fire);
+                    yield return new WaitForFixedUpdate();
                     Verify(practice[0].Health.Dead && me.Shots==2,"finishing hit");
                 }
                 if(frame>106)

@@ -38,8 +38,9 @@ namespace PirateGame.Gunnery
             GunCycle.Impact Trace(Vector2 offset)
             {
                 probe.Remaining = 0;
+                probe.Flying = false;
                 session.Battery.Launch(probe, index, gun.Traverse, gun.Elevation, launch, offset);
-                return probe.Step(8, session.Range);
+                return probe.Step(15, session.Range);
             }
             Color Tint(GunCycle.Impact result) => result switch
             {

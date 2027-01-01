@@ -4,7 +4,7 @@ namespace PirateGame.Gunnery
 {
     public sealed partial class GunEffects
     {
-        // Visual lock time, independent of the instantaneous authoritative trace.
+        // The lock animation runs on the local presentation clock.
         internal const float SparkAt=.033f, FlashAt=.052f;
         float SmokeLife=>musket ? 3.65f : 2.8f;
         PistolSurface surface;
@@ -16,6 +16,15 @@ namespace PirateGame.Gunnery
         bool priming;
         int pourFrame=-1;
         static readonly Color Amber=new(3.3f,.36f,.027f), Hot=new(4,2.3f,.89f);
+
+        internal void BulletImpact(PistolSurface hit,Vector3 point,Vector3 face)
+        {
+            if(hit==PistolSurface.Air) return;
+            contactTime=Time.time+FlashAt;
+            surface=hit;
+            normal=face;
+            contact=point;
+        }
 
         internal void BayonetImpact(PistolSurface hit,Vector3 point,Vector3 face)
         {

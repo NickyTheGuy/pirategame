@@ -75,7 +75,7 @@ namespace PirateGame
                 {
                     Verify(Range.Sweep(centre+pose.rotation*Vector3.right*6,centre,0,0,out var hit)
                         && hit.Index==i && hit.Kind==GunCycle.Impact.Wood,"waterline hit "+i);
-                    Range.Apply(hit,1);
+                    Range.Apply(hit,.80f); // Normal penetration. The second round still finds timber.
                 }
                 if ((i&1)==0) Verify(Range.Brigs[i+1].Health==100,"separate hulls");
             }

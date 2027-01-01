@@ -14,7 +14,7 @@ namespace PirateGame.Gunnery
             limits.Aim(Vector2.one, 10);
             Require(limits.Traverse == 27 && limits.Elevation == GunCycle.MaxElevation, "Upper aim limits");
             limits.Aim(-Vector2.one, 10);
-            Require(limits.Traverse == -27 && limits.Elevation == 0, "Lower aim limits");
+            Require(limits.Traverse == -27 && limits.Elevation == GunCycle.MinElevation, "Lower aim limits");
 
             foreach (var ticks in new[] { 400, 320 })
             {
@@ -25,7 +25,7 @@ namespace PirateGame.Gunnery
                 Require(timer.Ready,"Reload ends exactly on the final tick");
             }
 
-            foreach (float elevation in new[] { 0f, 10.25f, 22f, GunCycle.MaxElevation })
+            foreach (float elevation in new[] { GunCycle.MinElevation, 0f, 10.25f, 22f, GunCycle.MaxElevation })
             {
                 var bore = Quaternion.Euler(-elevation, 90, 0);
                 var muzzle = new Vector3(2,0,2) + Vector3.up * 1.3332f + bore * Vector3.forward * 1.53f;
@@ -33,7 +33,7 @@ namespace PirateGame.Gunnery
                 {
                     var expected = new GunCycle();
                     expected.Fire(muzzle, bore, sample);
-                    var outcome = expected.Step(4);
+                    var outcome = expected.Step(15);
                     Require(outcome == GunCycle.Impact.Water, "Open water");
                     foreach (float dt in new[] { 1f/15, 1f/60, 1f/144, .31f })
                     {
@@ -44,7 +44,7 @@ namespace PirateGame.Gunnery
                         Require(Vector3.Angle(bore * Vector3.forward, shot.Velocity) <= GunCycle.SpreadDegrees + .001f, "Spread");
                         GunCycle.Impact result = GunCycle.Impact.None;
                         int ticks = 0;
-                        while (ticks < 600 && shot.Flying)
+                        while (ticks < 2200 && shot.Flying)
                         {
                             Require(!shot.Ready, "No re-fire during a long flight");
                             result = shot.Step(dt);
@@ -172,8 +172,8 @@ namespace PirateGame.Gunnery
             public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)
             {
                 contact = default;
-                if (a.z >= 9 || b.z < 9) return false;
-                float t = (9-a.z)/(b.z-a.z);
+                if (a.z >= 19 || b.z < 19) return false;
+                float t = (19-a.z)/(b.z-a.z);
                 contact = new PatrolRange.Contact { Kind = GunCycle.Impact.Wood,
                     Point = Vector3.Lerp(a,b,t), Time = Mathf.Lerp(start,end,t) };
                 return true;
@@ -185,8 +185,7 @@ namespace PirateGame.Gunnery
             GunCycle Fire(float height, float speed = GunCycle.Speed)
             {
                 var shot = new GunCycle();
-                shot.Fire(Vector3.up * (GunCycle.Sea + height), Quaternion.identity, Vector2.zero);
-                shot.Velocity = Vector3.forward * speed;
+                shot.Fire(Vector3.up * (GunCycle.Sea + height), Quaternion.identity, Vector2.zero, speed);
                 return shot;
             }
             var miss = Fire(.27f);
@@ -219,7 +218,7 @@ namespace PirateGame.Gunnery
                     "Single post-skip hit with energy loss");
                 Require(shot.Fire(Vector3.zero,Quaternion.identity,Vector2.zero) && !shot.Skipped, "New shot clears skip");
             }
-            foreach (var shot in new[] { Fire(2), Fire(.07f,12), Fire(-.01f) })
+            foreach (var shot in new[] { Fire(2,29), Fire(.07f,12), Fire(-.01f) })
                 Require(shot.Step(2) == GunCycle.Impact.Water && !shot.Skipped, "Steep, slow or submerged shot sinks");
             var p = new Vector3(-11,0,19);
             const float time = 2.5f, dtSample = .001f;
@@ -263,6 +262,11 @@ namespace PirateGame.Gunnery
             var tooHigh = aim;
             tooHigh.Elevation = GunCycle.MaxElevation + .1f;
             Require(!battery.Apply(1, feet, tooHigh), "Elevation limit on server");
+            var low = aim;
+            low.Elevation = GunCycle.MinElevation;
+            Require(battery.Apply(1, feet, low), "Aim below horizontal");
+            low.Elevation -= .1f;
+            Require(!battery.Apply(1, feet, low), "Lower stop on server");
             Require(battery.Apply(1, feet, aim), "Aim while shot is flying");
             Require(!battery.Apply(1, feet, fire) && gun.Traverse == 20 && gun.Elevation == 4,
                 "Early shot cannot overwrite aim");
@@ -270,14 +274,14 @@ namespace PirateGame.Gunnery
             battery.Release(1);
             take.Turn = gun.Turn;
             Require(battery.Apply(2, feet, take), "Handoff");
-            battery.Step(2);
+            battery.Step(4);
             Require(gun.Impact == GunCycle.Impact.Water && !gun.Ready, "Splash during reload");
             Require(battery.Guns[i ^ 1].Ready, "Other gun reload independent");
             aim.Turn = gun.Turn;
             aim.Traverse = 0;
             Require(battery.Apply(2, feet, aim), "New gunner can aim before reload ends");
             Require(reload==8f,"Eight second base reload");
-            battery.Step(reload-2.125f);
+            battery.Step(reload-4.125f);
             Require(!gun.Ready,"Reload still in progress");
             battery.Step(.125f);
             Require(gun.Traverse == 0 && gun.Elevation == 4, "Aim persists after reload");

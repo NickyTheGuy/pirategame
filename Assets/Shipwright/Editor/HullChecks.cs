@@ -29,7 +29,7 @@ namespace PirateGame.Shipwright
                 previous = partial.Inflow;
             }
             var shot = new HullDamage();
-            shot.Hit(1, 1, 2, 25, -1.3f, .95f, .1f);
+            shot.Hit(1, 1, 2, 25, -1.3f, .80f, .1f);
             Check(shot.Heel < 0, "list to starboard");
             shot.Hit(2, 1, 0, 25, -1.3f, .45f, .1f);
             shot.Hit(3, -1, 0, 25, 0, .95f, 1.4f);
