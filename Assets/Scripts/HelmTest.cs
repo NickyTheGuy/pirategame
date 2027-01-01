@@ -275,6 +275,44 @@ namespace PirateGame
             finally { brig = saved; }
         }
 
+        // Film one uninterrupted haul through the game camera. Hold the
+        // same close angle as the boat starts to move, then follow the bow.
+        IEnumerator WaterlineFilm()
+        {
+            using var film=new GunnerFrames();
+            var end=new WaitForEndOfFrame();
+            var eye=eyes.transform;
+            for(int frame=0;frame<840;frame++)
+            {
+                if(frame==210)
+                    for(int i=0;i<3;i++) OrderHelm(Order.Raise);
+                yield return end;
+                var saved=new UnityEngine.Pose(eye.position,eye.rotation);
+                float fov=eyes.fieldOfView;
+                try
+                {
+                    float u=Mathf.SmoothStep(0,1,(frame-245)/490f);
+                    var from=Vector3.Lerp(new Vector3(6.2f,1.38f,-4.9f),new Vector3(7.6f,.93f,11.9f),u);
+                    var target=Vector3.Lerp(new Vector3(2.62f,-1.22f,-.55f),new Vector3(1.45f,-1.02f,5.4f),u);
+                    eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from));
+                    eyes.fieldOfView=52;
+                    film.Write();
+                    if(frame is 85 or 175 or 350 or 515 or 700 or 810)
+                    {
+                        string label=$"PG-Test-Waterline-{frame:000}";
+                        view.Capture(label,1920);
+                        Debug.Log($"{label} sea {Sea.Time:F3}s speed {sailing.Ship.Speed:F2} m/s");
+                    }
+                }
+                finally
+                {
+                    eye.SetPositionAndRotation(saved.position,saved.rotation);
+                    eyes.fieldOfView=fov;
+                }
+            }
+            Verify(Piloting && sailing.Ship.Speed>8,"waterline film at speed");
+        }
+
         void CaptureRudder(string name)
         {
             var camera = eyes.transform;
@@ -288,6 +326,9 @@ namespace PirateGame
         // Run on a fresh ship with one solo player or two clients. First pilot disconnects mid-turn.
         IEnumerator HelmTest()
         {
+            bool waterline=solo && view && HasFlag("-waterlineFilm");
+            int previousRate=Time.captureFramerate;
+            if(waterline) Time.captureFramerate=60;
             CheckSteering();
             CheckSea();
             if (solo) CheckRudderHits();
@@ -349,7 +390,12 @@ namespace PirateGame
                     }
                     Verify(Mathf.Abs(blade.TransformPoint(tip).x) < .001f, "blade returned to centre");
                 }
-                for (int i = 0; i < 3; i++)
+                if(waterline)
+                {
+                    try { yield return WaterlineFilm(); }
+                    finally { Time.captureFramerate=previousRate; }
+                }
+                else for (int i = 0; i < 3; i++)
                 {
                     OrderHelm(Order.Raise);
                     if (solo && view && i < 2 && HasFlag("-wakeSpeeds"))
