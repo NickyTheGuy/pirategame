@@ -111,10 +111,9 @@ namespace PirateGame
             Debug.Log("Network equipment passed");
         }
 
-        static void CheckChestCatalog()
+        static void CheckChestCatalog(Inventory stores)
         {
             // Start with an empty test chest. Use the same typed moves as a real transfer.
-            var stores=Inventory.Ship(0);
             for(int i=0;i<stores.Capacity;i++)
                 if(!stores[i].Empty) Verify(Inventory.Move(stores,i,Inventory.Parcel(),0),"clear sample chest");
             int count=0, weapons=0;
@@ -131,8 +130,10 @@ namespace PirateGame
                 }
                 count++;
             }
-            foreach(Item kind in System.Enum.GetValues(typeof(Item)))
-                if(kind!=Item.Empty && !new Stack(kind).Garment) Store(new Stack(kind));
+            var kinds=(Item[])System.Enum.GetValues(typeof(Item));
+            foreach(Item kind in kinds) if(Stack.IsWeapon(kind)) Store(new Stack(kind));
+            foreach(Item kind in kinds)
+                if(kind!=Item.Empty && !Stack.IsWeapon(kind) && !new Stack(kind).Garment) Store(new Stack(kind));
             // Garments keep their issued cut. Some crews have no hat.
             for(byte style=1;style<WardrobeItems.Looks.Length;style++)
             {
@@ -149,7 +150,6 @@ namespace PirateGame
         {
             CheckRepairStores();
             CheckEquipment();
-            CheckChestCatalog();
             Verify(Bag.Capacity==Inventory.Personal && Chest.Armory==Inventory.JackalArms && Chest.Cannonballs==2 &&
                 Chest.Loot==Inventory.BaseLoot && Chest.LootStart==Inventory.LinenSlot+1,"starter stores");
             // The classic patrol fixture alone only exercises the first three tiers.
@@ -367,6 +367,8 @@ namespace PirateGame
                 Verify(Chest[0].Kind==Item.Cutlass && Chest[Chest.Armory-1].Empty,"restore first weapon");
                 int firstSlot=Inventory.Personal+Chest.LootStart, lastSlot=Inventory.Personal+Chest.Capacity-1;
                 Click(firstSlot);
+                Page(-1); // Disabled arrows leave the selected stack alone.
+                Page(1);
                 Page(1);
                 Click(lastSlot);
                 Verify(Chest[Chest.LootStart].Empty && Chest[Chest.Capacity-1].Kind==Item.Silk,"move to last page");
@@ -442,6 +444,20 @@ namespace PirateGame
             Verify(OpenInventory(true) && MoveItem(last,coin),"clear overflow");
             CloseInventory();
             Verify(TryRefit(plan) && Chest.Loot==Inventory.BaseLoot,"remove hold");
+            CheckChestCatalog(Chest);
+            if(view)
+            {
+                var catalog=new RenderTexture(1920,1080,24);
+                catalog.Create();
+                inventorySettings.targetTexture=catalog;
+                Verify(OpenInventory(true),"inspect all issued items in one chest");
+                yield return RefitPlaytest.Capture(catalog,"Catalog");
+                Page(1);
+                yield return RefitPlaytest.Capture(catalog,"CatalogLast");
+                CloseInventory();
+                inventorySettings.targetTexture=null;
+                catalog.Release(); Destroy(catalog);
+            }
             Leave();
             Verify(Chest[0].Kind==Item.Cutlass && !InventoryOpen && Equipped==-1,"voyage reset");
             Debug.Log("Inventory test passed");

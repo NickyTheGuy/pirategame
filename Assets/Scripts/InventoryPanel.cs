@@ -291,10 +291,11 @@ namespace PirateGame
             if(new Rect(Width-68,19,48,48).Contains(point)) return Close;
             if(deck.OpenCargo!=null) return PrizeHit(point);
             if(NoHire) return None;
-            if(deck.ChestOpen)
+            if(deck.ChestOpen && LootPages>1)
             {
-                if(lootPage>0 && LootButton(-1).Contains(point)) return PreviousLoot;
-                if(lootPage+1<LootPages && LootButton(1).Contains(point)) return NextLoot;
+                // A disabled arrow must not act like a click on empty space.
+                if(LootButton(-1).Contains(point)) return PreviousLoot;
+                if(LootButton(1).Contains(point)) return NextLoot;
             }
             if(deck.ManagingCrew)
             {
@@ -508,7 +509,7 @@ namespace PirateGame
                         var r=LootButton(d);
                         int cx=(int)r.center.x;
                         bool enabled=lootPage+d>=0 && lootPage+d<LootPages;
-                        bool over=hover==(d<0 ? PreviousLoot : NextLoot);
+                        bool over=enabled && hover==(d<0 ? PreviousLoot : NextLoot);
                         c.Box((int)r.x,(int)r.y,(int)r.width,(int)r.height,over ? Rim : enabled ? Slot : Deep);
                         int arrow=enabled ? Brass : Rim;
                         c.Line(cx-4*d,GeneralY-8,cx+4*d,GeneralY,3,arrow);
