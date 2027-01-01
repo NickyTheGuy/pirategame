@@ -272,6 +272,9 @@ namespace PirateGame
             Item.Flintlock=>.374f, Item.FineFlintlock=>.405f, _=>.432f
         };
 
+        internal void BulletImpact(PistolSurface surface,Vector3 hit,Vector3 normal)
+            => effects.BulletImpact(surface,hit,normal);
+
         internal void Strike(PistolSurface surface,Vector3 hit,Vector3 normal)
         {
             if(surface!=PistolSurface.Air) effects.BayonetImpact(surface,hit,normal);

@@ -235,7 +235,7 @@ namespace PirateGame
             Verify((later.ToWorld(later.ToDeck(board))-board).magnitude < .001f, "sea transform");
             Verify(gun.Flying && Vector3.Distance(gun.Position, origin + velocity * GunCycle.Travel(.5)
                 - Vector3.up * GunCycle.Drop(.5)) < .002f, "independent trajectory");
-            Verify(gun.Step(4) == GunCycle.Impact.Water && gun.Step(.02f) == GunCycle.Impact.None, "one wave impact");
+            Verify(gun.Step(10) == GunCycle.Impact.Water && gun.Step(.02f) == GunCycle.Impact.None, "one wave impact");
             Debug.Log("Moving sea checks passed");
         }
 

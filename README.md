@@ -19,7 +19,7 @@ After updates, run `./Tools/Mac.command build` in Terminal and reopen `Builds/Ma
 
 Use matching builds on a trusted local network. Replace `192.168.1.42` with the host’s local IPv4 address. Keep UDP port `7777` off the public internet.
 
-One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 51 builds.
+One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 54 builds.
 
 | Action | Command |
 | --- | --- |

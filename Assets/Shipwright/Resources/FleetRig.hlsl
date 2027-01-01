@@ -136,11 +136,15 @@ half3 StrikeWood(half3 wood,float3 p,bool shade)
         float saw=(1-smoothstep(.004,.112,tear+.026*ash))*(1-smoothstep(.65,1.21,abs(along)));
         float raw=saturate(.43+.31*fibre+.19*ash);
         half3 oak=lerp(half3(.153,.051,.015),half3(.91,.49,.179),raw);
-        wood=lerp(wood*(1-.26*grey-.5*coal),oak,saw);
+        // Keep fresh broken fibres legible from the opposing deck.
+        // Shade only surviving planks around the existing cut.
+        float lip=(1-smoothstep(.046,.149,tear+.024*ash))*smoothstep(-.03,.035,edge);
+        float fresh=hit.w>2 ? saw : max(saw,.86*lip);
+        wood=lerp(wood*(1-.36*grey-.55*coal),oak,fresh);
         if(hit.w<2)
         {
-            float cavity=1-smoothstep(-.051,.026,edge+.018*ash);
-            wood=lerp(wood,half3(.011,.005,.003),cavity*saturate(.87+.11*raw));
+            float cavity=1-smoothstep(-.015,.039,edge+.018*ash);
+            wood=lerp(wood,half3(.011,.005,.003),cavity*saturate(.96+.04*raw));
         }
     }
     return wood;

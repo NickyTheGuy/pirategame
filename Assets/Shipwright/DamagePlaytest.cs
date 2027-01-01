@@ -110,10 +110,79 @@ namespace PirateGame.Shipwright
             view.Capture(name);
         }
 
+        static void CheckCritical()
+        {
+            const float floor=HullDamage.Floor, y=HullDamage.Waterline;
+            HullDamage Strike(float power,float above)
+            {
+                var hull=new HullDamage();
+                Check(hull.Hit(1,2,0,25,y,power,above,1),"registered hit");
+                return hull;
+            }
+            var test=Strike(.82f,.35f);
+            var normal=Strike(.81f,.35f);
+            var hole=test.Cuts[0];
+            Check(hole.Critical && !normal.Cuts[0].Critical && Strike(.82f,-.35f).Cuts[0].Critical &&
+                !Strike(.96f,.36f).Cuts[0].Critical && !Strike(.96f,-.36f).Cuts[0].Critical &&
+                Strike(.73f,0).Leaks==0,"power and wave limits");
+            Check(test.Leaks==1 && test.Integrity==normal.Integrity &&
+                !test.Hit(1,2,0,25,y,1,0) && hole.Hits==1,"one critical, no extra structural damage");
+            float scale=hole.Radius/normal.Cuts[0].Radius;
+            Check(Math.Abs(scale*scale-3)<.0001f && test.Inflow==1.875f && normal.Inflow==.625f,
+                "triple area and half-submerged inflow");
+            var bore=new BrokenTimber(hole,null,null);
+            Check(bore.Clear(bore.Point,.07f) && !bore.Clear(bore.Point+Vector3.up*.31f,.07f),
+                "projectiles clear the centre but strike the rim");
+            hole.Depth=-1;
+            test.Measure(4);
+            Check(test.Inflow==0,"critical above wave stays dry");
+            hole.Depth=1;
+            test.Measure(4);
+            test.Step(2);
+            Check(test.Inflow==3.75f && test.Water==7.5f,"full critical flow");
+
+            var stores=Inventory.Ship(0);
+            var bag=Inventory.Sailor();
+            int wood=Inventory.PlankSlot;
+            Check(Inventory.Move(stores,wood,bag,DeckSession.FreePack) &&
+                Inventory.Move(bag,DeckSession.FreePack,stores,wood,true),"one plank aboard");
+            void Work(ulong id,float dt)=>test.Work(stores,id,1,floor,0,HullDamage.Repair,dt,1);
+            float cycle=test.PatchSeconds;
+            Work(1,cycle);
+            Work(1,cycle);
+            Check(hole.Open && hole.Boards==1 && test.Sections[4].Worker==0 && test.Inflow==3.75f,
+                "one paid board retained when out of stock");
+            Check(Inventory.Move(bag,DeckSession.FreePack,stores,stores.LootStart+3),"restock from loot");
+            Work(2,cycle*.5f);
+            Work(1,cycle);
+            test.Release(2);
+            Check(hole.Boards==1 && stores.SupplyCount(Item.Planks)==19,"no theft or charge on release");
+            Work(1,cycle);
+            Work(1,cycle-.02f);
+            Check(hole.Open && hole.Boards==2 && test.Inflow==3.75f,"two planks still leaking");
+            Work(1,.02f);
+            Check(hole.Patched && !hole.Open && test.Inflow==0 && test.Water==7.5f &&
+                stores.SupplyCount(Item.Planks)==17 && !new BrokenTimber(hole,null,null).Through,
+                "third board closes shot path and stops water without bailing");
+            test.Hit(2,2,0,25,y,.99f,0);
+            Check(hole.Boards==0 && hole.Open && test.Leaks==1 && test.Inflow==3.75f,"reopen without stacking");
+            Work(1,cycle);
+            test.Hit(3,2,.69f,25,y+1);
+            Check(hole.Boards==1,"adjacent strike leaves seated boards");
+            test.Hit(4,2,0,25,y);
+            Check(hole.Boards==0,"direct strike dislodges boards");
+            Debug.Log($"PG-Test critical rules passed, area {scale*scale:F2}x, full 3.75 L/s, three boards in {3*cycle:F1} s");
+        }
+
         public IEnumerator Run()
         {
             var hull = deck.Hull;
-            if (deck.IsSolo) CheckAccess();
+            bool critical=Array.IndexOf(Environment.GetCommandLineArgs(),"-criticalTest")>=0;
+            if (deck.IsSolo)
+            {
+                CheckAccess();
+                CheckCritical();
+            }
             yield return new WaitForSeconds(.55f);
             if (deck.IsSolo && hull.Leaks == 0) held = HullDamage.Drill;
             if (!deck.IsSolo) Check(!deck.HitHull(900,Vector3.zero,100),"client attempted damage");
@@ -129,7 +198,7 @@ namespace PirateGame.Shipwright
                 yield return new WaitForSeconds(.2f);
                 Check(hull.Water == before,"solo pause");
                 deck.InMenu = false;
-                hull.Step(8);
+                if (!critical) hull.Step(8);
             }
             else Debug.Log("Received breach and bilge level " + hull.Water);
             held = 0;
@@ -148,9 +217,15 @@ namespace PirateGame.Shipwright
                 Check(HullDamage.WithinReach(at.x,at.y,at.z) == 4 &&
                     hull.Reach(hull.Cuts[0],at.x,at.y,at.z), "within reach of starboard breach");
             }
+            Check(hull.Cuts[0].Critical==critical,"breach severity");
             RepairTarget = 1;
+            if (critical && deck.IsSolo)
+            {
+                yield return new WaitForSeconds(.5f);
+                yield return Capture("CriticalBreach");
+            }
             held = HullDamage.Repair;
-            if (deck.IsSolo)
+            if (deck.IsSolo && !critical)
             {
                 yield return new WaitForSeconds(1.25f);
                 Check(hull.Sections[4].Progress > .25f,"progress");
@@ -168,13 +243,29 @@ namespace PirateGame.Shipwright
 
             bool drop = Array.IndexOf(Environment.GetCommandLineArgs(),"-dropPatch") >= 0;
             bool contested = false, acquired = false;
-            deadline = Time.time + 10;
+            int finished=0;
+            deadline = Time.time + (critical ? 23 : 10);
             while (hull.Leaks > 0 && Time.time < deadline)
             {
                 var section = hull.Sections[4];
                 if (section.Worker != 0 && !deck.Working(4)) contested = true;
                 if (deck.Working(4)) acquired = true;
-                if (drop && acquired && section.Progress > .67f)
+                if (critical && hull.Cuts[0].Boards>finished && hull.Cuts[0].Boards<3)
+                {
+                    finished=hull.Cuts[0].Boards;
+                    Check(hull.Cuts[0].Open && !hull.Cuts[0].Patched,"partial repairs stay open");
+                    Debug.Log($"PG-Test critical board {finished}, worker {section.Worker}");
+                    if(deck.IsSolo)
+                    {
+                        held=0;
+                        yield return new WaitForSeconds(.37f);
+                        Check(deck.ShipPlanks==20-finished && hull.Sections[4].Progress==0,
+                            "release leaves only completed work");
+                        yield return Capture("CriticalBoard"+finished);
+                        held=HullDamage.Repair;
+                    }
+                }
+                if (drop && acquired && section.Progress > .67f && (!critical || finished==1))
                 {
                     Debug.Log("Disconnecting during patch");
                     Application.Quit();
@@ -185,9 +276,22 @@ namespace PirateGame.Shipwright
             held = 0;
             Check(hull.Water > 0 && hull.Integrity < 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
             RepairTarget = 0;
-            Check(hull.Cuts[0].Patched && deck.ShipPlanks==19 && deck.ShipLinen==20, "board on repaired opening");
+            int count=critical ? 3 : 1;
+            deadline=Time.time+2;
+            while ((!hull.Cuts[0].Patched || deck.ShipPlanks!=20-count) && Time.time<deadline) yield return null;
+            Check(hull.Cuts[0].Patched && hull.Cuts[0].Boards==count && deck.ShipPlanks==20-count &&
+                deck.ShipLinen==20, "boards on repaired opening");
             if (relief) Check(contested, "relief reached the occupied opening");
             Debug.Log("Patch confirmed. Contested=" + contested + " Acquired=" + acquired);
+            if (critical)
+            {
+                Check(finished==2 && hull.Inflow==0,"three-stage patch");
+                yield return new WaitForSeconds(.36f);
+                yield return Capture("CriticalSealed");
+                Debug.Log($"PG-Test critical repair passed, planks left {deck.ShipPlanks}");
+                Application.Quit();
+                yield break;
+            }
             if (deck.IsSolo) yield return Capture("HullPatched");
             held = HullDamage.Bail;
             if (deck.IsSolo)

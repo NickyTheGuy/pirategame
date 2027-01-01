@@ -102,9 +102,10 @@ namespace PirateGame
             Respawn(1,pilot);
             var ball = new GunCycle();
             bool reached=false;
-            for (float elevation=8;elevation<=21;elevation+=.1f)
+            for (float elevation=GunCycle.MinElevation;elevation<=21;elevation+=.1f)
             {
                 ball.Remaining=0;
+                ball.Flying=false;
                 Battery.Launch(ball,0,3.5f,elevation,frame,Vector2.zero);
                 if (ball.Step(3,Range)!=GunCycle.Impact.Character || ball.Contact.Sailor!=2) continue;
                 Verify(Range.Watch[0][2].Health.HP==100 && !Range.Watch[0][2].Reaction.Active,

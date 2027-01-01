@@ -72,10 +72,11 @@ namespace PirateGame
             foreach(var gun in new[]{Item.Flintlock,Item.Musket})
             {
                 var hit=Range.FirearmHit(start,dir,sea,Battery,gun,false);
-                Verify(hit.Surface==PistolSurface.Wood && hit.Point.z< -2.15f &&
+                Verify(hit.Surface==PistolSurface.Wood && hit.Ship<0 && hit.Store==1 && hit.Point.z< -2.15f &&
                     Range.Practice[0].Health.HP==100,"covered "+gun+" "+hit);
                 var high=Range.FirearmHit(start+Vector3.up,dir,sea,Battery,gun,false);
-                Verify(high.Surface==PistolSurface.Character && Range.Practice[0].Health.HP<100,"exposed "+gun);
+                Verify(high.Surface==PistolSurface.Character && Range.Practice[0].Health.HP<100 &&
+                    !ImpactAnchor.At(high,sea,Range,Battery,PirateTier).Present,"exposed "+gun);
                 Range.Practice[0]=dummy;
             }
             Verify(FirstPirate(sea,start,dir,3)==0 && FirstPirate(sea,start+Vector3.up,dir,3)==LocalId,
@@ -83,7 +84,8 @@ namespace PirateGame
             var bucket=new Vector3(1.55f,.16f,-2.75f);
             Verify(Range.TraceFirearm(bucket,dir,sea,Battery,.75f).Surface==PistolSurface.Air,"pail gives no cover");
             var roll=new Vector3(-1.5f,.17f,-1.55f);
-            Verify(Range.TraceFirearm(roll,Vector3.left,sea,Battery,1).Surface==PistolSurface.Cloth,"canvas cover");
+            var canvas=Range.TraceFirearm(roll,Vector3.left,sea,Battery,1);
+            Verify(canvas.Surface==PistolSurface.Cloth && canvas.Store!=0 && canvas.Ship<0,"canvas cover");
 
             var guide=CoverBall(start,dir);
             Verify(guide.Step(.09f,hull)==GunCycle.Impact.Character && hull.BrokenStores==0,"guide preserves cover");
@@ -115,7 +117,7 @@ namespace PirateGame
             var start=sea.ToDeck(point);
             var line=Quaternion.Inverse(sea.Rotation)*dir;
             var hit=Range.TraceFirearm(start,line,sea,Battery,1.4f);
-            Verify(hit.Surface==PistolSurface.Wood && (hit.Point-start).magnitude<.6f,"patrol cask "+hit);
+            Verify(hit.Surface==PistolSurface.Wood && hit.Ship==0 && hit.Store==1 && (hit.Point-start).magnitude<.6f,"patrol cask "+hit);
             var ball=CoverBall(start,line);
             ball.StepLive(.044f,Range);
             Verify(Range.Brigs[0].BrokenStores==1 && Range.Brigs[1].BrokenStores==0,"separate patrol hulls");

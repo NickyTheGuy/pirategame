@@ -12,7 +12,8 @@ namespace PirateGame.Shipwright
         internal readonly int Seed;
         internal readonly float Low,High,Depth,Deck;
         internal readonly bool Rail,Patched,Repeated,Open;
-        internal bool Through=>!Patched && (Rail || Repeated);
+        readonly float scale;
+        internal bool Through=>!Patched && (Rail || Repeated || scale>1);
         internal bool Hole=>!Patched && (Rail || Open || Repeated);
 
         internal BrokenTimber(HullDamage.Hole hit,PirateHull own,WarshipPlan ship,int classic=-1)
@@ -59,7 +60,8 @@ namespace PirateGame.Shipwright
             if(outside && normal.x*side<0) normal=-normal;
             Face=normal.normalized;
             Along=new Vector3(Face.z,0,-Face.x);
-            float extent=Repeated ? .245f : Open ? .144f : .093f;
+            scale=Rail ? 1 : hit.Scale;
+            float extent=(Repeated ? .245f : Open ? .144f : .093f)*scale;
             Low=Rail ? Mathf.Max(deck+.115f-hit.Y,Repeated ? -.54f : -.36f) : -extent;
             High=Rail ? Mathf.Max(.24f,deck+1.76f-hit.Y) : extent;
             Depth=Rail ? .74f : .62f;
@@ -70,7 +72,7 @@ namespace PirateGame.Shipwright
             float t=row/(float)Rows;
             float rise=Rail ? Mathf.Sqrt(t) : Mathf.Sqrt(Mathf.Max(0,4*t*(1-t)));
             float span=Rail ? (Repeated ? .91f : .64f)*rise :
-                (Repeated ? .35f : Open ? .203f : .115f)*rise;
+                (Repeated ? .35f : Open ? .203f : .115f)*rise*scale;
             // Long torn fibres alternate with the brittle ends of adjacent
             // boards. Two independent edges keep the break asymmetric.
             float phase=Seed*1.91f;

@@ -52,7 +52,7 @@ namespace PirateGame
                     ref var sight=ref line.Sights[i];
                     if(!sight.Ready) continue;
                     watch[i].FiredAt=sea.Time;
-                    RifleShot(sea,sight.Eye,sight.Aim);
+                    FireFromWatch(sea,ship,-1,sight.Eye,Scatter(sight.Aim),true);
                     sight=default;
                 }
             }
@@ -101,40 +101,31 @@ namespace PirateGame
 
         ulong FirstPirate(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance,bool fired=false)
         {
-            var stop=Range.TraceFirearm(eye,aim,sea,Battery,distance);
-            var shot=new CharacterSweep(eye,aim*distance,(stop.Point-eye).magnitude,.006f);
-            CheckCrew(ref shot);
-            var victim=shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
+            var victim=PirateContact(sea,eye,aim,distance,out var end,out _);
             if(fired)
             {
-                var end=eye+aim*(distance*shot.Fraction);
                 PassBy(eye,end,victim);
                 Watch.Hear(eye,end,CrewReaction.Sound.SmallArm);
             }
             return victim;
         }
 
-        void RifleShot(Ocean.Frame sea,Vector3 eye,Vector3 aim)
+        ulong PirateContact(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance,out Vector3 end,out bool stopped)
         {
-            RifleStrike(sea,eye,Scatter(aim));
+            var stop=Range.TraceFirearm(eye,aim,sea,Battery,distance,openAir:true);
+            var shot=new CharacterSweep(eye,aim*distance,(stop.Point-eye).magnitude,.006f);
+            CheckCrew(ref shot);
+            end=eye+aim*(distance*shot.Fraction);
+            stopped=shot.Found || stop.Surface!=PistolSurface.Air;
+            return shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
         }
 
-        Vector3 Scatter(Vector3 aim)
+        Vector3 Scatter(Vector3 aim,float degrees=RifleLine.SpreadDegrees)
         {
-            // Sample a disc independently of the cannon RNG. Resolve the actual
-            // ray against the same solid cover, hires and players as the sight.
+            // Sample one disc per discharge, independently of cannon dispersion.
             float angle=(float)rifleRandom.NextDouble()*2*Mathf.PI;
-            float radius=Mathf.Sqrt((float)rifleRandom.NextDouble())*Mathf.Tan(RifleLine.SpreadDegrees*Mathf.Deg2Rad);
+            float radius=Mathf.Sqrt((float)rifleRandom.NextDouble())*Mathf.Tan(degrees*Mathf.Deg2Rad);
             return Quaternion.LookRotation(aim)*new Vector3(radius*Mathf.Cos(angle),radius*Mathf.Sin(angle),1).normalized;
-        }
-
-        void RifleStrike(Ocean.Frame sea,Vector3 eye,Vector3 travel)
-        {
-            var id=FirstPirate(sea,eye,travel,45,true);
-            if(id==0 || !crew.TryGetValue(id,out var player)) return;
-            if(player.Pose.Feet.y<0) return;
-            player.Health.Damage(RifleLine.Damage,travel);
-            if(player.Health.Dead) ReleaseSailor(id,player);
         }
     }
 }

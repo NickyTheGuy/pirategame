@@ -4,6 +4,25 @@ namespace PirateGame.Gunnery
 {
     internal enum PistolSurface : byte { Air, Wood, Metal, Water, Cloth, Character, Blade }
 
+    // Ship and barrel indices of -1 mean our own deck and a fixed surface.
+    internal struct FirearmContact
+    {
+        internal PistolSurface Surface;
+        internal Vector3 Point, Normal;
+        internal int Ship, Barrel;
+        internal uint Store;
+
+        internal FirearmContact(PistolSurface surface,Vector3 point,Vector3 normal,int ship=-1,int barrel=-1,uint store=0)
+        {
+            Surface=surface;
+            Point=point;
+            Normal=normal;
+            Ship=ship;
+            Barrel=barrel;
+            Store=store;
+        }
+    }
+
     internal sealed partial class PatrolRange
     {
         // Only populated in the opt-in solo practice voyage.
@@ -24,9 +43,13 @@ namespace PirateGame.Gunnery
             Item.Cutlass=>35, Item.FineCutlass=>40, Item.OfficerCutlass=>50, _=>0
         };
 
+        internal FirearmContact BulletHit(
+            Vector3 from,Vector3 dir,Ocean.Frame sea,GunBattery battery,Item weapon,float length,bool openAir)
+            => StrikeAlong(from,dir,sea,battery,weapon,false,length,openAir:openAir);
+
         // The trace first stops at solid cover or the sea. Compare all living British
         // sailors in their own deck frames before applying damage to the closest one.
-        internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) FirearmHit(
+        internal FirearmContact FirearmHit(
             Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, Item weapon, bool thrust, bool backhand=false,
             bool secondPair=false,bool stock=false,float lowered=0)
         {
@@ -54,11 +77,11 @@ namespace PirateGame.Gunnery
         }
 
         // Selection and contact share the same cover, sight line and target ordering.
-        (PistolSurface Surface, Vector3 Point, Vector3 Normal) FindContact(
+        FirearmContact FindContact(
             Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,bool thrust,float range,
-            out Contact strike,out float gap,float lowered)
+            out Contact strike,out float gap,float lowered,bool openAir=false)
         {
-            var hit=TraceFirearm(eye,aim,sea,battery,range,stores:!thrust);
+            var hit=TraceFirearm(eye,aim,sea,battery,range,stores:!thrust,openAir:openAir);
             float reach=(hit.Point-eye).magnitude;
             var world=sea.ToWorld(eye);
             var direction=sea.Rotation*aim;
@@ -86,16 +109,16 @@ namespace PirateGame.Gunnery
                     gap=new Vector2(offset.x,offset.z).magnitude;
                 }
                 strike=contact;
-                hit=(PistolSurface.Character,sea.ToDeck(contact.Point),Quaternion.Inverse(sea.Rotation)*contact.Normal);
+                hit=new FirearmContact(PistolSurface.Character,sea.ToDeck(contact.Point),Quaternion.Inverse(sea.Rotation)*contact.Normal);
             }
             return hit;
         }
 
-        (PistolSurface Surface, Vector3 Point, Vector3 Normal) StrikeAlong(
+        FirearmContact StrikeAlong(
             Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range,float across=0,
-            Stroke stroke=Stroke.Jab,bool stock=false,float lowered=0)
+            Stroke stroke=Stroke.Jab,bool stock=false,float lowered=0,bool openAir=false)
         {
-            var hit=FindContact(eye,aim,sea,battery,thrust,range,out var strike,out float gap,lowered);
+            var hit=FindContact(eye,aim,sea,battery,thrust,range,out var strike,out float gap,lowered,openAir);
             if(hit.Surface!=PistolSurface.Character) return hit;
             var target=strike.Index<0 ? Practice : Watch[strike.Index];
             ref var sailor=ref target[(int)strike.Sailor];
@@ -104,7 +127,7 @@ namespace PirateGame.Gunnery
             if(thrust && Stack.IsMusket(weapon))
             {
                 if(stock ? gap>StockReach : gap<InsidePoint-.1f)
-                    return (PistolSurface.Air,hit.Point,default);
+                    return new FirearmContact(PistolSurface.Air,hit.Point,default);
                 if(stock)
                 {
                     sailor.Health.ButtStrike(DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
@@ -135,11 +158,13 @@ namespace PirateGame.Gunnery
             return hit;
         }
 
-        // An instantaneous sight line, resolved once by the authority. No cannon damage path.
-        internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) TraceFirearm(
-            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, float range=100,bool stores=true)
+        // Shared cover query for one flight segment, a melee attack or an AI sight line.
+        internal FirearmContact TraceFirearm(
+            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, float range=100,bool stores=true,bool openAir=false)
         {
             float reach=range;
+            int ship=-1,barrelIndex=-1;
+            uint store=0;
             var kind=PistolSurface.Air;
             var normal=Vector3.zero;
             var world=sea.ToWorld(eye);
@@ -152,7 +177,7 @@ namespace PirateGame.Gunnery
             }
             if(stores)
             {
-                var cover=JackalHull.Cover.Trace(JackalHull.Stores,JackalHull.BrokenStores,eye,aim,ref reach,out var face);
+                var cover=JackalHull.Cover.Trace(JackalHull.Stores,JackalHull.BrokenStores,eye,aim,ref reach,out var face,out store);
                 if(cover!=PistolSurface.Air) { kind=cover; normal=face; }
             }
             // The four moving barrels aren't part of the stationary hull colliders.
@@ -168,6 +193,8 @@ namespace PirateGame.Gunnery
                 if(!barrel.IntersectRay(ray,out float distance) || distance>=reach) continue;
                 reach=distance;
                 kind=PistolSurface.Metal;
+                barrelIndex=i;
+                store=0;
                 var contact=ray.GetPoint(distance);
                 normal=bore*new Vector3(contact.x,contact.y,0).normalized;
                 if(normal.sqrMagnitude<.5f || Mathf.Abs(Vector3.Dot(normal,aim))<.06f) normal=-aim;
@@ -182,14 +209,20 @@ namespace PirateGame.Gunnery
                 if(stores)
                 {
                     var cover=JackalHull.Cover.Trace(Shipwright.StorePlan.Navy(brig.Code),brig.BrokenStores,
-                        local,line,ref reach,out var face);
+                        local,line,ref reach,out var face,out var bit);
                     if(cover!=PistolSurface.Air)
                     {
+                        ship=i;
+                        store=bit;
+                        barrelIndex=-1;
                         kind=cover;
                         normal=Quaternion.Inverse(sea.Rotation)*(pose.rotation*face);
                     }
                 }
                 if(!ShipTrace(i,local,line,reach,0,out var hit)) continue;
+                ship=i;
+                store=0;
+                barrelIndex=-1;
                 string name=hit.collider.name;
                 kind=panels.ContainsKey(hit.collider) ? PistolSurface.Cloth :
                     name.EndsWith("barrel pitch") || name.Contains("chainplates") ? PistolSurface.Metal : PistolSurface.Wood;
@@ -202,7 +235,7 @@ namespace PirateGame.Gunnery
                 return p.y-Ocean.Level-Ocean.Rise(p,sea.Time);
             }
             // Below deck the bilge is dry even when the gun is below sea level.
-            if(eye.y>0 && Height(0)>0)
+            if((openAir || eye.y>0) && Height(0)>0)
                 for(float start=0;start<reach;start+=.6f)
                 {
                     float end=Mathf.Min(start+.6f,reach);
@@ -218,7 +251,7 @@ namespace PirateGame.Gunnery
                     kind=PistolSurface.Water;
                     break;
                 }
-            return (kind,eye+aim*reach,normal);
+            return new FirearmContact(kind,eye+aim*reach,normal,ship,barrelIndex,store);
         }
     }
 }

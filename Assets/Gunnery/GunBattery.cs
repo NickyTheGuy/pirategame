@@ -20,7 +20,11 @@ namespace PirateGame.Gunnery
         internal Quaternion Axis(int i,float yaw,float elevation) =>
             Quaternion.Euler(-elevation,90*Facing(i)+yaw,0);
         internal float Speed(int i) => hull==null ? GunCycle.Speed :
-            parts[i]==Shipwright.Part.Heavy ? 27 : parts[i]==Shipwright.Part.Light ? 33 : 48;
+            parts[i]==Shipwright.Part.Heavy ? GunCycle.CarronadeSpeed :
+            parts[i]==Shipwright.Part.Light ? GunCycle.SwivelSpeed : GunCycle.LongSpeed;
+
+        internal float CrewRange(int i) => hull==null ? 80 : parts[i]==Shipwright.Part.Empty ? 0 :
+            Mathf.Min(160, Shipwright.Refit.Info(parts[i]).Range);
 
         internal void Equip(Shipwright.FleetFit fit)
         {
@@ -116,7 +120,7 @@ namespace PirateGame.Gunnery
                 var delta = Target(i) - Pivot(i);
                 cycles[i] = new GunCycle()
                 {
-                    Elevation = hull!=null ? 4f : 11.15f, // initial bearing towards the moored brig
+                    Elevation = 1f, // initial bearing towards the moored brig
                     Traverse = hull!=null ? 0 : Mathf.Atan2(-Side(i) * delta.z, Mathf.Abs(delta.x)) * Mathf.Rad2Deg
                 };
                 CopyMotion(i);
@@ -185,7 +189,7 @@ namespace PirateGame.Gunnery
                 return true;
             }
             if (!InRange(i,feet) || (request.Kind == Action.Fire && !state.Ready) ||
-                !(Mathf.Abs(request.Traverse) <= GunCycle.MaxTraverse && request.Elevation >= 0 && request.Elevation <= GunCycle.MaxElevation) ||
+                !(Mathf.Abs(request.Traverse) <= GunCycle.MaxTraverse && request.Elevation >= GunCycle.MinElevation && request.Elevation <= GunCycle.MaxElevation) ||
                 (request.Kind != Action.Aim && request.Kind != Action.Fire)) return false;
             var cycle = cycles[i];
             cycle.Traverse = request.Traverse;
@@ -208,15 +212,10 @@ namespace PirateGame.Gunnery
             var bore = Axis(i, traverse, elevation);
             var muzzle = Centre(i) + bore * Vector3.forward * Length(i);
             if (!sea.HasValue)
-            {
-                if(!cycle.Fire(muzzle,bore,dispersion)) return false;
-                cycle.Velocity*=Speed(i)/GunCycle.Speed;
-                return true;
-            }
+                return cycle.Fire(muzzle,bore,dispersion,Speed(i));
             var frame = sea.Value;
             if(!FleetSupport.Clear(frame.ToWorld(muzzle),frame.Time))return false;
-            if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion)) return false;
-            cycle.Velocity*=Speed(i)/GunCycle.Speed;
+            if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion, Speed(i))) return false;
             cycle.LaunchTime = frame.Time;
             cycle.Velocity += frame.AtMuzzle(muzzle);
             return true;

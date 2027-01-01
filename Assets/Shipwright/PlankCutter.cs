@@ -85,8 +85,8 @@ namespace PirateGame.Shipwright
                 return;
             }
             float phase = hole.seed * 2.4f;
-            height = (hole.open ? HullDamage.LargeRadius : HullDamage.SmallRadius) * hole.size;
-            float radius = (hole.open ? .321f : .185f) * hole.size;
+            height = hole.Height;
+            float radius = hole.Width;
             // Crushed wood narrows the first hit inside the plank. Repeated
             // strikes knock that material clear, leaving just a small bevel.
             bite = (hole.open ? .022f : .062f) * hole.size;

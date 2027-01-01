@@ -89,7 +89,7 @@ The inspection panel renders the imported hull and fitted meshes. The below-deck
 On foot, press **B** and choose **Crew**. Multiplayer opens the crew panel directly. A vessel can hire two pirates across the whole voyage, in addition to the human players. Select an offer, hire and choose an order. Return to **Hire crew** for the second berth. Use **Aboard** to change orders or dismiss someone. Close with **B** or **Esc**. In solo the ship waits while the panel is open. The co-op server keeps running and any player can manage the shared roster.
 
 - **Damage control** sends the pirate down the stairs to patch hull damage and bail water. Press **H** on foot to try a leak in solo. Co-op practice hits require a server launched with `-repairPreview`.
-- **Fire** chooses a free cannon by travel time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. They aim at exposed planking from bow to stern and try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
+- **Fire** chooses a free cannon by travel time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. Paired guns start three hull sections apart. Each gun shifts its aim along the planking and varies its height after each shot. The crew can use nearby exposed wood when a wave or a hole blocks the preferred shot. They try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
 - A brief roll out of view keeps the gunner at their post. A sustained better shot can draw them to another gun after reload. If a player takes a gun before the hire arrives, the hire looks for another. Turn broadside if no gun can bear.
 - **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain. Idle hands walk their side of the hatch and scan the water. A new assignment takes priority.
 
@@ -139,7 +139,7 @@ The [shipboard argument](https://www.youtube.com/watch?v=uhSwCDBV_4E&t=93s), [Pi
 
 ## Damage control
 
-The director chose a shared cost of **one plank per sealed hole** and **one linen per restored sail**. Players and hired hands draw from the reserved stack first, then from matching stacks in **Loot**. Private packs and unopened cargo are out of reach. Interrupted work costs nothing. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
+An ordinary hole costs **one plank** and a critical breach costs **three planks**. Restoring a sail costs **one linen**. Players and hired hands draw from the reserved stack first, then from matching stacks in **Loot**. Private packs and unopened cargo are out of reach. Stopping partway through a plank costs nothing. Completed planks stay in place. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
 
 To try a shortage, take all the planks into your pack and stage a hit. The zero beside the plank icon at the damaged station shows the shortage. Stow one plank and patch the hole. For more supplies, open [naval stores or break down empty containers](cargo.md) at the rack, then stow the materials in the sea chest.
 
@@ -150,6 +150,14 @@ In Singleplayer, **H** starts practice damage beside the mast on the starboard s
 3. Look for two boards nailed over a tarred backing when the patch is complete. Hold **Q** anywhere below deck to bail. One sailor can bail while another patches. The pump room improves every completed stroke. Other rooms retain the basic bucket.
 
 Each side has aft, middle and forward sections worth 100 health each. Hits that bring a section to 60 or lower open a hole or widen an existing one. A hit on a patch can reopen it. A square waterline hit can penetrate fresh wood. A practice hit deals 55 damage. Even a section at 0% can stay dry if all its holes are high. Each separate opening stays on its own planks and needs its own patch. The waves at each actual impact determine whether water enters. Flow starts at the bottom lip and scales with the submerged area. A half-covered opening admits 0.625 L/s and a fully covered one admits 1.25 L/s. A single fully submerged hole fills the 100 L hold in 80 seconds. Crests can wash through higher holes as the hull rolls and settles. Both ships list slightly with uneven damage. Above half full, speed and turning power gradually fall by up to 25%. Bailing restores both. A dry hull stays afloat even at zero strength. Only a full hold ends the voyage. Return to the main menu with **Esc**. On the server the next crew gets a new hull once everyone has left a lost ship.
+
+### Critical cannon hits
+
+Aim square to the hull where the waves meet the planks. A hit within 35 cm above or below the local wave with at least 82% of muzzle speed directed into the hull tears a critical opening. The server uses the contact time and the struck plank's normal. The rule applies to both sides. High and glancing hits keep their usual penetration rules. Section damage is unchanged. Patrol guns divide their aim along your hull and shift after firing. Their estimates, the ship’s motion and shot spread can still send a ball into the sea.
+
+A critical breach has three times the usual opening area for the same number of hits. It admits 1.875 L/s at half coverage and 3.75 L/s when submerged, enough to fill an empty 100 L hold in about 27 seconds. A dry breach stays dry. One opening still counts as one repair target. Another shot at that spot can widen the break or knock away boards, without compounding the multiplier.
+
+Hold the usual repair control for three plank cycles (9 s with a workshop, 12 s without, at normal speed). Each completed plank draws one from shared stores. The leak stops on the third. A shipmate can finish a partly boarded hole. The existing practice slider still creates ordinary damage.
 
 ![Patching a midships breach in the hold](red-jackal-repair.png)
 
@@ -199,9 +207,17 @@ The server or offline session owns the simulation. Incoming hull shots call `Dec
 
 ## Practice gunnery
 
+Look for pale torn fibres and a dark rim where a ball struck the enemy hull. They follow the ship through each roll. Broken rails and open bores still leave a clear path for another shot. The original patrol brigs keep extra surface detail on up to 32 cuts per ship. The cut itself lasts until the ship is replaced. The fitted fleet draws the scars directly on the surviving timber.
+
+Run `-solo -crewTest -classicPatrol` to check six paired shots and the crew at work. Use `-solo -broadsideTest` for the twenty patrol passes, rolling order and friendly cover checks.
+
+For live fire, try `-solo -brigTest -criticalTest -mooredDrill -classicPatrol`. The drill aims just over the waves for the first 36 seconds or until the first critical strike. Normal spread still applies. The close-up and gun camera capture that strike when it happens.
+
+For a camera check, run `-solo -cannonTest -mooredDrill -classicPatrol`. Compare `CannonHit.png` from the firing position with `CannonTimber.png` close to the same strike.
+
 Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. Press E to step away at any time. A fired gun reloads on its own over eight seconds, so another sailor can take over. Ammunition is unlimited.
 
-The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
+The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns depress to −12° for waterline hits and elevate to 34° for high canvas. The Jackal and patrol fire at 70 m/s. On other pirate ships, carronades fire at 50 m/s, swivels at 60 m/s and long guns at 90 m/s. The range shown for a fitting describes its intended engagement distance. A high shot can fly farther. Each gun uses its own muzzle speed to judge penetration. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
 
 Watch the [flash at the muzzle](cannon-recoil.png), then follow the ball through the thinning smoke. The sight kicks briefly and settles within a quarter of a second. The jolt has no effect on the shot. From the deck, watch the wheels roll back and the breeching rope pull tight. After the second tamp the crew takes up the slack and runs the gun back out in two heaves. The carriage settles before the next shot.
 
@@ -237,7 +253,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 51 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Patrol ships send crew slices with their commission, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 54 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Patrol ships send crew slices with their commission, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -378,6 +394,7 @@ Mac playtests covered closing the inventory with Esc, reversing the fade, walkin
 
 - **Pirate Game > Shipwright > Check hull damage** covers section mapping, repeated impacts, repair range, interruption, contention, volume, room bonuses, dry survival and flood loss.
 - **-solo -damageTest** checks access to all six sections and walks the sailor through a hit, an interrupted patch, one patch over overlapping hits, individual aimed and lowest-first repairs, bailing, high and submerged holes at zero strength, partial flow and loss. Compare `HullHigh.png`, `HullLow.png`, `OutOfPlanks.png` and `HullFixed.png` under Builds. For a manual solo drill with an immediate leak, use **-solo -repairPreview**.
+- Add `-criticalTest` to `-solo -damageTest` to exercise an interrupted three-plank repair. Inspect `CriticalBreach`, `CriticalBoard1`, `CriticalBoard2` and `CriticalSealed`. Use a fresh `-server -repairPreview -criticalTest` with two `-damageTest -criticalTest` clients. Add `-dropPatch` to the first client to disconnect after the first board. The relief should finish with 17 planks left.
 - In the graphical `-solo -damageTest` run, compare `Builds/HullRepair.png` during the first repair attempt, `Builds/HullBreak.png` after the second hit and `Builds/HullPatched.png` after the patch. Check that the second hit widens the same hole and that a single patch seals it for one plank.
 - The solo `-sailTest` also checks the first and second wood strikes, passage to solid material beyond the opening, intact wood beside it, the other brig and reset. The graphical player saves `SplitPlank.png`, `OpenPlank.png` and `PlankImpact.png` under Builds.
 - With a fresh **-server -repairPreview** process, start two **-connect 127.0.0.1 -damageTest** clients about a second apart. Check for **Hull playtest passed** on both and one **Contested=True**. Repeat on a fresh server with **-dropPatch** on the first client. It leaves while repairing. The second should log **Contested=True Acquired=True** and pump dry.

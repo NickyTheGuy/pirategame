@@ -83,7 +83,14 @@ namespace PirateGame.Gunnery
                 if(plan.guns[port].bow) bearings[index]=0;
             }
             var origin = pose.position + pose.rotation * ports[index];
-            var offset = jackal.Origin - origin;
+            // Divide the near broadside between the active gun stations.
+            // Keep the same point until the shot, including the ally check.
+            int slot=Slot(index), count=Ports[Tier(index)].Length;
+            float lane=(slot+.5f)/count-.5f;
+            float shift=((int)(gun.Shot%3)-1)*.065f;
+            float length=range.JackalHull.Outfit?.Hull.length ?? 19f;
+            var target=jackal.ToWorld(new Vector3(0,-.25f,(lane*.63f+shift)*length));
+            var offset = target - origin;
             var axis = Quaternion.Euler(-gun.Elevation,bearings[index]+gun.Traverse,0)*Vector3.forward;
             var motion = (Muzzle(pose,index,axis)-Muzzle(prior,index,axis))/dt;
             var velocity = jackal.Velocity;
@@ -118,7 +125,7 @@ namespace PirateGame.Gunnery
             float yaw = Mathf.DeltaAngle(bearings[index], Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg);
             // A friendly hull can block a bow or stern gun even with a clear view amidships.
             int shooter = Tier(index)*2+1;
-            var lead = jackal.Origin + velocity*high;
+            var lead = target + velocity*high;
             if (Mathf.Abs(yaw)>=90 || !range.ClearShot(new Vector2(origin.x,origin.z),
                 new Vector2(lead.x,lead.z),shooter,jackal.Time))
             {
@@ -127,7 +134,7 @@ namespace PirateGame.Gunnery
             }
             float pitch = Mathf.Asin(Mathf.Clamp(local.y,-1,1))*Mathf.Rad2Deg;
             float turn = Mathf.Clamp(yaw+estimate[index].x,-GunCycle.MaxTraverse,GunCycle.MaxTraverse);
-            float minimum=plan==null ? 0 : -12;
+            const float minimum=GunCycle.MinElevation;
             float lift = Mathf.Clamp(pitch+estimate[index].y,minimum,GunCycle.MaxElevation);
             gun.Traverse = Mathf.MoveTowards(gun.Traverse, turn, GunCycle.TraverseRate*dt);
             gun.Elevation = Mathf.MoveTowards(gun.Elevation, lift, GunCycle.ElevationRate*dt);

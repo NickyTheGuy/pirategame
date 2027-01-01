@@ -15,22 +15,25 @@ namespace PirateGame.Gunnery
     // Shared ballistics for the offline world and the dedicated server. All lengths in metres, angles in degrees.
     public sealed class GunCycle
     {
-        public const float Reload = 8f, Speed = 29, Gravity = 9.81f, Sea = Ocean.Level;
-        public const float MaxElevation = 34; // Topsails at the practice moorings.
+        public const float Reload = 8f, Speed = 70, Gravity = 9.81f, Sea = Ocean.Level;
+        internal const float SwivelSpeed = 60, LongSpeed = 90, CarronadeSpeed = 50;
+        public const float MinElevation = -12, MaxElevation = 34; // Topsails at the practice moorings.
         internal const float MaxTraverse = 27, TraverseRate = 22, ElevationRate = 12; // degrees, degrees/s
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
         public float Traverse, Elevation = 5, Remaining;
         public Vector3 Position, Velocity;
-        internal float NormalPower => Mathf.Clamp01(-Vector3.Dot(Velocity, Contact.Normal) / Speed);
+        // Keep the fired gun's reference speed through refits, skips and underwater travel.
+        float muzzleSpeed;
+        internal float NormalPower => Mathf.Clamp01(-Vector3.Dot(Velocity, Contact.Normal) / muzzleSpeed);
         public bool Flying;
         public bool Ready => !Flying && Remaining <= 0;
         public void Aim(Vector2 input, float dt)
         {
             Traverse = Mathf.Clamp(Traverse + input.x * dt * TraverseRate, -MaxTraverse, MaxTraverse);
-            Elevation = Mathf.Clamp(Elevation + input.y * dt * ElevationRate, 0, MaxElevation);
+            Elevation = Mathf.Clamp(Elevation + input.y * dt * ElevationRate, MinElevation, MaxElevation);
         }
 
-        public bool Fire(Vector3 muzzle, Quaternion bore, Vector2 dispersion)
+        public bool Fire(Vector3 muzzle, Quaternion bore, Vector2 dispersion, float speed = Speed)
         {
             if (!Ready) return false;
             Position = muzzle;
@@ -42,7 +45,8 @@ namespace PirateGame.Gunnery
             Contact = default;
             // Sample once per shot in the plane normal to the bore. Keep muzzle speed constant.
             var offset = Vector2.ClampMagnitude(dispersion, 1) * Mathf.Tan(SpreadDegrees * Mathf.Deg2Rad);
-            Velocity = bore * new Vector3(offset.x, offset.y, 1).normalized * Speed;
+            muzzleSpeed = speed;
+            Velocity = bore * new Vector3(offset.x, offset.y, 1).normalized * speed;
             Flying = true;
             Remaining = Reload;
             return true;
@@ -177,12 +181,13 @@ namespace PirateGame.Gunnery
             double end = age + dt;
             float clock = LaunchTime ?? 0;
             var a = At(age);
+            double nearWaterStep = .12 / System.Math.Max(30, initial.magnitude);
             float ceiling = LaunchTime.HasValue ? Ocean.Ceiling : Sea;
             for (double lo = age; lo < end;)
             {
                 // At muzzle speed sample about every 12 cm near the water,
                 // so a narrow crest cannot slip between ordinary physics ticks.
-                double hi = System.Math.Min(end, lo + (a.y < Sea + 4 ? .004 : .02));
+                double hi = System.Math.Min(end, lo + (a.y < Sea + 4 ? nearWaterStep : .02));
                 bool submerged = lo >= waterAt;
                 if (submerged) hi = System.Math.Min(hi, waterAt + waterDuration);
                 var p = At(hi);

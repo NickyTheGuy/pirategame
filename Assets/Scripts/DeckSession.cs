@@ -331,6 +331,7 @@ namespace PirateGame
             receivedWatch=0;
             RestartTimber();
             EndPractice();
+            bullets.Clear();
             Range.Reset();
             Enemy = new PatrolBattery();
             Battery = new GunBattery(Range);
@@ -617,12 +618,17 @@ namespace PirateGame
         {
             if (!CanDrill || Time.time < nextDrill || Hull.Lost) return;
             nextDrill = Time.time + (solo ? .35f : 3f);
+            if (drillId==0 && HasFlag("-criticalTest") && (repairPreview || HasFlag("-damageTest")))
+            {
+                HitHull(ulong.MaxValue-drillId++,new Vector3(2,-1.59f,HullDamage.Station(4)),25,.97f,-.12f);
+                return;
+            }
             if(!OnJackal)
             {
                 float z=Mathf.Clamp(feet.z,-Vessel.length*.29f,Vessel.length*.29f);
                 var side=feet.x<0 ? -1 : 1;
                 HitHull(ulong.MaxValue-drillId++,new Vector3(side*(Vessel.HalfWidth(z)-.16f),
-                    Ocean.Level-ShipWaterline-.19f,z),HullDamage.DrillDamage,1,-.19f,side*Vector3.right);
+                    Ocean.Level-ShipWaterline-.19f,z),HullDamage.DrillDamage,.8f,-.19f,side*Vector3.right);
                 return;
             }
             int index = HullDamage.WithinReach(feet.x,feet.y,feet.z);
@@ -643,6 +649,7 @@ namespace PirateGame
                     ResetHands();
                     ResetInventory();
                     Hull = new HullDamage();
+                    bullets.Clear();
                     Range.Reset();
                     Enemy = new PatrolBattery();
                     Battery = new GunBattery(Range);
@@ -950,6 +957,7 @@ namespace PirateGame
                 finally { steppingBoarders=false; }
             }
             var frame = AuthorityFrame;
+            StepBullets(frame,dt);
             if(leadShip) StepRifles(frame,dt);
             if(BoardingActive) StepBoarding(dt);
             StepRevives(dt);
@@ -1204,6 +1212,9 @@ namespace PirateGame
                 reader.ReadValueSafe(out section.Patched);
                 reader.ReadValueSafe(out byte holes);
                 section.Holes = holes;
+                // Sampling skips sealed sections. Clear the last wave reading
+                // even if the reliable cut update trails this crew snapshot.
+                if (holes==0) section.Wet=section.Fill=0;
                 reader.ReadValueSafe(out section.RepairIndex);
                 reader.ReadValueSafe(out section.Worker);
                 reader.ReadValueSafe(out section.Progress);

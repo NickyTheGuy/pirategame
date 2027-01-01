@@ -96,12 +96,14 @@ namespace PirateGame
                 Pick(1134,405);
                 Pick(1220,44);
                 Verify(Outfit.Gun(0)==Shipwright.Part.Heavy && Outfit.Gun(1)==Shipwright.Part.Long,"individual refit");
+                Verify(Battery.Speed(0)==50 && Battery.Speed(1)==90,"fitted carronade and long gun speeds");
                 if(n==9)
                 {
                     Pick(639,543);
                     Pick(1134,265);
                     Pick(1220,44);
                     Verify(Outfit.Gun(last)==Shipwright.Part.Light && Outfit.Gun(last-1)==Shipwright.Part.Long,"64th gun");
+                    Verify(Battery.Speed(last)==60,"fitted swivel speed");
                     yield return CaptureMenu("Guns");
                     yield return CaptureMenu("GunsSmall",960,600);
                 }
@@ -134,11 +136,15 @@ namespace PirateGame
                 Range.JackalHull.Move(frame,frame,1);
                 Verify(Range.JackalHull.Sweep(frame.ToWorld(b),frame.ToWorld(a),frame.Time,frame.Time,out var contact)
                     && contact.Kind==GunCycle.Impact.Wood,"shot against fitted hull T"+n);
-                Verify(HitHull(9337,contact.Mark.Point,25,1,-.1f,contact.Mark.Normal) && Hull.Leaks>0,"incoming hit");
+                bool critical=n==2 || n==9;
+                int supply=Chest.SupplyCount(Item.Planks);
+                Verify(HitHull(9337,contact.Mark.Point,25,critical ? 1 : .80f,-.1f,contact.Mark.Normal) &&
+                    Hull.Leaks>0,"incoming hit");
                 var cut=Hull.Cuts[0];
-                for(int j=0;j<55;j++)
+                Verify(cut.Critical==critical,"fitted breach severity");
+                for(int j=0;j<(critical ? 125 : 55);j++)
                     Hull.Work(Chest,LocalId,cut.X-1,-2.49f,cut.Z,HullDamage.Repair,.1f,1);
-                Verify(Hull.Leaks==0,"repair");
+                Verify(Hull.Leaks==0 && Chest.SupplyCount(Item.Planks)==supply-(critical ? 3 : 1),"repair");
                 CheckRail(-1,-1);
                 CheckRail(-1,1);
                 float baseline=Outfit.Drive;
