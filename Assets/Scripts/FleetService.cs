@@ -7,7 +7,7 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        // Ship condition belongs to the hull. People, stores and the voyage travel together.
+        // Damage and boarding prizes stay aboard. Crew and the sea chest travel.
         readonly FleetFit[] plans=new FleetFit[10];
         readonly HullDamage[] hullsByTier=new HullDamage[10];
         readonly GunBattery[] gunsByTier=new GunBattery[10];
