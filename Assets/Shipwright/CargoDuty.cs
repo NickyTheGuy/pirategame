@@ -466,9 +466,15 @@ namespace PirateGame
                 var near=p.Feet;
                 if(Mathf.Abs(near.y)>.16f) return false;
                 float side=Mathf.Sign(near.x);
-                // Form up beside the head rather than walking the whole
-                // length of the hatch a second time when the step clears.
-                var wait=new Vector3(side*1.386f,0,head-.22f+(i%4)*.943f);
+                // Close up as each load goes below. Use the same crew
+                // order that grants the stair pass, so the next porter
+                // waits beside the head even when their hire number is high.
+                int ahead=0;
+                for(int k=0;k<i;k++)
+                    if(trips[k].Goal==Stop.Rail && !trips[k].Pass &&
+                        Watch.Poses[k].Feet.x*side>0 && cargo.Load(CrewWatch.Id(k))!=null)
+                        ahead++;
+                var wait=new Vector3(side*1.386f,0,head-.22f+ahead*.943f);
                 if(!deckWalk.ClearOnLevel(wait.x,wait.z,0)) wait.x=side*1.10f;
                 if(Watch.Travel(i,wait,.49f*dt)) return false;
                 p.Facing=Bearing(new Vector3(0,0,head)-near);
