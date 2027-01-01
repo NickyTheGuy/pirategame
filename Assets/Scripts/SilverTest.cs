@@ -77,7 +77,8 @@ namespace PirateGame
             yield return null;
             yield return new WaitForEndOfFrame();
             Directory.CreateDirectory("Builds");
-            var frame=ScreenCapture.CaptureScreenshotAsTexture();
+            var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            frame.ReadPixels(new Rect(0,0,frame.width,frame.height),0,0);
             File.WriteAllBytes("Builds/PG-Test-"+name+".png",frame.EncodeToPNG());
             Destroy(frame);
         }
