@@ -15,13 +15,48 @@ namespace PG.CrewBases1710
         static float Ease(float a,float b,float value)=>
             Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,value));
 
-        internal static void Pose(SkinnedMeshRenderer part,int first,GarmentLift left,GarmentLift right)
+        const string PressLeft="PressCalfL", PressRight="PressCalfR";
+
+        // Compare the same bind axis on the thigh and shin. A shin twist
+        // by itself must not push in the cloth. Cache the two pairs once.
+        internal readonly struct Compression
+        {
+            readonly Transform thigh,shin;
+            readonly Vector3 upper,lower;
+            internal Compression(Transform[] bones,Matrix4x4[] bind,int leg)
+            {
+                thigh=bones[leg];shin=bones[leg+1];
+                upper=bind[leg].MultiplyVector(Vector3.forward).normalized;
+                lower=bind[leg+1].MultiplyVector(Vector3.forward).normalized;
+            }
+            internal float Bend()=>Mathf.InverseLerp(-.65f,-.82f,
+                Vector3.Dot(thigh.rotation*upper,shin.rotation*lower));
+        }
+
+        internal static Compression[] Calves(SkinnedMeshRenderer part,int first)
+        {
+            var mesh=part.sharedMesh;
+            if(mesh.GetBlendShapeIndex(PressLeft)!=first+2 || mesh.GetBlendShapeIndex(PressRight)!=first+3)return null;
+            var bones=part.bones;
+            var bind=mesh.bindposes;
+            return new[]{new Compression(bones,bind,2),new Compression(bones,bind,7)};
+        }
+
+        internal static void Pose(SkinnedMeshRenderer part,int first,GarmentLift left,GarmentLift right,Compression[] calves)
         {
             if(!part || !part.enabled)return;
             float amount=100*Ease(.20f,-.34f,Mathf.Max(left.Down,right.Down));
             float forward=Ease(.25f,.80f,.5f*(left.Front+right.Front));
             Set(first,amount*(1-forward));
             Set(first+1,amount*forward);
+            // Only a tightly folded knee touches the upper leg. The open
+            // seat already draws some of the cloth away from the calf.
+            if(calves!=null)
+            {
+                float depth=100-.18f*amount;
+                Set(first+2,depth*calves[0].Bend());
+                Set(first+3,depth*calves[1].Bend());
+            }
             void Set(int i,float value)
             {
                 if(Mathf.Abs(part.GetBlendShapeWeight(i)-value)>.0001f)part.SetBlendShapeWeight(i,value);
@@ -100,6 +135,20 @@ namespace PG.CrewBases1710
             var delta=new Vector3[source.Length];
             Bake(Open,HipPose(137,new Vector3(-.73f,.65f,-.23f)));
             Bake(Forward,HipPose(114,new Vector3(-.74f,.67f,.08f)));
+
+            // The calf presses a broad hollow into the back of the thigh.
+            // Taper towards the rolled cuff, side seams and seat. The front
+            // leather and thread stay completely outside these two shapes.
+            for(int side=0;side<2;side++)
+            {
+                for(int i=0;i<source.Length;i++)
+                {
+                    var p=source[i]*Unit;
+                    float f=Ease(-50,83,p.y)*Ease(524,659,p.z)*Ease(932,796,p.z)*Ease(7,52,side==0 ? -p.x : p.x);
+                    delta[i]=new Vector3(0,-68*f/Unit,0);
+                }
+                mesh.AddBlendShapeFrame(side==0 ? PressLeft : PressRight,100,delta,null,null);
+            }
 
             void Bake(string shape,Matrix4x4[] palette)
             {

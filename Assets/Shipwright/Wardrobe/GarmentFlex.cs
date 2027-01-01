@@ -14,6 +14,7 @@ public sealed class GarmentFlex : MonoBehaviour {
     readonly SashFold fold=new();
     SkinnedMeshRenderer slops;
     int seat;
+    TrouserFold.Compression[] calves;
     readonly GarmentLift[] lift=new GarmentLift[2];
     // This driver owns the FlexL / FlexR channels. Group them by bend
     // angle so unchanged stops need no renderer calls.
@@ -49,7 +50,10 @@ public sealed class GarmentFlex : MonoBehaviour {
         foreach(var r in GetComponentsInChildren<SkinnedMeshRenderer>(true)){
             if(r.name=="Striped-Slops"){
                 seat=r.sharedMesh.GetBlendShapeIndex(TrouserFold.Open);
-                if(seat>=0)slops=r;
+                if(seat>=0){
+                    slops=r;
+                    calves=TrouserFold.Calves(r,seat);
+                }
             }
             var map=Channels(r.sharedMesh);
             if(map==null)continue;
@@ -130,7 +134,7 @@ public sealed class GarmentFlex : MonoBehaviour {
             }
         }
         fold.Pose(lift[0],lift[1],values);
-        TrouserFold.Pose(slops,seat,lift[0],lift[1]);
+        TrouserFold.Pose(slops,seat,lift[0],lift[1],calves);
     }
 }
 
