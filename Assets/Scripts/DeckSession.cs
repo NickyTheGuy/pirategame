@@ -521,7 +521,7 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
-            if (solo && view && HasFlag("-spyglassTest")) StartCoroutine(SpyglassTest());
+            if (view && HasFlag("-spyglassTest")) StartCoroutine(solo ? SpyglassTest() : SpyglassCrewTest());
             if (HasFlag("-clothingTest")) StartCoroutine(ClothingTest());
             if (HasFlag("-wardrobeTest")) StartCoroutine(WardrobeTest());
             if (HasFlag("-strapTest")) StartCoroutine(StrapTest());

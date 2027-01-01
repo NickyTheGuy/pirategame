@@ -19,7 +19,7 @@ namespace PirateGame
             "-crewTest" or "-crouchTest" or "-cutlassTest" or "-damageTest" or "-repairPreview" or "-deliveryTest" or
             "-fleetTest" or "-healthTest" or "-helmTest" or "-inventoryTest" or "-lootTest" or
             "-musketTest" or "-pairedBoardingTest" or "-patrolTest" or "-pistolTest" or "-reviveTest" or
-            "-rifleFireTest" or "-riflemanTest" or "-sailTest" or "-soloBoardingTest" or "-splinterTest" or
+            "-rifleFireTest" or "-riflemanTest" or "-sailTest" or "-soloBoardingTest" or "-splinterTest" or "-spyglassTest" or
             "-sprintTest" or "-strapTest" or "-walkTest" or "-wardrobeTest" or "-warshipTest" or "-windTest");
         SharedOcean ocean;
         bool serverBoat,leadShip=true;

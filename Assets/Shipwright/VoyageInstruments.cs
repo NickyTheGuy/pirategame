@@ -81,60 +81,28 @@ namespace PirateGame.Shipwright
             feet=walk;
         }
 
-        float glassLift,glassPitch,scan;
-        Transform glass;
-        static Mesh instrument;
-        static Material brass;
-        Quaternion headBasis;
-        void MakeGlass()
+        internal bool Steering(bool pilot,Vector3 hub,float wheel,bool blocked)
         {
-            if(!instrument) instrument=SpyglassModel.Build();
-            if(!brass) brass=FirearmView.HandMaterial(model.Wardrobe.Face,false);
-            glass=new GameObject("Lookout • brass and hide").transform;
-            glass.SetParent(root,false);
-            glass.localScale=Vector3.one/root.lossyScale.x;
-            glass.gameObject.AddComponent<MeshFilter>().sharedMesh=instrument;
-            glass.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[] { brass,brass };
-        }
-
-        internal void Instruments(bool pilot,Vector3 hub,float wheel,bool busy,bool heldGlass,float tilt,bool armed)
-        {
-            if(busy || !pilot && armed)
+            if(blocked)
             {
                 ResetInstruments();
-                return;
+                return false;
             }
-            if(clips[58] && (pilot || atRim>0))
-            {
-                if(glass) glass.gameObject.SetActive(false);
-                glassLift=0;
-                if(pilot && routeLength>0 && routeAge<routeLength-.065f) return;
-                Steer(pilot,hub,wheel*270);
-                return;
-            }
-            if(!clips[59] || !heldGlass && glassLift<=0) return;
-            glassLift=Mathf.MoveTowards(glassLift,heldGlass ? 1 : 0,
-                dt/(heldGlass ? SpyglassView.RaiseSeconds : SpyglassView.LowerSeconds));
-            if(heldGlass)
-            {
-                if(glassLift<.1f) glassPitch=tilt;
-                glassPitch=Mathf.Lerp(glassPitch,Mathf.Clamp(tilt,-52,52),1-Mathf.Exp(-18*dt));
-            }
-            if(glassLift<=0) { ResetInstruments(); return; }
-            if(!glass) MakeGlass();
-            glass.gameObject.SetActive(glassLift>.055f);
-            if(glassLift>=1) scan+=dt;
-            float u=heldGlass ? .33f*glassLift+.37f*(.5f-.5f*Mathf.Cos(scan*1.43f)) :
-                1-.30f*glassLift;
-            Work(59,u);
+            if(!clips[58] || !pilot && atRim<=0) return false;
+            if(!pilot || routeLength<=0 || routeAge>=routeLength-.065f) Steer(pilot,hub,wheel*270);
+            return true;
         }
 
         void ResetInstruments()
         {
-            if(glass) glass.gameObject.SetActive(false);
-            glassLift=scan=atRim=0;
+            atRim=0;
             steering=false;
             lifting=0;
+        }
+
+        internal void Sight(float u)
+        {
+            if(clips[59]) Work(59,u);
         }
 
         // Spokes in RedJackal.fbx are 36 degrees apart. Keep a physical
@@ -202,44 +170,99 @@ namespace PirateGame.Shipwright
                 Wrap(side>0,contact,radial,Vector3.forward,close,lift,HandShape.Spoke);
             }
         }
+    }
+
+    internal sealed partial class JackalRig
+    {
+        float glassLift,glassPitch,scan;
+        Transform glass;
+        static Mesh instrument;
+        static Material brass;
+        int glassFrame=-1;
+        internal bool GlassVisible=>glass && glass.gameObject.activeInHierarchy;
+        internal float GlassLift=>glassLift;
+        void MakeGlass()
+        {
+            if(!instrument) instrument=SpyglassModel.Build();
+            if(!brass) brass=FirearmView.HandMaterial(Face,false);
+            var root=transform.parent;
+            glass=new GameObject("Lookout • brass and hide").transform;
+            glass.SetParent(root,false);
+            glass.localScale=Vector3.one/root.lossyScale.x;
+            glass.gameObject.AddComponent<MeshFilter>().sharedMesh=instrument;
+            glass.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[] { brass,brass };
+        }
+
+        // The same physical grip works with the ordinary deck gait and the
+        // optional lookout take. Only the raise and scan need that take.
+        internal void Spyglass(bool equipped,bool raised,float tilt)
+        {
+            if(!equipped)
+            {
+                glassFrame=-1;
+                glassLift=scan=0;
+                if(glass) glass.gameObject.SetActive(false);
+                return;
+            }
+            glassFrame=Time.frameCount;
+            float dt=Mathf.Min(.16f,Time.deltaTime);
+            glassLift=Mathf.MoveTowards(glassLift,raised ? 1 : 0,
+                dt/(raised ? SpyglassView.RaiseSeconds : SpyglassView.LowerSeconds));
+            if(glassLift<=0) { scan=0; return; }
+            if(raised)
+            {
+                if(glassLift<.1f) glassPitch=tilt;
+                glassPitch=Mathf.Lerp(glassPitch,Mathf.Clamp(tilt,-52,52),1-Mathf.Exp(-18*dt));
+            }
+            if(glassLift>=1) scan+=dt;
+            if(Motion) Motion.Sight(raised ? .33f*glassLift+.37f*(.5f-.5f*Mathf.Cos(scan*1.43f)) :
+                1-.30f*glassLift);
+        }
 
         // Locate the eyecup from the dressed head once the gaze and turning
         // step have been evaluated. Both hands follow the same rigid tube.
-        void Lookout()
+        bool Lookout(float crouch)
         {
-            if(!glass || !glass.gameObject.activeSelf) return;
+            static float Ramp(float a,float b,float t)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+            var root=transform.parent;
+            var spine=torso[0];
+            var neck=torso[3];
+            var head=torso[4];
+            if(!glass) MakeGlass();
+            glass.gameObject.SetActive(true);
             float lift=Ramp(.112f,.763f,glassLift);
             var sight=root.rotation*Quaternion.Euler(glassPitch,0,0);
-            var need=sight*Quaternion.Inverse(head.rotation*headBasis);
+            var need=sight*Quaternion.Inverse(head.rotation*faceBasis);
             var share=Quaternion.Slerp(Quaternion.identity,need,lift);
             spine.rotation=Quaternion.Slerp(Quaternion.identity,share,.26f)*spine.rotation;
             neck.rotation=Quaternion.Slerp(Quaternion.identity,share,.34f)*neck.rotation;
             head.rotation=Quaternion.Slerp(Quaternion.identity,share,.4f)*head.rotation;
             // Right pupil measured on the 02U face before crew scaling.
             var eye=head.position+sight*(new Vector3(.032f,.107f,.09128f)*root.lossyScale.y);
-            var rest=root.position+root.rotation*new Vector3(.252f,1.046f,.302f);
+            var rest=root.position+root.rotation*new Vector3(.21f,1.224f-crouch*DeckLayout.CrouchDrop,.365f);
             // Leave room for the bridge of the nose at the inner rim.
             var point=Vector3.Lerp(rest,eye+sight*new Vector3(.002f,0,SpyglassModel.EyeOffset+.023f),lift);
             point+=root.rotation*new Vector3(.046f,.03f,.087f)*(4*lift*(1-lift));
-            var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(-22,-16,5),sight,lift);
+            var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(-14,-46,0),sight,lift);
             glass.SetPositionAndRotation(point,tube);
             var aim=tube*Vector3.forward;
-            // Keep the thumb next to the eye like the camera hand. Roll
-            // the wrist underneath as the supporting palm takes the weight.
-            var back=Quaternion.AngleAxis(Mathf.Lerp(107,0,lift),aim)*tube;
-            Wrap(true,point,-aim,back*Vector3.up,Ramp(0,.18f,glassLift),0,HandShape.Eyepiece);
+            // Cradle the tube just above the belt, thumb toward the eyepiece.
+            // Keep the wrist under the glass while the left hand joins it.
+            var back=Quaternion.AngleAxis(-14*(1-lift),aim)*tube;
+            JoinWeapon(true,HandHold.Wrapped(point,Quaternion.LookRotation(back*Vector3.up,-aim),
+                true,HandShape.Eyepiece));
 
             // The supporting hand reaches outside the objective so the
             // elbow can lift without folding across the sailor's chest.
             const float StartReach=.14f,Seated=.717f;
             float take=Ramp(StartReach,Seated,glassLift);
-            if(take<=0) return;
+            if(take<=0) return false;
             var front=Quaternion.AngleAxis(-12,aim)*tube;
             var support=HandHold.Wrapped(point+aim*.113f,
                 Quaternion.LookRotation(front*Vector3.up,-aim),false,HandShape.Objective);
             if(take<1)
             {
-                var wrist=map["LeftHand"];
+                var wrist=sleeves[1].hand;
                 var outside=support.wrist-tube*new Vector3(.245f,0,.024f);
                 var approach=Vector3.Lerp(wrist.position,outside,take);
                 var seat=Vector3.Lerp(outside,support.wrist,take);
@@ -254,7 +277,8 @@ namespace PirateGame.Shipwright
                 support.turn=Quaternion.Slerp(from,to,turn);
                 support.open=1-Ramp(.542f,Seated,glassLift);
             }
-            Grip(false,support,1);
+            JoinWeapon(false,support);
+            return true;
         }
     }
 }

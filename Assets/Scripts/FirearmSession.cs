@@ -46,6 +46,7 @@ namespace PirateGame
             public bool Stock { get=>(pose&4)!=0; set=>pose=(byte)((pose&~4)|(value ? 4 : 0)); }
             public int Take { get=>(pose>>3)&3; set=>pose=(byte)((pose&~24)|((value&3)<<3)); }
             public bool Glass { get=>(pose&32)!=0; set=>pose=(byte)((pose&~32)|(value ? 32 : 0)); }
+            public bool CarryingGlass { get=>(pose&64)!=0; set=>pose=(byte)((pose&~64)|(value ? 64 : 0)); }
             public float Remaining, Pitch, Thrust;
         }
 
@@ -93,7 +94,8 @@ namespace PirateGame
             player.Buffered=null;
             player.Aid=default;
             player.Key=key;
-            player.Weapon=key<0 ? default : new FirearmState {
+            // Share the selected slot without treating the spyglass as a weapon.
+            player.Weapon=key<0 || player.Bag[key].Kind==Item.Spyglass ? default : new FirearmState {
                 Kind=player.Bag[key].Kind, Spent=player.Bag[key].Spent };
         }
 
@@ -225,7 +227,7 @@ namespace PirateGame
         void StepFirearm(ulong id,Sailor player,float dt)
         {
             player.MeleeCooldown=player.MeleeCooldown<=dt+.0001f ? 0 : player.MeleeCooldown-dt;
-            if(player.Key<0) { player.Buffered=null; return; }
+            if(player.Key<0 || player.Weapon.Kind==Item.Empty) { player.Buffered=null; return; }
             ref var state=ref player.Weapon;
             state.Pitch=player.Input.Pitch;
             state.Guarding=false;

@@ -35,7 +35,7 @@ Select an item and press a matching number to assign it. On deck, press the numb
 
 [Starting equipment](equipment.png) · [Holster and spare pistols in the pack](holster-off.png) · [Hotbar on deck](equipment-bar.png)
 
-Press **1** to hold the spyglass in your right hand. Hold **right click** to [raise it to your eye](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it back into view. Press **1** again to put it away. The lantern lights the deck and the compass gives your bearing.
+Press **1** to hold the spyglass in your right hand. Your crewmates can see it there before you raise it and after you lower it. Hold **right click** to [raise it to your eye](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it back into view. Press **1** again to put it away. The lantern lights the deck and the compass gives your bearing.
 
 With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 
@@ -352,6 +352,7 @@ Mac playtests covered closing the inventory with Esc, reversing the fade, walkin
 
 ## Verification
 
+- To check the crew view, start a dedicated server with `-server -spyglassTest` and two graphical clients with `-connect 127.0.0.1 -spyglassTest` in separate working directories. The second sailor checks the first sailor’s grip, raise, return and stow. Review `Builds/SpyglassCrewReady.png`, `SpyglassCrewLook.png` and `SpyglassCrewLowered.png` on that client.
 - Run a focused graphical player with `-solo -spyglassTest`. Check the lift, a second raise during release, the inventory, changing tools and entering and leaving a cannon. Review `Builds/SpyglassReady.png`, `SpyglassRaise*.png`, `SpyglassLook.png` and `SpyglassLowered.png` in its working folder. In `SpyglassRaise28.png`, check that the brass, glass and sleeve stay lit while the sky and deck darken. Check `SpyglassWindow.png` at the actual window size. Add `-spyglassClip` for 60 fps frames under `Builds/Spyglass`. Follow the lip through frames 052–069 and 207–219. Its grooves should move with one continuous rim in both directions. For a background run on Mac, add `-batchmode` and leave graphics enabled. This checks the gold rim and black surround in the camera capture and skips the window screenshot.
 
 - Run `-solo -anchorTest` to compare stopping from half sail by anchoring or furling. The drill also checks quarter sail, coasting, reversing a partial drop, a full-sail refusal and handing off the anchored ship. Compare `Builds/AnchorsStowed.png` and `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.

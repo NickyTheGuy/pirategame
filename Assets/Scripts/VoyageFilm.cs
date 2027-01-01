@@ -273,9 +273,12 @@ namespace PirateGame
             float fov=eyes.fieldOfView;
             var grip=t.Find("Firearm grip");
             bool visible=grip && grip.gameObject.activeSelf;
+            var glass=t.Find("Spyglass");
+            bool carried=glass && glass.gameObject.activeSelf;
             try
             {
                 if(visible) grip.gameObject.SetActive(false);
+                if(carried) glass.gameObject.SetActive(false);
                 if(shot is "Splinter" or "SplinterPort") InjuryCamera(frame,shot=="SplinterPort");
                 else if(partner) FilmPartnerCamera(shot,frame);
                 else if(work) FilmWorkCamera(shot,frame);
@@ -289,6 +292,7 @@ namespace PirateGame
                 t.SetPositionAndRotation(position,rotation);
                 eyes.fieldOfView=fov;
                 if(visible) grip.gameObject.SetActive(true);
+                if(carried) glass.gameObject.SetActive(true);
             }
         }
 
