@@ -119,7 +119,7 @@ namespace PirateGame.Shipwright
             new(-40,7,22),new(-3,26,-1),new(15,18,-8),
             new(-38,11,14),new(-4,25,0),new(13,16,-2),
             new(-32,14,7),new(-2,21,1),new(10,15,4),
-            new(6,37,19),new(-5,17,9),new(-14,4,16));
+            new(15,39,4),new(-5,13,14),new(-13,0,16));
 
         internal static readonly HandShape Spoke=new(new(69,-8,-78),new(-30,0,95),Vector3.up,
             new(-28,0,32),new(-24,1,-5),new(-17,0,-12),
@@ -317,12 +317,11 @@ namespace PirateGame.Shipwright
         {
             if(hold.shape==HandShape.Compass)
             {
-                // Start the thumb at the heel of the open palm. The default
-                // grip pivots near the knuckles and folds back over the case.
+                // Oppose the thumb from the side of the palm, clear of the cuff.
                 var thumb=bones[12];
                 thumbRest??=thumb.localPosition;
                 var wrist=thumb.parent;
-                thumb.position=wrist.position+wrist.rotation*new Vector3(-.004f,.006f,.006f);
+                thumb.position=wrist.position+wrist.rotation*new Vector3(-.001f,.028f,.026f);
             }
 
             // An unsampled legacy watch pose can retain the digit rotations.

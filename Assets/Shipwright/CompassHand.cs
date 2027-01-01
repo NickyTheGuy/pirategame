@@ -10,6 +10,24 @@ namespace PirateGame.Shipwright
         static Mesh compassPalm;
         internal static Mesh CompassPalm => compassPalm ? compassPalm : compassPalm=BakePalm();
 
+        // Curling the thumb across a wide case pinches the pad below it.
+        // Restore its volume in wrist space on both the camera and crew meshes.
+        static Vector3[] CompassPad(Vector3[] points,Matrix4x4 wristBind)
+        {
+            const float mm=100000*PirateModel.BodyScale;
+            var centre=new Vector3(10,21,36);
+            var radiusInverse=new Vector3(1f/26,1f/28,1f/32);
+            var lift=wristBind.inverse.MultiplyVector(new Vector3(6,-5,10)/mm);
+            var delta=new Vector3[points.Length];
+            for(int i=0;i<points.Length;i++)
+            {
+                var p=wristBind.MultiplyPoint3x4(points[i])*mm;
+                float d=Vector3.Scale(p-centre,radiusInverse).sqrMagnitude;
+                if(d<1) delta[i]=lift*Mathf.SmoothStep(1,0,d);
+            }
+            return delta;
+        }
+
         // The camera grip is rigid. Pose the same hand as the deck player once,
         // then keep only the right hand and wrist in the dial's local frame.
         static Mesh BakePalm()
@@ -34,6 +52,7 @@ namespace PirateGame.Shipwright
             var normals=body.normals;
             var uv=body.uv;
             var bind=body.bindposes;
+            var pad=CompassPad(points,bind[System.Array.FindIndex(bones,b=>b.name=="RightHand")]);
             var included=new bool[bones.Length];
             for(int i=0;i<bones.Length;i++)
             {
@@ -50,6 +69,7 @@ namespace PirateGame.Shipwright
             {
                 var w=weights[i];
                 if(!included[w.boneIndex0])continue;
+                points[i]+=pad[i];
                 Vector3 p=default,n=default;
                 void Add(int index,float weight)
                 {
