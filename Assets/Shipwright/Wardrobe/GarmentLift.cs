@@ -153,6 +153,8 @@ namespace PG.CrewBases1710
         const string Fold="FlexLinenFold";
         SkinnedMeshRenderer sash;
         int first, joinedIndex;
+        Transform wrist,hips;
+        Matrix4x4 hipBind;
         SkinnedMeshRenderer joined;
         bool fitted;
 
@@ -214,6 +216,29 @@ namespace PG.CrewBases1710
                 }
             }
             mesh.AddBlendShapeFrame(Fold+"Hem",100f,delta,null,null);
+
+            // In a wide squat the hand can pass under the fringe. Turn the
+            // free cloth back around the knot, borrowing its raised shape
+            // between the two nearest thigh stops so the ends retain length.
+            var high=new Vector3[pos.Length];
+            var normal=mesh.normals;
+            var nHigh=new Vector3[pos.Length];
+            var nLow=new Vector3[pos.Length];
+            mesh.GetBlendShapeFrameVertices(mesh.GetBlendShapeIndex("FlexL66"),0,delta,nLow,null);
+            mesh.GetBlendShapeFrameVertices(mesh.GetBlendShapeIndex("FlexL85"),0,high,nHigh,null);
+            var pivot=pos[pin]+.5f*(delta[pin]+high[pin]);
+            // The foot rises at the same time. Guide the fringe inside the
+            // ankle as it comes back instead of sweeping across the shin.
+            var turn=Quaternion.AngleAxis(-36f,Vector3.up)*Quaternion.AngleAxis(30f,Vector3.right);
+            for(int i=0;i<pos.Length;i++)
+            {
+                if(weights[i].boneIndex0==0){delta[i]=nLow[i]=Vector3.zero;continue;}
+                var arm=pos[i]+.5f*(delta[i]+high[i])-pivot;
+                var facing=normal[i]+.5f*(nLow[i]+nHigh[i]);
+                delta[i]=turn*arm-arm;
+                nLow[i]=turn*facing-facing;
+            }
+            mesh.AddBlendShapeFrame(Fold+"Return",100f,delta,nLow,null);
         }
 
         internal void Dress(CrewWardrobe wardrobe,System.Collections.Generic.List<SkinnedMeshRenderer> items,SkinnedMeshRenderer kit)
@@ -233,6 +258,9 @@ namespace PG.CrewBases1710
                 fitted=worn.TryGetValue("Shirt",out var shirt) && shirt=="Linen-Rolled" &&
                     worn.TryGetValue("Breeches",out var pants) && pants=="Striped-Slops" &&
                     !worn.ContainsKey("Waistcoat") && !worn.ContainsKey("Coat");
+                wrist=fitted && wardrobe.Surface ? System.Array.Find(wardrobe.Surface.bones,b=>b && b.name=="LeftHand") : null;
+                hips=r.bones[0];
+                hipBind=r.sharedMesh.bindposes[0].inverse;
                 break;
             }
         }
@@ -271,7 +299,22 @@ namespace PG.CrewBases1710
             float lift=BandLift(values,0)*BandLift(values,1);
             float overlap=Mathf.SmoothStep(0f,.62f,Mathf.InverseLerp(.05f,.625f,lift));
             Set(4,100f*Mathf.Lerp(overlap,1f,hem*hem*(3-2*hem)));
+            // Return the fringe only while both thighs are raised apart
+            // and the wrist is in front of the knot. Use bind coordinates
+            // so the turn is independent of actor size, facing and seeking.
+            float bend=0;
+            if(wrist && hips)
+            {
+                float spread=Mathf.Min(Splay(left),Splay(right));
+                var hand=hipBind.MultiplyPoint3x4(hips.InverseTransformPoint(wrist.position));
+                bend=Fade(.28f,.55f,spread)*Fade(.42f,-.10f,Mathf.Max(left.Down,right.Down))
+                    *Fade(-.00340f,-.00256f,hand.x)*Fade(.0111f,.01038f,hand.z)
+                    *Fade(-.0018f,-.0036f,hand.y);
+            }
+            Set(5,100f*bend);
         }
+        static float Splay(GarmentLift leg)=>1f-leg.Front*leg.Front-leg.Down*leg.Down;
+        static float Fade(float a,float b,float v)=>Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(a,b,v));
         static float BandLift(float[,] values,int side)
         {
             // Channel weights are percentages at 26, 48, 66, 85, 95 and

@@ -29,8 +29,18 @@ namespace PG.CrewBases1710
                 upper=bind[leg].MultiplyVector(Vector3.forward).normalized;
                 lower=bind[leg+1].MultiplyVector(Vector3.forward).normalized;
             }
-            internal float Bend()=>Mathf.InverseLerp(-.65f,-.82f,
-                Vector3.Dot(thigh.rotation*upper,shin.rotation*lower));
+            internal float Alignment()=>Vector3.Dot(thigh.rotation*upper,shin.rotation*lower);
+        }
+
+        // As the crew member settles onto one knee, let the folded leg
+        // gather fabric before the calf reaches the back of the thigh.
+        // A straight opposite knee or a raised thigh fades out this lead.
+        static float Press(float knee,float otherKnee,float down,float otherDown)
+        {
+            float support=otherDown+Mathf.Min(0,down)-.4f*Mathf.Max(0,otherKnee);
+            float lead=Mathf.InverseLerp(-.22f,-.82f,knee);
+            float contact=Mathf.InverseLerp(-.65f,-.82f,knee);
+            return Mathf.Lerp(contact,lead*lead,Ease(.92f,.98f,support));
         }
 
         internal static Compression[] Calves(SkinnedMeshRenderer part,int first)
@@ -54,8 +64,9 @@ namespace PG.CrewBases1710
             if(calves!=null)
             {
                 float depth=100-.18f*amount;
-                Set(first+2,depth*calves[0].Bend());
-                Set(first+3,depth*calves[1].Bend());
+                float l=calves[0].Alignment(),r=calves[1].Alignment();
+                Set(first+2,depth*Press(l,r,left.Down,right.Down));
+                Set(first+3,depth*Press(r,l,right.Down,left.Down));
             }
             void Set(int i,float value)
             {
