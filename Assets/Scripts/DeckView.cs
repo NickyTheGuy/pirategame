@@ -17,6 +17,7 @@ namespace PirateGame
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
         FleetWater fleetWater;
         WaterView crossing;
+        ShallowWater shallows;
         LooseTimber wreckage;
         Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
@@ -185,6 +186,7 @@ namespace PirateGame
             waves = new SurfaceWaves(ocean,wreckage,Tiles*Cells/2);
             fleetWater = new FleetWater(ocean);
             crossing = new WaterView(ocean,Tiles*Cells/2);
+            shallows = new ShallowWater(ocean);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
             {
@@ -700,10 +702,24 @@ namespace PirateGame
                 watchClipped=false;
             }
             if (camera.transform != viewer) return;
-            if(session.ShowingDeck && !session.Surveying && surface.gameObject.activeSelf &&
-                (camera.cullingMask & (1<<surface.gameObject.layer))!=0 &&
-                crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(crossing);
+            bool atSea=session.ShowingDeck && !session.Surveying && surface.gameObject.activeSelf &&
+                (camera.cullingMask & (1<<surface.gameObject.layer))!=0;
+            // The moving spyglass needs the sea in its earlier opaque scene
+            // copy. Otherwise draw waves and sky first in the transparent
+            // queue, still writing depth ahead of the smoke, bilge and spray.
+            bool transmit=atSea && !camera.orthographic && session.Spyglass?.InFrame!=true;
+            int last=(int)RenderQueue.GeometryLast;
+            int waterQueue=transmit ? last+1 : last-1;
+            if(ocean.renderQueue!=waterQueue)
+            {
+                ocean.renderQueue=waterQueue;
+                sky.renderQueue=waterQueue+1;
+            }
+            ocean.SetFloat("_ShallowLight",0);
+            var renderer=camera.GetUniversalAdditionalCameraData().scriptableRenderer;
+            if(transmit && shallows!=null) renderer.EnqueuePass(shallows);
+            if(atSea && crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
+                renderer.EnqueuePass(crossing);
             if (blur.Strength > 0)
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
             if (session.UsingSpyglass)

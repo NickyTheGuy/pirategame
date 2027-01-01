@@ -114,7 +114,11 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         coat+=half3(.018,.104,.119)*washed*(.24+.76*glimmer)*(.57+.43*light);
         coat+=half3(.53,.69,.715)*(.047*edge+.091*streak)*exposed+catchLight*half3(.93,.86,.7);
         half3 water=lerp(half3(.009,.137,.158),half3(.067,.347,.331),glimmer)*(.58+.42*light);
-        coat=lerp(coat,water,.64*front);
+        // The film rolls onto exposed paint. Within the first handspan
+        // underwater let the timber show through the actual moving surface.
+        float submerged=smoothstep(.01,.19,lines.x-y);
+        coat=lerp(coat,water,.64*front*(1-submerged));
+        coat=lerp(coat,paint*half3(.58,.81,.86)+half3(.002,.014,.016),submerged);
         coat=lerp(coat,half3(.72,.93,.95)*(.69+.31*light),bubbles);
         float fade=1-smoothstep(78*78,108*108,range2);
         return lerp(paint,coat,saturate(film*fade));

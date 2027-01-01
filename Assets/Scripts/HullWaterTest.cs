@@ -4,6 +4,19 @@ namespace PirateGame
 {
     public sealed partial class DeckView
     {
+        // Same camera, sun and wave phase for the paired waterline photos.
+        // Keep draw order and all surface effects identical in both shots.
+        internal void CaptureOpaque(string name)
+        {
+            var saved=shallows;
+            try
+            {
+                shallows=null;
+                Capture(name,1920);
+            }
+            finally { shallows=saved; }
+        }
+
         // Fleet rig drill only. Render the actual ocean with the ships hidden.
         // A dry interior leaves the clear colour visible. Test both the live
         // swell and a crest raised above the rail so every station is covered.

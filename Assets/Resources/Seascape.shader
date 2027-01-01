@@ -6,6 +6,7 @@ Shader "PirateGame/Seascape"
         Pass
         {
             Cull Off ZWrite On
+            Blend One OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vert
@@ -32,6 +33,8 @@ Shader "PirateGame/Seascape"
             float4x4 _MirrorVP;
             float4x4 _ToSea;
             float _Reflect, _Archipelago, _TitleSea;
+            TEXTURE2D_X_FLOAT(_BeforeSeaDepth);
+            float _ShallowLight;
             #include "../Windward/Resources/Swash.hlsl"
             TEXTURE2D(_Sounding);
             SAMPLER(sampler_Sounding);
@@ -679,7 +682,27 @@ Shader "PirateGame/Seascape"
                 // second sheet paints over the gaps opened beside the hull.
                 float recent=smoothstep(.11,.86,wake+.27*brush);
                 sea=lerp(OldWake(sea,p,t,footprint,track),sea,recent*.91);
-                return half4(lerp(sea,haze,fog),1);
+                sea=lerp(sea,haze,fog);
+
+                // The gap is measured along the actual sightline. A slanting
+                // view through a crest travels farther than a look over the rail.
+                // The eye depth of a perspective fragment is 1 / SV_Position.w.
+                UNITY_BRANCH if (_ShallowLight>0 && dist<86 && unity_OrthoParams.w==0)
+                {
+                    float raw=LOAD_TEXTURE2D_X(_BeforeSeaDepth,uint2(input.clipPos.xy)).r;
+                    float path=(LinearEyeDepth(raw,_ZBufferParams)*input.clipPos.w-1)*dist;
+                    UNITY_BRANCH if(path>=0 && path<1.85)
+                    {
+                        float clear=exp2(-1.38*path)*(1-smoothstep(.72,1.85,path));
+                        float window=smoothstep(.015,.57,facing)*(1-sheen);
+                        float air=saturate(white+.34*aerated+.37*track.x);
+                        float transmit=.64*clear*(.34+.66*window)*(1-air)*(1-smoothstep(52,86,dist));
+                        // Keep the sparkling facets bright above the timber.
+                        float3 reflection=max(0,sea-float3(.16,.36,.41));
+                        return half4(sea-transmit*(sea-reflection),1-transmit);
+                    }
+                }
+                return half4(sea,1);
                 #endif
             }
             ENDHLSL
