@@ -92,6 +92,27 @@ namespace PirateGame
             OrderHelm(Sailing.Order.Steer, 0);
         }
 
+        static void CheckSwell()
+        {
+            // Shifting the old crossing sea by either of these vectors
+            // reproduced the two principal waves together.
+            float Correlation(float dx,float dz)
+            {
+                double aa=0,bb=0,ab=0;
+                for(int i=0;i<400;i++)
+                {
+                    float x=(i%20-10)*14.31f,z=(i/20-10)*16.19f;
+                    float a=WindWaves.Swell(x,z,17.3f,1);
+                    float b=WindWaves.Swell(x+dx,z+dz,17.3f,1);
+                    aa+=a*a; bb+=b*b; ab+=a*b;
+                }
+                return (float)(ab/System.Math.Sqrt(aa*bb));
+            }
+            float along=Correlation(21.47f,43.64f),across=Correlation(-31.1f,15.29f);
+            Verify(Mathf.Abs(along)<.8f && Mathf.Abs(across)<.8f,"repeating swell");
+            Debug.Log($"PG-Test swell correlation at old spacings {along:F3}, {across:F3}");
+        }
+
         static void CheckPracticeDamage()
         {
             // Exercise every authored ship size, including the unmodified Jackal.
@@ -463,6 +484,7 @@ namespace PirateGame
                 yield break;
             }
 
+            CheckSwell();
             CheckPracticeDamage();
             CheckDeveloperSettings();
             Verify(!SetWind(float.NaN, 90) && !SetWind(.75f, float.PositiveInfinity), "finite wind");
@@ -515,6 +537,13 @@ namespace PirateGame
                     float y = Ocean.Rise(new Vector3(i * 2.79f, 0, i * .55f), i * .13f);
                     sum += y * y;
                 }
+                // Exercise both the four-wide and remaining scalar lanes.
+                var sites=new Vector3[35];
+                var levels=new float[sites.Length];
+                for(int j=0;j<sites.Length;j++) sites[j]=new Vector3(j*4.1f-63,0,j*j*.29f-182);
+                Ocean.Measure(sites,levels,sites.Length,42.125f);
+                for(int j=0;j<sites.Length;j++)
+                    Verify(Mathf.Abs(levels[j]-Ocean.Rise(sites[j],42.125f))<.0001f,"wave query agreement");
                 float rms = Mathf.Sqrt(sum / 400);
                 Verify(rms > previous && rms > 0, "increasing sea height");
                 previous = rms;

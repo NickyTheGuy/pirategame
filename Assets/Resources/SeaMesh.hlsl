@@ -3,7 +3,7 @@
 #ifndef PIRATE_GAME_SEA_MESH
 #define PIRATE_GAME_SEA_MESH
 #include "SeaNoise.hlsl"
-float4 _Waves[4], _WindBands[5], _Voyage, _Patch;
+float4 _Waves[4], _WaveShape[6], _WindBands[5], _Voyage, _Patch;
 float4 _SeaState; // swell, displacement detail, fine normals, strength
 float4 _Air;      // downwind XZ, gale excess, cap coverage
 #include "LocalLift.hlsl"
@@ -78,13 +78,21 @@ float4 HullContact(float3 surfaceWS, bool liftOnly, out float3 comb)
 
 float SeaVertex(float3 pos,float2 xz,float radius,inout float3 swell,out float3 surface)
 {
+    // Two slowly moving wave groups curve the long crests. Carry the
+    // local wave vectors into the normal so glints travel with the bend.
+    float4 a=_WaveShape[0], b=_WaveShape[1];
+    float2 bendSin,bendCos;
+    sincos(float2(dot(a.xy,xz),dot(b.xy,xz))+float2(a.z,b.z)*_Voyage.z+
+        float2(a.w,b.w),bendSin,bendCos);
     float rise = 0;
     [unroll] for (int i=0; i<4; i++)
     {
         float4 w = _Waves[i];
         w.w *= _SeaState.x;
         float s,c;
-        sincos(dot(w.xy,xz) + w.z*_Voyage.z,s,c);
+        float3 weights=_WaveShape[i+2].xyz;
+        sincos(dot(w.xy,xz)+w.z*_Voyage.z+dot(weights.xy,bendSin)+weights.z,s,c);
+        w.xy+=weights.x*bendCos.x*a.xy+weights.y*bendCos.y*b.xy;
         rise += w.w*s;
         swell.xy += w.xy*(w.w*c);
         swell.z += w.w*s*length(w.xy)*.48;
