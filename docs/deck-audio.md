@@ -80,3 +80,20 @@ The director chose a crew between gritty and rowdy, the full set of movement, me
 Codex made the earlier [deck effects](../Assets/Resources/DeckAudio) and the [canvas](../Assets/Resources/CannonAudio/Tear.wav) and [spar](../Assets/Resources/CannonAudio/Spar.wav) impacts for Pirate Game with OpenAI Sound. Seven original effects sessions covered boots, blades, air passes, waves, timbers and rigging, equipment and cargo, and sailcloth. The spar hit also uses the project's original [hull crack](../Assets/Resources/CannonAudio/HullCrack.wav). These clips are mono 24 kHz PCM WAVs.
 
 Codex generated and edited the 88 crew clips for Pirate Game with ElevenLabs Voice Design v3 and Sound Effects. The set covers 28 pirate calls and laughs, 15 British orders, seven [victory mixes](../Assets/Resources/Boarding), six [rescue lines](../Assets/Resources/ReviveAudio) and 32 [hit and fall reactions](../Assets/Resources/SailorAudio). Original scripts and voice descriptions supplied the performances. The edits include cutting individual takes, matching levels and mixing voices with crowd reactions. The game uses local mono 48 kHz PCM WAVs in Git LFS. No cloned voices, outside recordings, account details or runtime service are included. Use is subject to the project's terms and the applicable ElevenLabs terms. No separate public asset licence is granted.
+
+## Battle sound playtest
+
+The director chose all twelve takes with variation. Enemy and friendly cannonballs have to pass the listener before the air rush can play. Opening a new breach or knocking out a repair gets a split at the damaged plank. The ordinary hull strike, leak hiss and mallet remain. For each of these new short effects, the listener draws all three takes before reshuffling, with no consecutive repeats. Independent random choices have no effect on gunnery or damage.
+
+Flood water follows the amount left in the hold. Stand below deck and listen while bailing. The shallow lap blends into a rolling surge, then bubbles as the hold fills. Above the surface the two wrecks alternate. Under exposed water the mix switches to the underwater take at the current point in the sinking. A sheltered hold stays in air. The loss camera still watches the ship from above the waves.
+
+| Review ID | DeckAudio file |
+| --- | --- |
+| F1, F2, F3 | RoundPass, RoundPass2, RoundPass3 |
+| H1, H2, H3 | HullSplit, HullSplit2, HullSplit3 |
+| W1, W2, W3 | BilgeLap, BilgeRoll, BilgeAir |
+| S1, S2, S3 | Wreck, Submerge, Wreck2 |
+
+Use singleplayer for a local trial. Stage separate leaks with **H**, or raise the practice damage in Developer Options. Turn **Crew** down to focus on the effects. The automated check is part of the existing `-solo -deckAudioTest -classicPatrol -deckSounds` run.
+
+Codex generated original recordings with OpenAI Sound for Pirate Game. Editing included timing, pitch, level matching, layering wood and water and crossfading the three water loops. The approved stereo 48 kHz WAVs are tracked with Git LFS. Project and applicable OpenAI terms apply. No external samples, separate redistribution licence or private continuation files are included.

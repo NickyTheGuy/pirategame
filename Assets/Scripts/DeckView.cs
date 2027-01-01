@@ -16,6 +16,7 @@ namespace PirateGame
         const int Tiles = 8, Cells = 56;
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
         FleetWater fleetWater;
+        internal bool Sheltered(Vector3 eye) => fleetWater.Sheltered(eye);
         WaterView crossing;
         LooseTimber wreckage;
         Transform surface, skyBox;
@@ -181,7 +182,7 @@ namespace PirateGame
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = waterLayer;
-            wreckage=new LooseTimber(transform);
+            wreckage=new LooseTimber(transform) { Breached=session.HearBreach };
             waves = new SurfaceWaves(ocean,wreckage);
             fleetWater = new FleetWater(ocean);
             crossing = new WaterView(ocean,Tiles*Cells/2);

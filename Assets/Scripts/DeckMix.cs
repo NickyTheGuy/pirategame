@@ -52,6 +52,7 @@ namespace PirateGame
                 ship=-1;
                 paused=ready=boarding=false;
                 previous=deck=default;
+                ClearBattle();
                 ResetShip();
             }
 
@@ -63,7 +64,8 @@ namespace PirateGame
             AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16) =>
                 Play(clips[name],at,gain,pitch,local,range,vocal:false);
 
-            AudioSource Play(AudioClip clip,Vector3 at,float gain,float pitch=1,bool local=false,float range=16,bool vocal=true)
+            AudioSource Play(AudioClip clip,Vector3 at,float gain,float pitch=1,bool local=false,float range=16,bool vocal=true,
+                float offset=0,float near=2.4f)
             {
                 if(paused) return null;
                 at=SourcePosition(at);
@@ -80,7 +82,6 @@ namespace PirateGame
                         v.transform.SetParent(d.transform,false);
                         v.playOnAwake=false;
                         v.dopplerLevel=0;
-                        v.minDistance=2.4f;
                     }
                     if(v.isPlaying) continue;
                     if(v==speech) speech=null;
@@ -90,10 +91,12 @@ namespace PirateGame
                     v.transform.position=at;
                     v.spatialBlend=local ? 0 : 1;
                     v.maxDistance=range;
+                    v.minDistance=near;
                     v.volume=gain*Mathf.InverseLerp(range,range*.54f,distance);
                     v.pitch=pitch;
                     v.priority=local ? 72 : 115;
                     v.clip=clip;
+                    if(offset>0) v.time=offset;
                     v.Play();
                     Heard?.Invoke(clip.name);
                     if(trace) Debug.Log($"Deck sound {clip.name} at {d.Sea.Time:F2}s, {distance:F1}m");
@@ -215,6 +218,7 @@ namespace PirateGame
                         if(pause) v.Pause(); else v.UnPause();
                     }
                     PauseShip(pause);
+                    PauseBattle(pause);
                 }
                 if(paused || !d.crew.ContainsKey(d.LocalId)) return;
                 var f=d.fight;
@@ -232,6 +236,7 @@ namespace PirateGame
                 FollowSpeaker();
                 foreach(var entry in d.crew) Human(entry.Key,entry.Value);
                 ShipSounds();
+                BattleSounds();
                 CrewCalls();
                 for(int i=0;i<hands.Length;i++)
                 {

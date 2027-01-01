@@ -27,7 +27,7 @@ namespace PirateGame.Shipwright
             internal int revision;
             internal Pose pose;
             internal int code;
-            internal int[] hits;
+            internal (int hits,bool open)[] cuts;
             internal float last;
             internal bool sinking;
         }
@@ -86,6 +86,8 @@ namespace PirateGame.Shipwright
             display.enabled=false;
         }
 
+        internal System.Action<Vector3> Breached;
+
         // New boats and late joins acquire old scars, never a replay of
         // their whole battle. Changing crew can resend the full history.
         internal void Observe(int slot,int code,HullDamage hull,Pose pose,Vector3 velocity,float now,bool sinking)
@@ -103,20 +105,22 @@ namespace PirateGame.Shipwright
                 if(watch.hull!=null)
                     for(int i=0;i<pieces.Length;i++)
                         if(pieces[i].ship==slot && pieces[i].aboard) pieces[i]=default;
-                if(watch.hits!=null) System.Array.Clear(watch.hits,0,watch.hits.Length);
+                if(watch.cuts!=null) System.Array.Clear(watch.cuts,0,watch.cuts.Length);
                 watch.revision=0;
             }
             watch.code=code;
             watch.hull=hull;
             watch.revision=hull.Revision;
             if(hull.Cuts.Count==0) return;
-            if(watch.hits==null || watch.hits.Length<hull.Cuts.Count)
-                System.Array.Resize(ref watch.hits,Mathf.NextPowerOfTwo(Mathf.Max(32,hull.Cuts.Count)));
+            if(watch.cuts==null || watch.cuts.Length<hull.Cuts.Count)
+                System.Array.Resize(ref watch.cuts,Mathf.NextPowerOfTwo(Mathf.Max(32,hull.Cuts.Count)));
             foreach(var hole in hull.Cuts)
             {
-                int previous=watch.hits[hole.Index];
-                watch.hits[hole.Index]=hole.Hits;
-                if(!fresh || hole.Hits<=previous || hole.Patched) continue;
+                var previous=watch.cuts[hole.Index];
+                watch.cuts[hole.Index]=(hole.Hits,hole.Open);
+                if(!fresh || hole.Hits<=previous.hits || hole.Patched) continue;
+                if(hole.Open && !previous.open)
+                    Breached?.Invoke(pose.position+pose.rotation*new Vector3(hole.X,hole.Y,hole.Z));
                 int classic=slot!=0 && code<=3 ? code-1 : -1;
                 var plan=slot==0 ? null : WarshipPlan.Get(code);
                 var split=new BrokenTimber(hole,hull.Ship,plan,classic);

@@ -18,6 +18,60 @@ namespace PirateGame
                 preferWatch=navy;
             }
             internal bool Chatting => chatter && chatter.isPlaying;
+
+            internal IEnumerator CheckBattle()
+            {
+                // Two snapshots straddling the ear. Replaying the terminal
+                // snapshot, an old segment or a shot stopped short must be quiet.
+                var shots=new GunBattery.State[1];
+                Flight[] tracks=null;
+                for(uint n=1;n<=3;n++)
+                {
+                    var ear=d.Sea.ToWorld(Ear);
+                    var left=ear+Vector3.left;
+                    left.y=Mathf.Max(left.y,2);
+                    var line=new GunBattery.State{Shot=n,Flying=true,Position=left-Vector3.forward*5};
+                    shots[0]=line;
+                    Track(shots,ref tracks,ear);
+                    shots[0].Position=left+Vector3.forward*5;
+                    Track(shots,ref tracks,ear);
+                    Verify(!tracks[0].Active,"near miss consumed once");
+                    Track(shots,ref tracks,ear);
+                    var prior=new Flight{Shot=n,Point=line.Position,Active=true};
+                    var old=prior;
+                    Verify(!Passed(ref old,shots[0],ear,1,out _),"stale ball");
+                    line.Flying=false;
+                    line.Impact=GunCycle.Impact.Wood;
+                    line.Position=left-Vector3.forward;
+                    Verify(!Passed(ref prior,line,ear,.1f,out _),"ball stopped short");
+                    yield return new WaitForSeconds(.33f);
+                }
+                // The earlier leak drill already opened the first breach.
+                for(int hits=1;hits<=2;hits++)
+                {
+                    d.SetPracticeHits(hits);
+                    yield return new WaitForSeconds(.33f);
+                }
+                for(int i=0;i<3;i++)
+                {
+                    d.Hull.ReadWater(new[]{7f,47f,88f}[i]);
+                    yield return new WaitForSeconds(.54f);
+                    var loop=bilge[i];
+                    Verify(loop && loop.loop && loop.isPlaying && loop.volume>bilge[(i+1)%3].volume &&
+                        loop.volume>bilge[(i+2)%3].volume && loop.outputAudioMixerGroup==VoyageMix.World,
+                        "water level "+i);
+                }
+                d.InMenu=true;
+                yield return new WaitForSeconds(.17f);
+                foreach(var v in bilge) Verify(!v.isPlaying,"flood pause");
+                d.InMenu=false;
+                yield return new WaitForSeconds(.17f);
+                foreach(var v in bilge) Verify(v.isPlaying,"flood resume");
+                d.SetPracticeHits(0);
+                yield return null;
+                yield return null;
+                foreach(var v in bilge) Verify(!v.isPlaying,"dry hold after reset");
+            }
         }
 
         static void CheckShuffle(string path,int size)
@@ -59,6 +113,9 @@ namespace PirateGame
                 return total;
             }
             CheckShuffle("Boarding/Cheer",4);
+            CheckShuffle("DeckAudio/RoundPass",3);
+            CheckShuffle("DeckAudio/HullSplit",3);
+            CheckShuffle("DeckAudio/Wreck",2);
             CheckShuffle("DeckAudio/PirateBanter",10);
             CheckShuffle("DeckAudio/RaidCry",6);
             CheckShuffle("SailorAudio/PirateHurt",SailorAudio.Hits);
@@ -204,6 +261,11 @@ namespace PirateGame
             CastOff();
             yield return new WaitForSeconds(.8f);
             Verify(water.isPlaying && !drums.isPlaying,"interruption leaves only sea");
+            Verify(Calls("HullSplit")==1,"one breach during leak drill");
+            yield return deckMix.CheckBattle();
+            Verify(Count("RoundPass")==1 && Count("RoundPass2")==1 && Count("RoundPass3")==1,"flyby rotation");
+            Verify(Count("HullSplit")==1 && Count("HullSplit2")==1 && Count("HullSplit3")==1,"split rotation");
+            Debug.Log("PG-Test battle rotation, swept shots, breaches and flood mix passed");
             Verify(StartAudioFight(),"second grapple");
             yield return new WaitForSeconds(.2f);
             Verify(drums.isPlaying && Count("BoardingDrums")==2,"beat returns once");
