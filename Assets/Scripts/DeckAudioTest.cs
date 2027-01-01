@@ -323,16 +323,16 @@ namespace PirateGame
             var heard=new Dictionary<string,int>();
             var deckRound=new HashSet<string>();
             string lastStep=null;
-            int steps=0;
+            int drySteps=0;
             int Count(string name) => heard.TryGetValue(name,out var n) ? n : 0;
             deckMix.Heard=name=>{
                 heard[name]=Count(name)+1;
                 if(name is "Step" or "Step2" or "Step3" or "Step4")
                 {
-                    if(steps%4==0) deckRound.Clear();
+                    if(drySteps%4==0) deckRound.Clear();
                     Verify(name!=lastStep && deckRound.Add(name),"shared upper deck footstep rotation");
                     lastStep=name;
-                    steps++;
+                    drySteps++;
                 }
                 if(!name.StartsWith("Aye") && !name.StartsWith("Flood") && !name.StartsWith("PirateBanter") &&
                    !name.StartsWith("WatchTalk") && !name.StartsWith("Charla") && !name.StartsWith("RaidCry") &&
@@ -583,8 +583,8 @@ namespace PirateGame
             Verify(Calls("HookCatch")==1 && Calls("LineTight")==1,"one catch followed by tension");
             Verify(Calls("HookRelease")==1,"one release");
             Debug.Log("PG-Test interrupted cast, grapple phases, mid-haul join and sail changes passed");
-            Verify(steps>=8,"at least two upper deck footstep rounds");
-            Debug.Log($"PG-Test shared upper deck rotation passed for {steps} steps");
+            Verify(drySteps>=8,"at least two upper deck footstep rounds");
+            Debug.Log($"PG-Test shared upper deck rotation passed for {drySteps} steps");
             deckMix.Heard=null;
             Leave();
             Verify(!Playing && !water.isPlaying && !drums.isPlaying,"leave voyage during boarding");
