@@ -103,6 +103,8 @@ namespace PirateGame
                 }
                 Verify(!InventoryOpen && cargo.Find(box.Data.Id)==null && cargo.Space()==slot &&
                     CountWood(Bag)==before+1 && CountWood(Chest)==Stack.GoodsLimit+pass,"salvage and vacate berth");
+                // Step clear of the vacated berth so the returning porter can slide the next crate onto the rack.
+                crew[LocalId].Pose.Feet=new Vector3(0,DeckLayout.Hold,-4.60f);
                 if(pass==1)
                 {
                     yield return new WaitForFixedUpdate();
