@@ -126,7 +126,11 @@ namespace PirateGame
                 // A kneeling shooter still needs the full transition to empty hands.
                 guard.ActionStart=AuthorityFrame.Time;
             }
-            if(won) BeginCargo();
+            if(won)
+            {
+                Range.Victory(fight.Ship,this);
+                BeginCargo();
+            }
         }
 
         // Opt-in bars for tuning. Ordinary voyages communicate the result in the world.

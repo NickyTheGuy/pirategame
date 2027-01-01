@@ -182,6 +182,7 @@ namespace PirateGame
                 if(defeat && !fight.Active && (!solo || trialStep==7) && !crew[1].Health.Dead && Bag[Inventory.PackStart+1].Empty)
                 {
                     Verify(retreat,"retreat before cast-off");
+                    Verify(Silver==0,"no silver after a lost boarding");
                     Debug.Log("PG-Test morale retreat passed");
                     Application.Quit();
                     yield break;
@@ -227,6 +228,8 @@ namespace PirateGame
                 }
                 if(cheer && fight.Clock>Boarding.CheerSeconds && cargo.Items.Exists(box=>box.Held || box.Home))
                 {
+                    Verify(Silver==Purse.VictoryPay(Range.Brigs[fight.Ship].ShipTier),"one boarding reward alongside cargo");
+                    Debug.Log($"PG-Test boarding awarded {Silver} pieces of eight");
                     Debug.Log("PG-Test morale surrender and looting passed");
                     Application.Quit();
                     yield break;

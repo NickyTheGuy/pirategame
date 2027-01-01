@@ -41,6 +41,8 @@ namespace PirateGame
         class Sailor
         {
             public readonly Inventory Bag = Inventory.Sailor();
+            public readonly Purse Purse = new();
+            public int SentSilver = -1;
             public byte Outfit;
             public ulong Look;
             public ulong Attire => Look&WeaponKit.Clothes;
@@ -521,6 +523,7 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
+            if (solo && HasFlag("-silverTest")) StartCoroutine(SilverTrial());
             if (solo && view && HasFlag("-spyglassTest")) StartCoroutine(SpyglassTest());
             if (HasFlag("-clothingTest")) StartCoroutine(ClothingTest());
             if (HasFlag("-wardrobeTest")) StartCoroutine(WardrobeTest());

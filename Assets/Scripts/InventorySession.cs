@@ -12,6 +12,8 @@ namespace PirateGame
         const string MoveMessage="cargo.move", BagMessage="cargo.contents";
         internal Inventory Chest { get; private set; } = Inventory.Ship(0);
         Inventory remoteBag;
+        int remoteSilver;
+        internal int Silver => solo ? (crew.TryGetValue(LocalId,out var me) ? me.Purse.Balance : 0) : remoteSilver;
         internal Inventory Bag => solo ? (crew.TryGetValue(LocalId,out var me) ? me.Bag : null) : remoteBag;
         internal bool InventoryOpen { get; private set; }
         internal bool ManagingCrew { get; private set; }
@@ -70,6 +72,7 @@ namespace PirateGame
         {
             CloseInventory();
             remoteBag=null;
+            remoteSilver=0;
             Chest=Inventory.Ship(0);
             receivedChest=waitingMove=false;
             Spyglass?.Dispose();
@@ -295,7 +298,7 @@ namespace PirateGame
             {
                 var sailor=pair.Value;
                 int chest=InReachOfChest(sailor.Pose.Feet) ? Chest.Revision : -1;
-                if(sailor.SentBag!=sailor.Bag.Revision || sailor.SentChest!=chest)
+                if(sailor.SentBag!=sailor.Bag.Revision || sailor.SentChest!=chest || sailor.SentSilver!=sailor.Purse.Balance)
                     SendBag(pair.Key,sailor,0);
             }
         }
@@ -303,9 +306,10 @@ namespace PirateGame
         void SendBag(ulong id,Sailor sailor,byte reply)
         {
             bool near=InReachOfChest(sailor.Pose.Feet);
-            using var w=new FastBufferWriter(14+3*(Inventory.Personal+Chest.Capacity),Allocator.Temp);
+            using var w=new FastBufferWriter(18+3*(Inventory.Personal+Chest.Capacity),Allocator.Temp);
             w.WriteValueSafe(reply);
             w.WriteValueSafe(near);
+            w.WriteValueSafe(sailor.Purse.Balance);
             sailor.Bag.Write(w);
             if(near)
             {
@@ -314,6 +318,7 @@ namespace PirateGame
             }
             network.CustomMessagingManager.SendNamedMessage(BagMessage,id,w,NetworkDelivery.ReliableSequenced);
             sailor.SentBag=sailor.Bag.Revision;
+            sailor.SentSilver=sailor.Purse.Balance;
             sailor.SentChest=near ? Chest.Revision : -1;
         }
 
@@ -322,6 +327,7 @@ namespace PirateGame
             if(solo || sender!=NetworkManager.ServerClientId) return;
             reader.ReadValueSafe(out byte reply);
             reader.ReadValueSafe(out receivedChest);
+            reader.ReadValueSafe(out remoteSilver);
             remoteBag ??= Inventory.Sailor();
             remoteBag.Read(reader);
             if(receivedChest)

@@ -15,6 +15,17 @@ namespace PirateGame.Gunnery
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
         internal readonly Inventory[] Stores = new Inventory[PatrolBrig.Count];
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
+        // Flooding can finish long after the shot, on a different crew's simulation tick.
+        readonly DeckSession[] lastStrike=new DeckSession[PatrolBrig.Count];
+        readonly bool[] paid=new bool[PatrolBrig.Count];
+
+        internal void Victory(int index,DeckSession winner)
+        {
+            if(paid[index] || !winner) return;
+            paid[index]=true;
+            winner.AwardVictory(Brigs[index].ShipTier);
+        }
+
         // A reliable delta may arrive before the first pose of a replacement.
         // Hold it until both commission and generation agree. The authority
         // always uses the actual damage model, never a received copy.
@@ -397,8 +408,9 @@ namespace PirateGame.Gunnery
                 float length = brig.Plan?.length ?? (brig.HullIndex == 0 ? 21 : brig.HullIndex == 1 ? 26 : 30);
                 int section = HullDamage.Zone(point.x,point.z*19/length);
                 var n = hit.Mark.Normal;
-                damage.Strike(++impactId,section,point.x,point.z,strength,
-                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z);
+                if(damage.Strike(++impactId,section,point.x,point.z,strength,
+                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z))
+                    lastStrike[hit.Index]=JackalHull.Deck;
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
                 if(brig.Plan==null) planks[hit.Index].Sync(brig,damage);
@@ -563,6 +575,7 @@ namespace PirateGame.Gunnery
                 if (Brigs[i].Boarded || !Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);
+                if(hulls[i].Lost) Victory(i,lastStrike[i]);
             }
             if(waitingForHook>=0 && (Brigs[waitingForHook].Boarded || underFire ||
                 !Brigs[waitingForHook].Afloat(ship.Seconds) || (ship.Position-Brigs[waitingForHook].Position).sqrMagnitude>26*26))

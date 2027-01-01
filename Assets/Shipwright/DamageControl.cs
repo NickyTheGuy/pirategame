@@ -200,7 +200,8 @@ namespace PirateGame.Shipwright
             if (!deck.Playing || deck.MenuVisible || deck.Shipyard.IsOpen) return;
             // Keep the surround clear unless the player explicitly checks the ship.
             if (deck.UsingSpyglass && UnityEngine.InputSystem.Keyboard.current?.tabKey.isPressed != true) return;
-            hud.Draw(this, deck.StationLocked, deck.LocalHealth, deck.ShowFps);
+            bool showSilver=!deck.Surveying && !deck.DuelMode && !deck.RehearsingCombat && deck.Bag!=null;
+            hud.Draw(this, deck.StationLocked, deck.LocalHealth, deck.ShowFps,showSilver ? deck.Silver : -1);
         }
 
         void OnDestroy()

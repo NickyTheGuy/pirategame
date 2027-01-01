@@ -13,6 +13,32 @@ namespace PirateGame.Shipwright
         GUIStyle text;
         Texture2D planks, linen;
         HandwrittenFps fps;
+        static Texture2D coin;
+        internal static Texture2D Coin => coin ? coin : coin=Resources.Load<Texture2D>("PieceOfEight");
+        internal static string Amount(int pieces) => pieces.ToString("N0",System.Globalization.CultureInfo.InvariantCulture);
+        readonly GUIContent total=new();
+        int shown=-1;
+
+        void DrawSilver(float right,int pieces)
+        {
+            if(shown!=pieces)
+            {
+                shown=pieces;
+                total.text=Amount(pieces);
+            }
+            text.fontSize=21;
+            text.alignment=TextAnchor.MiddleCenter;
+            text.normal.textColor=Paper;
+            float width=Mathf.Max(42,Mathf.Ceil(text.CalcSize(total).x));
+            float left=right-width-38;
+            void Rim(Rect rect,Color color,float radius) =>
+                GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,radius);
+            GUI.color=Color.white;
+            Rim(new Rect(left,19,width+38,36),new Color32(207,172,103,224),6);
+            Rim(new Rect(left+1,20,width+36,34),new Color32(11,37,47,245),5);
+            GUI.DrawTexture(new Rect(left-18,16,42,42),Coin,ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(left+27,18,width,36),total,text);
+        }
 
         internal void Dispose() => fps?.Dispose();
 
@@ -45,13 +71,13 @@ namespace PirateGame.Shipwright
             Block(x,y,w*Mathf.Clamp01(fraction),6,color);
         }
 
-        public void Draw(DamageControl control, bool locked, CharacterHealth health, bool showFps)
+        public void Draw(DamageControl control, bool locked, CharacterHealth health, bool showFps,int silver)
         {
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
             bool shipDamage = control.Hull.Leaks != 0 || control.Hull.Water != 0;
             bool shortLinen = !locked && control.Canvas.Damaged && control.AtRigging && control.Linen==0;
-            if (!showFps && !inspect && !shortLinen && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
+            if (silver<0 && !showFps && !inspect && !shortLinen && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
             text ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
             var matrix = GUI.matrix;
             var tint = GUI.color;
@@ -59,6 +85,8 @@ namespace PirateGame.Shipwright
             float fpsTop = 24;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
             float mid = Screen.width / (2*scale);
+            float belowSilver=silver>=0 ? 50 : 0;
+            if(silver>=0) DrawSilver(Screen.width/scale-18,silver);
             var hull = control.Hull;
             var sails=control.Canvas;
             if (!hull.Lost && (inspect || health.HP < CharacterHealth.Maximum))
@@ -71,16 +99,16 @@ namespace PirateGame.Shipwright
             if (!hull.Lost && (inspect || sails.Progress>0))
             {
                 float x=Screen.width/scale-272;
-                Block(x,18,254,sails.Progress>0 ? 63 : 48,Paper);
+                Block(x,18+belowSilver,254,sails.Progress>0 ? 63 : 48,Paper);
                 for (int i=0;i<2;i++)
                 {
                     int hp=sails.Health(i);
                     float left=x+14+i*120;
                     string condition=sails.Fitted(i) ? hp+"%" : "—";
-                    Label(left,21,112,(i==0 ? "MAIN   " : "JIB   ")+condition,Ink,14);
-                    Bar(left,48,104,hp/100f,hp<50 ? Copper : Teal);
+                    Label(left,21+belowSilver,112,(i==0 ? "MAIN   " : "JIB   ")+condition,Ink,14);
+                    Bar(left,48+belowSilver,104,hp/100f,hp<50 ? Copper : Teal);
                 }
-                if (sails.Progress>0) Bar(x+14,65,224,sails.Progress,Brass);
+                if (sails.Progress>0) Bar(x+14,65+belowSilver,224,sails.Progress,Brass);
             }
             if (hull.Lost)
             {
@@ -142,7 +170,7 @@ namespace PirateGame.Shipwright
                         fpsTop = 150;
                     }
                 }
-                if (!inspect && shortLinen) Supply(Screen.width/scale-96,18,false,0);
+                if (!inspect && shortLinen) Supply(Screen.width/scale-96,18+belowSilver,false,0);
             }
             GUI.matrix = matrix;
             if (showFps)
