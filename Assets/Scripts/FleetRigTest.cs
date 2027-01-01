@@ -102,6 +102,7 @@ namespace PirateGame
                             Quaternion.Inverse(Sea.Rotation)*Vector3.up));
                         eyes.fieldOfView=54;
                         yield return end;
+                        view.PrepareWaterFilm();
                         film.Write();
                         if(frame is 30 or 120 or 220 or 330)
                         {

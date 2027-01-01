@@ -24,6 +24,14 @@ namespace PirateGame
             }
         }
 
+        // In offscreen PG-Test the film writes the eye manually. Give it
+        // the same mirror frames the player would draw before that eye.
+        internal void PrepareWaterFilm()
+        {
+            var mirror=reflection.Mirror;
+            if(Application.isBatchMode && mirror && mirror.enabled) mirror.Render();
+        }
+
         // Keep the camera, swell, foam and underwater view identical.
         // Align has already refreshed the mirror before the eye was drawn.
         internal void CaptureWithoutReflection(string name)

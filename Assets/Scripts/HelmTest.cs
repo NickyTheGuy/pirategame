@@ -310,6 +310,7 @@ namespace PirateGame
                     eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from,up));
                     eyes.fieldOfView=52;
                     yield return end;
+                    view.PrepareWaterFilm();
                     film.Write();
                     if(frame is 85 or 175 or 350 or 515 or 700 or 810 or 885 or 1015 or 1160)
                     {
