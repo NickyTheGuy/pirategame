@@ -140,3 +140,25 @@ Codex edited 13 original OpenAI Sound sessions for Pirate Game. Edits included t
 The four dry deck steps now share one shuffle for each listener across players, crew and defenders. You hear all four before the next round. The shuffle protects the last two across rounds. Distance, pause and busy sources skip a request without advancing it. Stride and pitch still follow each sailor. The hold, gangway and wet layer keep their own sounds.
 
 Listen while a group runs past during boarding. The existing `-deckAudioTest` drill now checks the shared sequence as it plays, including the boundary between rounds. Use `-deckSounds` to see the order and distances in the log.
+
+## PG-Test · Batch 1 variations
+
+The nine original effects and both approved alternatives for each are in the local mix. Each listener hears all three once per shuffle, including the original. A new round cannot open with the last take of the old round. Each row has its own shuffle. The four dry upper deck steps and the three wet splash layers retain their existing rotations.
+
+| Audit | Review IDs | First take | Try it |
+| --- | --- | --- | --- |
+| 08 | HW1–3 | Wood | Stay on deck for several timber creaks. |
+| 09 | RC1–3 | Rope | Sail on a steady heading with canvas up. |
+| 10 | LT1–3 | Taut | Raise and reduce sail several times. |
+| 11 | WH1–3 | Wheel | Turn the helm in either direction. |
+| 19 | HD1–3 | Hollow | Walk below deck and through rising water. |
+| 20 | GP1–3 | Plank | Cross the gangway during boarding. |
+| 61 | TM1–3 | Tamp | Stay at the gun for two reloads and listen for both knocks. |
+| 81 | MK1–3 | Mallet | Hold E on a breach or seat a reinforcing board. |
+| 82 | BS1–3 | Bucket | Hold Q to bail while water remains. |
+
+Both cannon beats and all carriages share the same bank. The dedicated tamp source, pitch and timing are unchanged. The two new cannon hits get 5.7 dB of gain to match the original. The repair kit keeps synthesizing the first mallet and bucket sounds. The alternates are shared across cuts and the bucket only advances when water falls.
+
+The existing solo deck audio check covers the normal and fast two-beat reloads, including withdrawal, pause and interruption. Run it with `-solo -deckAudioTest -classicPatrol -deckSounds`. Add `-impactCheck -mooredDrill` from an empty test directory for two shuffled rounds of 30 effects including the earlier 21. The check interleaves skipped requests, records the first round through the listener and logs each take. Play a normal voyage to judge the balance.
+
+The 18 additions are original OpenAI Sound effects for Pirate Game, selected after a listening review. Edits include trimming, EQ, pitch, layering, dynamics, fades and level matching. The 48 kHz review WAVs use Git LFS and import as mono without peak normalization for consistency with the originals. Project and applicable OpenAI terms apply. No external samples or separate redistribution licence are included.

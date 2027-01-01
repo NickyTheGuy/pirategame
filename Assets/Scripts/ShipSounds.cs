@@ -154,7 +154,7 @@ namespace PirateGame
                 float turn=Mathf.Abs(state.Wheel-wheel);
                 if(turn>.0001f && now>=nextWheel)
                 {
-                    Play("Wheel",new Vector3(0,1.3f,-8.68f),.087f,state.Wheel>wheel ? 1.07f : .93f,d.Piloting);
+                    EffectAt(Effect.Wheel,new Vector3(0,1.3f,-8.68f),.087f,d.Piloting,pitch:state.Wheel>wheel ? 1.07f : .93f);
                     nextWheel=now+.79f;
                 }
                 wheel=state.Wheel;
@@ -165,18 +165,18 @@ namespace PirateGame
                 }
                 if(setting!=state.Setting)
                 {
-                    Play("Taut",new Vector3(0,2.5f,0),.135f,state.Setting>setting ? 1.07f : .9f,false,23);
+                    EffectAt(Effect.Taut,new Vector3(0,2.5f,0),.135f,range:23,pitch:state.Setting>setting ? 1.07f : .9f);
                     setting=state.Setting;
                     nextRope=now+5;
                 }
                 if(now>=nextTimber)
                 {
-                    Play("Wood",new Vector3(Mathf.Sin(now)*1.8f,-.7f,Mathf.Cos(now)*4),.046f,.87f+.19f*Mathf.Abs(Mathf.Sin(now)));
+                    EffectAt(Effect.Wood,new Vector3(Mathf.Sin(now)*1.8f,-.7f,Mathf.Cos(now)*4),.046f,pitch:.87f+.19f*Mathf.Abs(Mathf.Sin(now)));
                     nextTimber=now+8+3*Mathf.Sin(now);
                 }
                 if(now>=nextRope && state.Canvas>.05f)
                 {
-                    Play("Rope",new Vector3(1.7f,2,-2.3f),.067f,.89f+.24f*speed);
+                    EffectAt(Effect.Rope,new Vector3(1.7f,2,-2.3f),.067f,pitch:.89f+.24f*speed);
                     nextRope=now+11+3*Mathf.Cos(now);
                 }
                 RigSounds();

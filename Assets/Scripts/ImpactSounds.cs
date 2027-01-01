@@ -8,21 +8,22 @@ namespace PirateGame
     {
         sealed partial class DeckMix
         {
-            // Each listener shares one shuffle across weapons and shooters
-            // striking the same material. A missed sound never advances it.
+            // One shuffle per effect at the listener, shared across all sources.
+            // Play only draws a take once the sound can start.
             enum Effect
             {
                 ShotTimber, ShotIron, ShotCanvas, ShotWater, ShotCoat, ShotBlade,
                 PatchBreak, SealHull, WetStep, SailRip, SailSet,
                 HookCatch, LineTight, HookRelease, AnchorDrop, AnchorLift,
-                BladeBlock, BladeParry, StockBlow, StockWood, BayonetHit
+                BladeBlock, BladeParry, StockBlow, StockWood, BayonetHit,
+                Wood, Rope, Taut, Wheel, Hollow, Plank
             }
 
             readonly VoiceTakes[] variations=System.Array.ConvertAll(System.Enum.GetNames(typeof(Effect)),
                 name=>new VoiceTakes("DeckAudio/"+name,3));
 
-            AudioSource EffectAt(Effect effect,Vector3 at,float gain,bool local=false,float range=16,float near=2.4f) =>
-                Play(clip:null,at,gain,local:local,range:range,vocal:false,near:near,choices:variations[(int)effect]);
+            AudioSource EffectAt(Effect effect,Vector3 at,float gain,bool local=false,float range=16,float near=2.4f,float pitch=1) =>
+                Play(clip:null,at,gain,pitch,local,range,vocal:false,near:near,choices:variations[(int)effect]);
 
             internal void Bullet(PistolSurface surface,Vector3 at)
             {

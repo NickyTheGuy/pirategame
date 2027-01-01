@@ -201,6 +201,17 @@ namespace PirateGame
                 VoyageMix.Level("Crew",0);
                 AudioListener.volume=1;
                 int frame=0;
+                IEnumerator Record(AudioClip clip,int index)
+                {
+                    Debug.Log($"PG-Test impact {frame} {clip.name}");
+                    int frames=Mathf.CeilToInt((clip.length+(index==2 ? .57f : .22f))*30);
+                    for(int j=0;j<frames;j++)
+                    {
+                        yield return end;
+                        mix.Render();
+                        frame++;
+                    }
+                }
                 foreach(Effect effect in System.Enum.GetValues(typeof(Effect)))
                 {
                     CheckShuffle("DeckAudio/"+effect,3);
@@ -218,18 +229,64 @@ namespace PirateGame
                         // Record one full round. Confirm the next without
                         // repeating it in the listening copy.
                         if(n>=3) { v.Stop(); continue; }
-                        Debug.Log($"PG-Test impact {frame} {v.clip.name}");
-                        int frames=Mathf.CeilToInt((v.clip.length+(n==2 ? .57f : .22f))*30);
-                        for(int j=0;j<frames;j++)
-                        {
-                            yield return end;
-                            mix.Render();
-                            frame++;
-                        }
+                        yield return Record(v.clip,n);
                     }
                 }
+                // Two carriages share a bank, and two repair sources share the
+                // same kit. Missed events must leave the next audible draw alone.
+                var bank=new CannonAudio();
+                var kit=d.damage.Fittings;
+                var guns=new CannonAudio.Gun[2];
+                var tools=new AudioSource[2];
+                for(int i=0;i<2;i++)
+                {
+                    var bed=new GameObject("PG-Test tools").transform;
+                    bed.SetParent(d.eyes.transform,false);
+                    bed.localPosition=Vector3.forward;
+                    guns[i]=new CannonAudio.Gun(bank,bed,bed);
+                    tools[i]=bed.gameObject.AddComponent<AudioSource>();
+                    tools[i].outputAudioMixerGroup=VoyageMix.World;
+                }
+                foreach(string cue in new[]{"Tamp","Mallet","Bucket"})
+                {
+                    AudioClip last=null;
+                    for(int n=0;n<6;n++)
+                    {
+                        if(n%3==0) set.Clear();
+                        int i=n%2;
+                        var source=tools[i];
+                        AudioClip clip;
+                        if(cue=="Tamp")
+                        {
+                            var gun=guns[i];
+                            gun.Begin(0,1,i,false);
+                            gun.Step(8-4.74f,8,true,true,100);
+                            gun.Step(8-5.39f,8,true,true,100);
+                            gun.Begin(0,2,i,false);
+                            gun.Step(8-4.74f,8,true,true,0);
+                            source=TampSource(source.transform);
+                            clip=source.clip;
+                        }
+                        else
+                        {
+                            AudioClip PlayTool() => cue=="Mallet" ? kit.Strike(source,i==0 ? .75f : 1) : kit.Bail(source);
+                            source.enabled=false;
+                            Verify(!PlayTool(),"disabled tool source");
+                            source.enabled=true;
+                            clip=PlayTool();
+                        }
+                        Verify(source.isPlaying && source.outputAudioMixerGroup==VoyageMix.World &&
+                            clip.name.StartsWith(cue,System.StringComparison.Ordinal) && clip!=last &&
+                            set.Add(clip),"shared "+cue+" rotation "+n);
+                        last=clip;
+                        Debug.Log($"PG-Test work {cue} {n} {clip.name}");
+                        if(n<3) yield return Record(clip,n);
+                        source.Stop();
+                    }
+                }
+                foreach(var source in tools) Destroy(source.gameObject);
                 AudioListener.volume=0;
-                Debug.Log("PG-Test 21 effect rotations, skipped events and 63 listener takes passed");
+                Debug.Log("PG-Test 30 effect rotations, skipped events and 90 listener takes passed");
             }
 
             internal IEnumerator CheckBattle()
@@ -287,6 +344,10 @@ namespace PirateGame
             }
         }
 
+        static AudioSource TampSource(Transform bed) =>
+            System.Array.Find(bed.GetComponents<AudioSource>(),
+                s=>s.clip && s.clip.name is "Tamp" or "Tamp2" or "Tamp3");
+
         static void CheckShuffle(string path,int size)
         {
             var takes=new VoiceTakes(path,size);
@@ -316,7 +377,8 @@ namespace PirateGame
             if(HasFlag("-impactCheck"))
             {
                 yield return new WaitForSeconds(.5f);
-                yield return deckMix.CheckEffects();
+                // Keep normal ship ambience from drawing the drill's next take.
+                yield return new DeckMix(this).CheckEffects();
                 Application.Quit(0);
                 yield break;
             }
@@ -487,19 +549,25 @@ namespace PirateGame
             CheckImpact(GunCycle.Impact.Wood,"HullCrack");
             // Cross both cues in one update, then repeat with separate updates
             // on a powder-room reload. The slide must not replace the second hit.
+            AudioClip lastTamp=null;
             void CheckTamp(float duration,bool together)
             {
                 void Step(float clock,bool staffed=true) =>
                     gun.Step(duration*(1-clock/GunCycle.Reload),duration,staffed,true,0);
                 gun.Begin(0,1,0,false);
+                Step(4.74f);
+                var hit=TampSource(bed);
+                Verify(hit && hit.isPlaying && hit.clip!=lastTamp && Mathf.Abs(hit.pitch-1)<.001f,"first tamp");
+                var first=hit.clip;
                 Step(5.35f);
                 if(!together) Step(5.40f);
                 Step(5.44f);
                 var sources=bed.GetComponents<AudioSource>();
-                var hit=System.Array.Find(sources,s=>s.clip && s.clip.name=="Tamp");
                 var slide=System.Array.Find(sources,s=>s.clip && s.clip.name=="Withdraw");
-                Verify(hit && hit.isPlaying && Mathf.Abs(hit.pitch-1.09f)<.001f &&
+                Verify(hit && hit.isPlaying && hit.clip!=first && Mathf.Abs(hit.pitch-1.09f)<.001f &&
                     slide && slide.isPlaying,"second tamp overlaps withdrawal");
+                lastTamp=hit.clip;
+                Debug.Log($"PG-Test {duration}s reload {first.name} then {lastTamp.name} under withdrawal");
                 gun.Pause(true);
                 Verify(!hit.isPlaying && !slide.isPlaying,"pause both rammer sounds");
                 gun.Pause(false);

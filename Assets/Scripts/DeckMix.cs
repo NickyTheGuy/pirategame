@@ -150,7 +150,7 @@ namespace PirateGame
                 bool below=(!guard && deck.Away(feet) && !plank ? deck.There(feet).y : feet.y)<-.8f;
                 if(guard) feet=deck.Here(feet);
                 float gain=local ? .124f : .078f;
-                if(plank || below) Play(plank ? "Plank" : "Hollow",feet,gain,pitch,local,12);
+                if(plank || below) EffectAt(plank ? Effect.Plank : Effect.Hollow,feet,gain,local,12,pitch:pitch);
                 else Play(clip:null,feet,gain,pitch,local,12,vocal:false,choices:deckSteps);
                 if(below && !guard && !plank && !deck.Away(feet) && d.damage.WetBoots(feet))
                     EffectAt(Effect.WetStep,feet,local ? .128f : .079f,local,12);

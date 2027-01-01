@@ -7,6 +7,8 @@ namespace PirateGame.Gunnery
     internal sealed class CannonAudio
     {
         readonly Dictionary<string,AudioClip> clips=new();
+        // Both beats and every carriage heard by this listener share one draw order.
+        readonly VoiceTakes tamps=new("CannonAudio/Tamp",3);
         internal CannonAudio()
         {
             foreach(var clip in Resources.LoadAll<AudioClip>("CannonAudio"))
@@ -172,17 +174,21 @@ namespace PirateGame.Gunnery
                     var cue=bank.cues[next++];
                     // Consume stale or inaudible cues without replaying them later.
                     if(t-cue.At>.14f || (cue.Hands && !staffed) || (!crew && cue.Name=="Roll")) continue;
-                    if(distance>work.maxDistance || !work.isActiveAndEnabled) continue;
+                    if(distance>=work.maxDistance || !work.isActiveAndEnabled) continue;
                     var voice=work;
+                    float gain=cue.Volume;
                     if(cue.Name=="Tamp")
                     {
                         if(!tamp) tamp=Source(work.transform,work.minDistance,work.maxDistance,work.priority);
                         voice=tamp;
+                        voice.clip=bank.tamps.Next();
+                        // The approved alternates are about 5.7 dB quieter in mono.
+                        if(voice.clip!=bank.clips["Tamp"]) gain*=1.93f;
                     }
+                    else voice.clip=bank.clips[cue.Name];
                     hands=cue.Hands;
-                    voice.clip=bank.clips[cue.Name];
                     voice.pitch=cue.End>0 ? voice.clip.length*GunCycle.Reload/((cue.End-cue.At)*duration) : cue.Pitch;
-                    voice.volume=cue.Volume*Mathf.InverseLerp(work.maxDistance,10,distance);
+                    voice.volume=gain*Mathf.InverseLerp(work.maxDistance,10,distance);
                     voice.Play();
                 }
             }
