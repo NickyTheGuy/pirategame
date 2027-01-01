@@ -200,6 +200,29 @@ namespace PirateGame
             Debug.Log("Network repair depletion and restock passed");
         }
 
+        static void CheckItemIcons()
+        {
+            var icons=new System.Collections.Generic.HashSet<Texture2D>();
+            void Check(Stack stack)
+            {
+                var icon=ItemArt.Icon(stack.Kind,stack.Style);
+                Verify(icon!=null && icon.width==icon.height,"inventory icon "+stack.Name);
+                icons.Add(icon);
+            }
+            foreach(Item kind in System.Enum.GetValues(typeof(Item)))
+                if(kind!=Item.Empty && !new Stack(kind).Garment) Check(new Stack(kind));
+            for(byte style=1;style<WardrobeItems.Looks.Length;style++)
+            {
+                var bag=Inventory.Recruit(style);
+                for(int i=Inventory.Clothing;i<Inventory.Accessories;i++)
+                    if(!bag[i].Empty) Check(bag[i]);
+            }
+            foreach(var kind in Garments)
+                Verify(ItemArt.Icon(kind)==ItemArt.Icon(kind,1),"default garment "+kind);
+            Verify(icons.Count==91,"distinct item icons "+icons.Count);
+            Debug.Log("Inventory icons passed for all items and outfits");
+        }
+
         IEnumerator InventoryTest()
         {
             float limit=Time.realtimeSinceStartup+35;
@@ -245,6 +268,7 @@ namespace PirateGame
             RenderTexture target=null;
             if(view)
             {
+                CheckItemIcons();
                 target=new RenderTexture(1280,720,24);
                 target.Create();
                 inventorySettings.targetTexture=target;

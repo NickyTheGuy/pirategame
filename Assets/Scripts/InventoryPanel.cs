@@ -13,17 +13,18 @@ namespace PirateGame
         readonly DeckSession deck;
         readonly ShipUpgradePanel.UnityChart chart=new();
         internal readonly VisualElement Board=new();
-        readonly System.Collections.Generic.Dictionary<Item,Texture2D> textures=new();
+        readonly System.Collections.Generic.Dictionary<(Item kind,byte style),Texture2D> textures=new();
         readonly System.Collections.Generic.List<Image> pictures=new();
         readonly Image ghost=Picture();
 
         static Image Picture()=>new() {pickingMode=PickingMode.Ignore,
             style={position=Position.Absolute}, scaleMode=ScaleMode.ScaleToFit};
 
-        void Place(Image image, Item kind, float x, float y, int size)
+        void Place(Image image, Stack stack, float x, float y, int size)
         {
-            if(!textures.TryGetValue(kind,out var texture))
-                textures[kind]=texture=ItemArt.Icon(kind);
+            var key=(stack.Kind,stack.Style);
+            if(!textures.TryGetValue(key,out var texture))
+                textures[key]=texture=ItemArt.Icon(stack.Kind,stack.Style);
             image.image=texture;
             image.style.left=x;
             image.style.top=y;
@@ -33,8 +34,8 @@ namespace PirateGame
 
         void DragIcon()
         {
-            if(pressed==selected && pressed>=0 && hover!=pressed && ItemArt.HasIcon(At(pressed).Kind))
-                Place(ghost,At(pressed).Kind,pointer.x-34,pointer.y-34,68);
+            if(pressed==selected && pressed>=0 && hover!=pressed && !At(pressed).Empty)
+                Place(ghost,At(pressed),pointer.x-34,pointer.y-34,68);
             else ghost.style.display=DisplayStyle.None;
         }
 
@@ -48,8 +49,8 @@ namespace PirateGame
             for(int i=0;i<count;i++)
             {
                 if(!quick && !VisibleSlot(i)) continue;
-                var item=At(i).Kind;
-                if(!ItemArt.HasIcon(item)) continue;
+                var item=At(i);
+                if(item.Empty) continue;
                 if(used==pictures.Count)
                 {
                     var image=Picture();
@@ -58,7 +59,7 @@ namespace PirateGame
                 }
                 var p=quick ? new Vector2(9+i*78,43) : deck.OpenCargo!=null ? PrizeSlot(i) : SlotOrigin(i);
                 int size=quick ? 72 : deck.OpenCargo!=null ? Size : SlotSize(i);
-                if(TradeGoods.HasModel(item) && (At(i).Count>1 || RepairSlot(i)))
+                if(item.Count>1 || RepairSlot(i))
                     Place(pictures[used++],item,p.x+8,p.y+1,size-17);
                 else Place(pictures[used++],item,p.x+3,p.y+4,size-7);
             }
@@ -395,7 +396,6 @@ namespace PirateGame
             c.Box(x,y,size,size,edge);
             c.Box(x+border,y+border,size-border*2,size-border*2,
                 pick ? 0x55482F : active ? 0x1B5C57 : hover==id ? 0x2B515A : stack.Empty ? Deep : Slot);
-            if(!stack.Empty && !ItemArt.HasIcon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+1,size);
             if(stack.Empty && !quick)
             {
                 if(personal && cell>=Inventory.Clothing)
@@ -556,7 +556,6 @@ namespace PirateGame
             {
                 int px=(int)pointer.x,py=(int)pointer.y;
                 c.Disc(px,py,34,Deep);
-                if(!ItemArt.HasIcon(At(pressed).Kind)) ItemArt.Draw(c,At(pressed).Kind,px,py);
             }
         }
     }

@@ -9,7 +9,7 @@ muskets='--muskets' in sys.argv
 cutlasses='--cutlasses' in sys.argv
 out=art/('Cutlasses' if cutlasses else 'Muskets' if muskets else 'Pistols')
 source='Cutlasses.blend' if cutlasses else 'BritishMuskets.blend' if muskets else 'Flintlocks.blend'
-icons=art/'ItemIcons'
+icons=art.parents[1]/'Builds/ItemIconStudies'
 for folder in (out,icons):folder.mkdir(exist_ok=True,parents=True)
 bpy.ops.wm.open_mainfile(filepath=str(src/source))
 s=bpy.context.scene
