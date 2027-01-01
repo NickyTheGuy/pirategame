@@ -7,8 +7,8 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        // The compass and coins occupy the first two pack spaces on a new voyage.
-        internal const int FreePack=Inventory.PackStart+2;
+        // The compass, coins and hammer occupy the first three pack spaces.
+        internal const int FreePack=Inventory.HammerSlot+1;
         static Vector3 ChestTestPosition=>new(1,DeckLayout.Hold,2.5f);
 
         static void CheckRepairStores()
@@ -67,7 +67,10 @@ namespace PirateGame
                     !Inventory.Move(bag,FreePack,bag,Inventory.Clothing+(i+1)%4) &&
                     Inventory.Move(bag,FreePack,bag,slot),"matching clothing only");
             }
-            Verify(bag.RoomFor(new Stack(Item.Linen))==8*Stack.GoodsLimit &&
+            Verify(bag[Inventory.HammerSlot].Kind==Item.Hammer &&
+                Inventory.Move(bag,Inventory.HammerSlot,bag,1) && bag[1].Kind==Item.Hammer &&
+                Inventory.Move(bag,1,bag,Inventory.HammerSlot) && bag[1].Kind==Item.Lantern,"swap hand tools");
+            Verify(bag.RoomFor(new Stack(Item.Linen))==(Inventory.Pack-3)*Stack.GoodsLimit &&
                 !Inventory.Move(bag,0,bag,Inventory.Clothing) && !Inventory.Move(bag,6,bag,0) &&
                 !Inventory.Move(bag,3,bag,6) && !Inventory.Move(bag,4,bag,3) &&
                 !Inventory.Move(bag,2,bag,belt+1),"clothing, tools, guns and melee stay separate");
@@ -291,10 +294,10 @@ namespace PirateGame
                 eyes.Render();
                 eyes.targetTexture=null;
                 yield return RefitPlaytest.Capture(target,"QuickKeys");
-                Verify(lantern.enabled,"lantern on");
+                Verify(LanternLit,"lantern on");
                 Equip(1);
                 yield return null;
-                Verify(!lantern.enabled,"lantern off");
+                Verify(!LanternLit,"lantern off");
             }
             WalkToChest();
             if(view)

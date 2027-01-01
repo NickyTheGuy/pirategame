@@ -39,7 +39,9 @@ namespace PirateGame
             }
             else
             {
-                Equip(1); // Keep the resting musket out of the observer's view.
+                // Keep the observer's lantern and resting musket outside the shot.
+                yield return AssignTestTool(Inventory.PackStart,0,Item.Compass,limit);
+                Equip(0);
                 SetWalkFov(55);
                 command.Yaw=facing;
                 pitch=11;
@@ -49,7 +51,7 @@ namespace PirateGame
                 IEnumerator Observe(string pose,bool carrying,bool raised)
                 {
                     bool Arrived() => mate.Weapon.Kind==Item.Empty && !mate.Weapon.Guarding &&
-                        mate.Weapon.CarryingGlass==carrying && mate.Weapon.Glass==raised &&
+                        mate.Weapon.Tool==(carrying ? Item.Spyglass : Item.Empty) && mate.Weapon.Glass==raised &&
                         rig.GlassVisible==carrying && (!carrying || (raised ? rig.GlassLift>=.999f : rig.GlassLift<=.001f));
                     do { yield return end; } while(!Arrived() && Time.realtimeSinceStartup<limit);
                     Verify(Arrived(),"remote spyglass "+pose);
@@ -175,7 +177,7 @@ namespace PirateGame
             Verify(UsingSpyglass,"raise again");
             Equip(1);
             yield return end;
-            Verify(Clear() && !Spyglass.InFrame && lantern.enabled,"change tools mid-lift");
+            Verify(Clear() && !Spyglass.InFrame && LanternLit,"change tools mid-lift");
             Equip(0);
             for(int i=0;i<raise;i++) yield return end;
             int gun=NearbyGun;

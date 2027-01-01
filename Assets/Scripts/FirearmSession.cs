@@ -46,7 +46,16 @@ namespace PirateGame
             public bool Stock { get=>(pose&4)!=0; set=>pose=(byte)((pose&~4)|(value ? 4 : 0)); }
             public int Take { get=>(pose>>3)&3; set=>pose=(byte)((pose&~24)|((value&3)<<3)); }
             public bool Glass { get=>(pose&32)!=0; set=>pose=(byte)((pose&~32)|(value ? 32 : 0)); }
-            public bool CarryingGlass { get=>(pose&64)!=0; set=>pose=(byte)((pose&~64)|(value ? 64 : 0)); }
+            // The high two bits identify what is in the otherwise empty hand.
+            public Item Tool
+            {
+                get=>(pose>>6) switch { 1=>Item.Spyglass, 2=>Item.Lantern, 3=>Item.Hammer, _=>Item.Empty };
+                set
+                {
+                    int code=value switch { Item.Spyglass=>1, Item.Lantern=>2, Item.Hammer=>3, _=>0 };
+                    pose=(byte)((pose&63)|(code<<6));
+                }
+            }
             public float Remaining, Pitch, Thrust;
         }
 
@@ -94,8 +103,8 @@ namespace PirateGame
             player.Buffered=null;
             player.Aid=default;
             player.Key=key;
-            // Share the selected slot without treating the spyglass as a weapon.
-            player.Weapon=key<0 || player.Bag[key].Kind==Item.Spyglass ? default : new FirearmState {
+            // A hand tool uses the selected slot, but has no weapon state.
+            player.Weapon=key<0 || Stack.HandTool(player.Bag[key].Kind) ? default : new FirearmState {
                 Kind=player.Bag[key].Kind, Spent=player.Bag[key].Spent };
         }
 

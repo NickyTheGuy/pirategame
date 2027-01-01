@@ -230,6 +230,8 @@ Shader "PirateGame/Flintlock"
             {
                 half3 n=normalize(i.normal),v=normalize(i.eye),r=reflect(-v,n);
                 float3 world=GetCameraPositionWS()-i.eye;
+                // Lit lantern panes carry their own amber glow in the vertex colours.
+                if(i.color.a>.225 && i.color.a<.235) return half4(i.color.rgb*1.7,1);
                 Light sun=GetMainLight(TransformWorldToShadowCoord(world));
                 sun.shadowAttenuation*=PowderSun(world);
                 half metal=step(.78,i.color.a);

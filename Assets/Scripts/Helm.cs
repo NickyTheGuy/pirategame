@@ -151,7 +151,7 @@ namespace PirateGame
                     if (me.Model) me.Model.gameObject.SetActive(false);
                     return;
                 }
-                LowerSpyglass();
+                LowerHandTools();
                 orbit = 0;
                 elevation = 19;
                 if (!me.Model) me.Figure = view.MakeSailor(LocalId, me.Pose.Feet);

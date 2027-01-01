@@ -174,6 +174,33 @@ namespace PirateGame.Shipwright
 
     internal sealed partial class JackalRig
     {
+        HeldToolView handTool;
+        int toolFrame=-1;
+        Item requestedTool;
+        internal Item HeldTool=>handTool?.Kind ?? Item.Empty;
+        internal bool LanternLit=>handTool?.Lit==true;
+
+        internal void CarryTool(Item kind)
+        {
+            requestedTool=kind;
+            toolFrame=kind is Item.Hammer or Item.Lantern ? Time.frameCount : -1;
+        }
+
+        void PoseTool(float crouch)
+        {
+            var root=transform.parent;
+            handTool??=new HeldToolView(root,HandToolMesh.Finish);
+            bool lamp=requestedTool==Item.Lantern;
+            // Keep the hanging lantern outside the belt and the hammer head clear of the chest.
+            var rest=lamp ? new Vector3(.345f,1.17f,.405f) : new Vector3(.27f,1.105f,.335f);
+            rest.y-=crouch*DeckLayout.CrouchDrop;
+            var point=root.position+root.rotation*rest;
+            var turn=root.rotation*(lamp ? Quaternion.Euler(0,16,0) : Quaternion.Euler(15,-28,0));
+            handTool.Carry(requestedTool,point,turn);
+            var palm=lamp ? Quaternion.LookRotation(Vector3.forward,Vector3.left) : Quaternion.identity;
+            JoinWeapon(true,HandHold.Wrapped(point,turn*palm,true));
+        }
+
         float glassLift,glassPitch,scan;
         Transform glass;
         static Mesh instrument;

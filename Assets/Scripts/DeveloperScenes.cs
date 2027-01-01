@@ -57,7 +57,7 @@ namespace PirateGame
             }
             if (IsView(scene))
             {
-                LowerSpyglass();
+                LowerHandTools();
                 windward.BeginSurvey(eyes,view,scene);
             }
             else if (Surveying) windward.EndSurvey();

@@ -193,6 +193,18 @@ namespace PirateGame
                     Bar(16,-23,28,-9,4,Teal);
                     Bar(-28,11,-19,22,4,Sun);
                     break;
+                case Item.Hammer:
+                    Bar(-18,23,8,-12,11,Shadow); Bar(-19,21,7,-13,8,Wood);
+                    Bar(-20,19,4,-12,3,Gold);
+                    Bar(-5,-24,22,-4,22,Shadow); Bar(-6,-24,21,-4,18,Wood);
+                    Bar(-9,-18,17,1,5,Rust); Bar(-1,-20,17,-7,3,Gold);
+                    for(int i=0;i<2;i++)
+                    {
+                        int u=i*20,v=i*15;
+                        Bar(3+u,-28+v,-9+u,-13+v,6,Iron);
+                        Bar(2+u,-28+v,-5+u,-19+v,3,Steel);
+                    }
+                    break;
                 case Item.Lantern:
                     Dot(0,-21,9,Gold); Dot(0,-21,6,Ink);
                     Shape(Wood,-20,-9,-9,-19,9,-19,20,-9);

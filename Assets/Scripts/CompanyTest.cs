@@ -57,6 +57,14 @@ namespace PirateGame
                 if(!first) Verify(neighbourScars.TryGetValue(peer,out var scar) &&
                     scar.Code==1 && scar.Hull.Cuts.Count==1,"other captain's broken rail");
                 Debug.Log("PG-Test independent captain sail and timber damage");
+                while(Bag==null && Time.realtimeSinceStartup<until) yield return null;
+                if(!first) yield return AssignTestTool(Inventory.HammerSlot,1,Item.Hammer,until);
+                Equip(1);
+                var rig=neighbours[peer].Players[0].Model.Wardrobe;
+                var expected=first ? Item.Hammer : Item.Lantern;
+                while(rig.HeldTool!=expected && Time.realtimeSinceStartup<until) yield return null;
+                Verify(rig.HeldTool==expected && rig.LanternLit==!first,"visible tool on nearby ship");
+                Debug.Log("PG-Test nearby captain holding "+expected);
             }
             Debug.Log("PG-Test separate T1 ships in sight");
             command.Yaw=first ? 80 : -80;

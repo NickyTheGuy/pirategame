@@ -1022,7 +1022,10 @@ namespace PirateGame.Shipwright
             bool lookout=glassFrame==Time.frameCount && free && !working && !MovingPistol &&
                 (!authored || Motion.Id==59 || Motion.FreeCarry);
             if(!lookout && glass) glass.gameObject.SetActive(false);
-            Gear.Pose(!lookout && free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
+            bool carrying=toolFrame==Time.frameCount && free && !working && !MovingPistol &&
+                (!authored || Motion.FreeCarry);
+            if(!carrying) handTool?.Select(Item.Empty);
+            Gear.Pose(!lookout && !carrying && free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
                 authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
                 MovingPistol ? 1-transfer : -1,authored && (Motion.TakingBottle || Motion.BeltTransfer) && free,
                 authored && Motion.KeepStock && free,authored ? Motion.TightHatch : 0,authored && Motion.UnderLip,
@@ -1139,6 +1142,11 @@ namespace PirateGame.Shipwright
             {
                 temporaryRight=true;
                 temporaryLeft=Lookout(authored ? Motion.Crouch : Gait.Crouch);
+            }
+            else if(carrying)
+            {
+                temporaryRight=true;
+                PoseTool(authored ? Motion.Crouch : Gait.Crouch);
             }
             if(!authored && gun && seated>0 && braceWeight<=0) FinishShoulder();
             if(authored && Motion.DrawingSteel) Motion.PassGuard();

@@ -35,7 +35,13 @@ Select an item and press a matching number to assign it. On deck, press the numb
 
 [Starting equipment](equipment.png) · [Holster and spare pistols in the pack](holster-off.png) · [Hotbar on deck](equipment-bar.png)
 
-Press **1** to hold the spyglass in your right hand. Your crewmates can see it there before you raise it and after you lower it. Hold **right click** to [raise it to your eye](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it back into view. Press **1** again to put it away. The lantern lights the deck and the compass gives your bearing.
+Press **1** to hold the spyglass in your right hand. Your crewmates can see it there before you raise it and after you lower it. Hold **right click** to [raise it to your eye](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it back into view. Press **1** again to put it away.
+
+Press **2** to carry the lit lantern. To equip the hammer, press **I**, select the hammer in your pack and press **1** or **2**. Close the inventory and press that number to draw it. Press the same number again to put it away. You and other players can see both tools in hand, including the lantern’s moving light. The hammer takes one pack space at the start of a voyage. The compass gives your bearing.
+
+You can still hold **E** on a breach to repair it with any item selected. The working hands take over during a repair or while bailing with **Q**. Your selected tool returns when the work ends.
+
+For a multiplayer check, run a fresh server and two graphical clients with `-heldToolTest`. Look for `Network held tool test passed` on both clients. Compare `Lantern.png` and `Hammer.png` in each client’s Builds directory. Run `-solo -damageTest` to check the handoff during repairs and bailing.
 
 With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 

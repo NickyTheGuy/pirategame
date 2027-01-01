@@ -17,7 +17,7 @@ namespace PirateGame
         static bool LegacyServer => Array.Exists(Environment.GetCommandLineArgs(),a=>a is
             "-gunCrewNet" or "-coverTest" or "-anchorTest" or "-boardingTest" or "-broadsideTest" or "-cannonTest" or "-clothingTest" or
             "-crewTest" or "-crouchTest" or "-cutlassTest" or "-damageTest" or "-repairPreview" or "-deliveryTest" or
-            "-fleetTest" or "-healthTest" or "-helmTest" or "-inventoryTest" or "-lootTest" or
+            "-fleetTest" or "-healthTest" or "-heldToolTest" or "-helmTest" or "-inventoryTest" or "-lootTest" or
             "-musketTest" or "-pairedBoardingTest" or "-patrolTest" or "-pistolTest" or "-reviveTest" or
             "-rifleFireTest" or "-riflemanTest" or "-sailTest" or "-soloBoardingTest" or "-splinterTest" or "-spyglassTest" or
             "-sprintTest" or "-strapTest" or "-walkTest" or "-wardrobeTest" or "-warshipTest" or "-windTest");
@@ -97,6 +97,8 @@ namespace PirateGame
                 var p=pair.Value;
                 var health=p.Health;
                 Respawn(pair.Key,p);
+                // Clients stow all equipment when they reset their inventory on the new ship.
+                SelectFirearm(p,-1);
                 p.Health=health;
             }
         }
@@ -184,7 +186,7 @@ namespace PirateGame
             internal int Tier;
             internal float At;
             internal PlankDamage Planks;
-            internal readonly List<PirateModel> Players=new();
+            internal readonly List<(PirateModel Model,Item Tool)> Players=new();
             internal void SetHull(int tier,Transform parent,DeckView view)
             {
                 Tier=tier;
@@ -245,6 +247,8 @@ namespace PirateGame
                 w.WriteValueSafe(pair.Value.Pose.Yaw);
             }
             WriteCanvas(w);
+            // Nearby crews see the carried item, without receiving a bag or combat state.
+            foreach(var pair in crew) w.WriteValueSafe(PresentedWeapon(pair.Key,pair.Value).Tool);
             viewer.ToCrew(Nearby,w,NetworkDelivery.UnreliableSequenced);
             viewer.UpdateNeighbour(owner,PirateTier,Hull);
         }
@@ -271,14 +275,21 @@ namespace PirateGame
                 r.ReadValueSafe(out ulong who);
                 r.ReadValueSafe(out Vector3 at);
                 r.ReadValueSafe(out float yaw);
-                if(n.Players.Count<=i) n.Players.Add(new PirateModel(PirateModel.Player,n.Root,(int)who));
-                var model=n.Players[i];
+                if(n.Players.Count<=i) n.Players.Add((new PirateModel(PirateModel.Player,n.Root,(int)who),Item.Empty));
+                var model=n.Players[i].Model;
                 model.Root.gameObject.SetActive(true);
                 model.Root.SetLocalPositionAndRotation(at,Quaternion.Euler(0,yaw,0));
                 model.MovePlayer(Vector3.zero,false);
             }
-            for(int i=count;i<n.Players.Count;i++) n.Players[i].Root.gameObject.SetActive(false);
+            for(int i=count;i<n.Players.Count;i++) n.Players[i].Model.Root.gameObject.SetActive(false);
             n.ReceiveCanvas(r);
+            bool hasTools=r.TryBeginRead(count);
+            for(int i=0;i<count;i++)
+            {
+                Item tool=Item.Empty;
+                if(hasTools) r.ReadValueSafe(out tool);
+                n.Players[i]=(n.Players[i].Model,tool);
+            }
         }
 
         internal void ShowCompany(FleetWater water,SurfaceWaves waves,Transform viewer)
@@ -299,6 +310,13 @@ namespace PirateGame
                 var local=Sea.ToDeck(frame.Origin);
                 var rotation=Quaternion.Inverse(Sea.Rotation)*frame.Rotation;
                 n.Root.SetPositionAndRotation(local,rotation);
+                // The simplified crew holds its pose between position updates.
+                foreach(var (model,tool) in n.Players)
+                {
+                    if(!model.Root.gameObject.activeSelf || !model.Wardrobe) continue;
+                    model.Wardrobe.CarryTool(tool);
+                    model.Wardrobe.Spyglass(tool==Item.Spyglass,false,0);
+                }
                 n.Trim(Sea.Time,frame.Rotation,ship.Speed,local.sqrMagnitude);
                 if(neighbourScars.TryGetValue(pair.Key,out var scar) && scar.Code==n.Tier)
                 {
