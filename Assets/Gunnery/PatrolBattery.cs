@@ -222,6 +222,7 @@ namespace PirateGame.Gunnery
                 state.Normal = cycle.Contact.Normal;
                 if (impact == GunCycle.Impact.Character) deck.HitSailor(cycle.Contact);
                 if (impact == GunCycle.Impact.Canvas) hull.Tear(cycle.Contact);
+                if (impact == GunCycle.Impact.Spar) hull.HitMast(cycle.Contact);
                 if (impact == GunCycle.Impact.Wood)
                 {
                     var p = cycle.Contact.Mark.Point;

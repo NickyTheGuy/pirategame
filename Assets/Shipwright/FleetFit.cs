@@ -8,6 +8,7 @@ namespace PirateGame.Shipwright
     {
         internal readonly PirateHull Hull;
         internal uint BrokenStores;
+        internal MastState Masts;
         internal readonly Part[] Parts;
         internal readonly PatrolBrig.Sail[] Damage=new PatrolBrig.Sail[2];
         internal readonly Vector3[,] Tears=new Vector3[2,4];
@@ -32,7 +33,8 @@ namespace PirateGame.Shipwright
             {
                 float speed=0;
                 for(int i=0;i<2;i++)
-                    if(Sail(i)!=Part.Empty) speed+=Damage[i].Health*.005f*(1+(Refit.Info(Sail(i)).Speed-20)*.01f);
+                    if(Sail(i)!=Part.Empty) speed+=Damage[i].Health*.005f*
+                        (1+(Refit.Info(Sail(i)).Speed-20)*.01f)*Masts.Drive(FleetWater.Player(Hull.tier),i==1,true);
                 return speed;
             }
         }

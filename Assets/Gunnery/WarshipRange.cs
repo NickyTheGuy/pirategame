@@ -85,13 +85,36 @@ namespace PirateGame.Gunnery
             var plan=Brigs[i].Plan;
             // Original brigs have individually recut collision panels.
             return TimberTrace.Trace(geometry,TargetLayers(i),from,direction,distance,radius,
-                plan==null ? null : Timber(i),plan,timberSurface[i],out hit,plan==null ? null : this,i);
+                plan==null ? null : Timber(i),plan,timberSurface[i],out hit,this,i);
         }
 
         bool ICanvasGaps.OpenSheet(int i,Collider face,Vector3 p,float radius)
         {
             ref var ship=ref Brigs[i];
-            if(ship.Aft.Hits+ship.Fore.Hits==0 || !panels.TryGetValue(face,out int panel)) return false;
+            bool canvas=panels.TryGetValue(face,out int panel);
+            // One baked surface can carry multiple masts. Filter the actual
+            // ship's lost spars, never disable its sister's shared mesh.
+            if(ship.Masts.Broken && p.y>MastState.Hinge && !hull.Contains(face))
+            {
+                int slice=FleetWater.Navy(ship);
+                if(ship.Plan==null)
+                {
+                    if(canvas) return !ship.Supported(panel);
+                    string part=face.name;
+                    if(part.StartsWith("Bowsprit") || part.StartsWith("Spritsail")) return false;
+                    int side=part.StartsWith("Fore") ? 1 : part.StartsWith("Main") ? 0 : MastState.Nearest(slice,p);
+                    return ship.Masts.Hits(side)==2;
+                }
+                var station=p;
+                if(ship.ShipTier>=4)
+                {
+                    float yaw=ship.ShipTier switch {4=>.407f,5=>.417f,6=>.45f,7=>.49f,8=>.432f,_=>.5f};
+                    station.z+=p.x*Mathf.Tan(yaw);
+                }
+                if(ship.Masts.Hits(MastState.Nearest(slice,station))==2) return true;
+
+            }
+            if(ship.Plan==null || !canvas || ship.Aft.Hits+ship.Fore.Hits==0) return false;
             var sail=ship.Cloth(panel);
             for(int k=0;k<sail.Hits;k++)
                 if(TornCanvas.Clear(p,TornCanvas.Point(sail.Wound(k)),TornCanvas.Naval,radius)) return true;

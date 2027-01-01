@@ -18,10 +18,7 @@ namespace PirateGame.Gunnery
             public PatrolTrucks trucks, tackles;
             public Light flash;
             public CannonAudio.Gun sound;
-            public GunEffects effects, skipSpray, graze;
-            public HullDamage following;
-            public Vector3 previous;
-            public bool glanced;
+            public GunEffects effects, skipSpray;
             public uint shot, impact, skip, turn;
             public WarshipPlan plan;
             public bool used;
@@ -53,6 +50,7 @@ namespace PirateGame.Gunnery
             internal readonly MeshRenderer[] whole = new MeshRenderer[6], torn = new MeshRenderer[6];
             internal PlankDamage planks;
             internal SparDamage scars;
+            internal ClassicMasts masts;
         }
 
         // Each ship has its own cloth and scratch arrays. Run the same solver
@@ -452,6 +450,7 @@ namespace PirateGame.Gunnery
                 var station=patrol[i]=PatrolMount(target.ship,model,i);
                 station.rack=station.classic=rack;
             }
+            target.masts=new ClassicMasts(target.classic,index/2);
             patrolFittings.Fit(model,target.details);
             target.planks = new PlankDamage(target.ship, view.Finish);
             target.classicStores=deckStores.Live(target.classic,"B"+(tier+1));
@@ -557,7 +556,11 @@ namespace PirateGame.Gunnery
 
         void DrawTargets()
         {
-            if(localScars)localScars.Follow(PirateHull,session.Hull,0,session.PirateTier);
+            if(localScars)
+            {
+                localScars.Follow(PirateHull,session.Hull,0,session.PirateTier);
+                localScars.gameObject.SetActive(!session.Range.JackalHull.Masts.Damaged);
+            }
             deckView.BeginWatchFrame();
             var sea = session.Sea;
             var cameraPosition = eyes.transform.position;
@@ -572,7 +575,11 @@ namespace PirateGame.Gunnery
                 bool visible = session.ShowingDeck && state.Visible(sea.Time) && pos.sqrMagnitude < 400*400;
                 if(b.next!=null || session.Range.Upcoming(i)!=null)
                     PrepareWatch(b,i,state.Plan,state.Visible(sea.Time));
-                if(b.scars)b.scars.Follow(b.ship,session.Range.Timber(i),state.Generation,state.Code);
+                if(b.scars)
+                {
+                    b.scars.Follow(b.ship,session.Range.Timber(i),state.Generation,state.Code);
+                    b.scars.gameObject.SetActive(!state.Masts.Broken);
+                }
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
                 if (!visible) continue;
                 var fitted=session.Range.Ships[i];
@@ -628,6 +635,7 @@ namespace PirateGame.Gunnery
                 float distance = Vector3.Distance(cameraPosition,pos);
                 float detailRange = distance * scale;
                 fitted?.Draw(state,detailRange,session.Range.Timber(i),session.Range.Skin(i));
+                fitted?.Rig.ShowMasts(FleetWater.Navy(state),state.Masts,false,sea.Time);
                 if(fitted==null || detailRange<240)
                 {
                     b.flags.Start(b,sea.Time,pose.rotation,state.Speed,detailRange);
@@ -751,6 +759,7 @@ namespace PirateGame.Gunnery
                     if (b.lines[p]!=null)
                         foreach (var line in b.lines[p]) line.enabled=state.Cloth(p).Hits<3;
                 }
+                b.masts.Show(state.Masts,sea.Time);
                 b.planks.Sync(state,session.Range.Timber(i));
             }
             if(session.Playing && session.DeckReady) DrawStores(deckView.ActiveStores,session.Range.JackalHull.BrokenStores);
@@ -1097,6 +1106,9 @@ namespace PirateGame.Gunnery
             if(hit.Grain==Vector3.zero || hit.Normal==Vector3.zero)return false;
             int slot=hit.Slot;
             var range=session.Range;
+            // The moving mast carries its own fracture. A fixed decal here
+            // would remain in midair after the mast tips or is straightened.
+            if(slot<0 ? range.JackalHull.Masts.Damaged : range.Brigs[slot].Masts.Broken) return false;
             var from=hit.Point+hit.Normal*.26f;
             RaycastHit timber=default;
             if(hit.Radius<=0)
@@ -1120,29 +1132,6 @@ namespace PirateGame.Gunnery
             return b.scars.Cut(hit,timber);
         }
 
-        void SkimRig(Mount gun,in GunBattery.State state)
-        {
-            var sea=session.Sea;
-            if(state.Shot==0 || gun.glanced || session.OnJackal ||
-                (!state.Flying && (state.Impact==GunCycle.Impact.None || sea.Time-state.ImpactTime>.4f)))
-            {
-                gun.following=null;
-                return;
-            }
-
-            var at=sea.ToDeck(state.Position);
-            if(gun.following==session.Hull &&
-                SparStrike.MastGraze(session.PirateTier,gun.previous,at,out var hit))
-            {
-                gun.glanced=true;
-                if(!gun.graze)gun.graze=Node(transform,"Splintering mast").gameObject.AddComponent<GunEffects>();
-                gun.graze.Graze(sea,hit,state.Velocity);
-                Score(hit);
-            }
-            gun.following=state.Flying ? session.Hull : null;
-            gun.previous=at;
-        }
-
         void DrawShot(Mount gun, GunBattery.State state, float reload, float reach,int index,bool british)
         {
             // Once fired, finish the original smoke, splashes and sound even
@@ -1157,8 +1146,6 @@ namespace PirateGame.Gunnery
             if (gun.shot != state.Shot)
             {
                 gun.shot = state.Shot;
-                gun.following=null;
-                gun.glanced=false;
                 gun.sound??=new CannonAudio.Gun(sounds,gun.bed,gun.carriage);
                 gun.sound.Begin(Vector3.Distance(eyes.transform.position,gun.bed.position),
                     state.Shot,index,state.Remaining>reload-.35f);
@@ -1174,8 +1161,6 @@ namespace PirateGame.Gunnery
                     {
                         var brig=session.Range.Brigs[2*PatrolBattery.Tier(index)+1];
                         motion=Quaternion.Euler(0,brig.Heading,0)*Vector3.forward*brig.Speed;
-                        gun.following=session.Hull;
-                        gun.previous=muzzle;
                     }
                     gun.effects.CannonShot(muzzle,bore,motion,sea,british ? index+GunBattery.Count : index,deckView);
                     gun.flash.transform.position=muzzle+bore*.15f;
@@ -1195,11 +1180,6 @@ namespace PirateGame.Gunnery
                 }
             }
             if (gun.skipSpray) gun.skipSpray.Draw(eyes.transform, session.Sea);
-            if(british)
-            {
-                SkimRig(gun,state);
-                if(gun.graze)gun.graze.Draw(eyes.transform,session.Sea);
-            }
             if (state.Impact != GunCycle.Impact.None && gun.impact != state.Shot)
             {
                 gun.impact = state.Shot;
@@ -1396,6 +1376,7 @@ namespace PirateGame.Gunnery
             foreach (var brig in brigs)
                 if (brig != null)
                 {
+                    brig.masts?.Close();
                     brig.flags.Close();
                     brig.ensign?.Close();
                     brig.anchors?.Close();

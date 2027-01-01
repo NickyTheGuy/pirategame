@@ -12,6 +12,7 @@ namespace PirateGame
         // No cargo, fittings inventory or crew orders leave their own deck.
         void WriteCanvas(FastBufferWriter packet)
         {
+            packet.WriteValueSafe(target.Masts);
             for(int i=0;i<2;i++)
             {
                 var sheet=target.State(i);
@@ -24,6 +25,8 @@ namespace PirateGame
         sealed partial class Neighbour
         {
             internal FleetFit fit;
+            MastState masts;
+            internal ClassicMasts jackalRig;
             internal sealed class Sheet
             {
                 internal Transform fold;
@@ -72,6 +75,7 @@ namespace PirateGame
 
             internal void ReceiveCanvas(FastBufferReader r)
             {
+                r.ReadValueSafe(out masts);
                 bool dress=false;
                 for(int i=0;i<2;i++)
                 {
@@ -112,11 +116,13 @@ namespace PirateGame
             {
                 if(Model!=null)
                 {
+                    Model.Rig.ShowMasts(FleetWater.Player(Tier),masts,true,time);
                     Model.Rig.SetSail(State.Canvas,time,rotation,speed);
                     if(rangeSquared<165*165) Model.Rig.Wave(time,rotation,speed,Mathf.Sqrt(rangeSquared));
                 }
                 else
                 {
+                    jackalRig.Show(masts,time);
                     var wind=Quaternion.Inverse(rotation)*SeaWind.Current.Velocity-Vector3.forward*speed;
                     foreach(var sheet in panels)
                         sheet.load.Show(sheet.reef,sheet.fold,sheet.whole,sheet.tatters,clothBlock,time,

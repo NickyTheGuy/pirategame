@@ -531,6 +531,19 @@ namespace PirateGame
                                 p+new Vector3(4,1.1f,-.87f),p,33,null,slot);
                         }
                     }
+                    int poles=FleetSpars.On(FleetWater.Navy(Range.Brigs[slot])).Length;
+                    for(int j=0;j<poles;j++)
+                    {
+                        StrikeEnemyMast(slot,j);
+                        StrikeEnemyMast(slot,j);
+                    }
+                    Verify(Range.Brigs[slot].SpeedScale==0,"lost naval rig "+id);
+                    if(id==4 && view)
+                    {
+                        yield return new WaitForSeconds(3.6f);
+                        yield return new WaitForEndOfFrame();
+                        SailPlaytest.Picture(this,view,"PG-Test-B4Down",new(-44,11,-7),new(0,9,0),46,null,slot);
+                    }
                 }
                 TestWarshipFire(14);
                 TestWarshipFire(7);

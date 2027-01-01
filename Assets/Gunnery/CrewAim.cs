@@ -119,7 +119,7 @@ namespace PirateGame.Gunnery
                 for (int panel = 0; panel < 6; panel++)
                 {
                     var cloth = range.Canvas(panel,i);
-                    if (cloth == null || brig.Cloth(panel).Health == 0) continue;
+                    if (cloth == null || !brig.Supported(panel) || brig.Cloth(panel).Health == 0) continue;
                     foreach (var uv in ClothPoints)
                     {
                         var point = cloth.Sample(uv.x, uv.y);

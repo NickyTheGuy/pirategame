@@ -23,6 +23,10 @@ namespace PirateGame
                 Range.Watch[i][^1].Health.Damage(i+1);
             }
             Range.JackalHull.Tear(new PatrolRange.Contact { Panel=0 });
+            StrikeHomeMast(0);
+            StrikeHomeMast(0);
+            StrikeEnemyMast(0,0);
+            StrikeEnemyMast(0,0);
             // Exercise the reliable cut update beside the fleet and crew snapshots.
             HitHull(1,new Vector3(2,-1.59f,0),HullDamage.DrillDamage);
             // Let the existing server input path handle the repair.
@@ -42,6 +46,109 @@ namespace PirateGame
             view.Capture(label,width);
             eyes.fieldOfView=old;
             eyes.transform.SetPositionAndRotation(save.position,save.rotation);
+        }
+
+        void StrikeHomeMast(int index)
+        {
+            var target=Range.JackalHull;
+            var frame=AuthorityFrame;
+            target.Move(frame,frame,0);
+            var spar=FleetSpars.On(target.Slice)[index];
+            var turn=Quaternion.AngleAxis(target.Masts.Lean(index),Vector3.back);
+            for(float y=3.4f;y<8;y+=.4f)
+            {
+                var p=spar.Foot+(spar.Head-spar.Foot)*(y/spar.Head.y);
+                var hinge=Vector3.up*MastState.Hinge;
+                p=hinge+turn*(p-hinge);
+                var a=frame.ToWorld(p+Vector3.right*1.2f);
+                if(!target.Sweep(a,frame.ToWorld(p),frame.Time,frame.Time,out var hit) ||
+                    hit.Kind!=GunCycle.Impact.Spar || hit.Mast!=index+1) continue;
+                target.HitMast(hit);
+                return;
+            }
+            Verify(false,$"pirate T{PirateTier} mast contact {index}");
+        }
+
+        void StrikeEnemyMast(int slot,int index)
+        {
+            var brig=Range.Brigs[slot];
+            int slice=FleetWater.Navy(brig);
+            var spar=FleetSpars.On(slice)[index];
+            float time=AuthorityFrame.Time;
+            var pose=brig.At(time);
+            for(float y=3.4f;y<9;y+=.33f)
+            {
+                float z=slice<3 ? MastState.ClassicZ(slice,index,y) : Mathf.Lerp(spar.Foot.z,spar.Head.z,y/spar.Head.y);
+                var b=pose.position+pose.rotation*new Vector3(-.25f,y,z);
+                var a=b+pose.rotation*Vector3.right*1.6f;
+                if(!Range.Sweep(a,b,time,time,out var hit) || hit.Index!=slot ||
+                    hit.Kind!=GunCycle.Impact.Spar || MastState.Shaft(slice,hit.Mark.Point)!=index) continue;
+                int before=brig.Masts.Hits(index);
+                Range.Apply(hit);
+                Verify(Range.Brigs[slot].Masts.Hits(index)==before+1,"exactly one hit on mast");
+                if(before==1)
+                    Verify(!Range.Sweep(a,b,time,time,out var next) || next.Kind!=GunCycle.Impact.Spar ||
+                        MastState.Shaft(slice,next.Mark.Point)!=index,"clear shot through lost mast "+brig.Code);
+                return;
+            }
+            Verify(false,$"ship {brig.Code} mast contact {index}");
+        }
+
+        IEnumerator CheckMasts()
+        {
+            Range.Reset();
+            var home=Range.JackalHull;
+            var stores=Inventory.Ship(0);
+            StrikeHomeMast(0);
+            Verify(Mathf.Approximately(home.Drive,.7f),"cracked mast still drawing");
+            StrikeHomeMast(0);
+            StrikeHomeMast(0);
+            Verify(Mathf.Approximately(home.Drive,.4f) && home.Health(0)==100,"mast stays attached under fire");
+            home.Repair(stores,true,2);
+            home.Repair(stores,false,.1f);
+            Verify(home.Progress==0 && stores.SupplyCount(Item.Planks)==20,"interrupted brace");
+            if(view)
+            {
+                yield return new WaitForSeconds(.6f);
+                yield return new WaitForEndOfFrame();
+                FleetPhoto("PG-Test-Lean",Sea.ToWorld(new Vector3(-1,1.6f,-7)),
+                    Sea.ToWorld(new Vector3(.6f,5,0)),71,1920);
+            }
+            home.Repair(stores,true,4.1f);
+            Verify(home.Drive==1 && !home.Masts.Damaged && stores.SupplyCount(Item.Planks)==19 &&
+                stores.SupplyCount(Item.Linen)==20,"one plank straightens the rig");
+            for(int i=0;i<6;i+=2)
+            {
+                StrikeEnemyMast(i,0);
+                Verify(Range.Brigs[i].Supported(3) && !Range.SailsDown(i),"standing mast");
+                if(view && i==0)
+                {
+                    yield return new WaitForSeconds(.45f);
+                    yield return new WaitForEndOfFrame();
+                    FleetPhoto("PG-Test-Crack",new(-12,9,-8),new(-38,7,0),46,1920);
+                }
+                StrikeEnemyMast(i,0);
+                Verify(Range.Brigs[i].Supported(1) && !Range.Brigs[i].Supported(3) &&
+                    !Range.SailsDown(i) && Range.Brigs[i].SpeedScale<1 && Range.Brigs[i].SpeedScale>0 &&
+                    !Range.Brigs[i+1].Masts.Damaged,"independent rigs and sister ships");
+                if(view && i==0)
+                {
+                    yield return new WaitForSeconds(1.36f);
+                    yield return new WaitForEndOfFrame();
+                    FleetPhoto("PG-Test-Fall",new(-12,9,-8),new(-38,7,0),46,1920);
+                    yield return new WaitForSeconds(2.3f);
+                    yield return new WaitForEndOfFrame();
+                    FleetPhoto("PG-Test-Loss",new(-12,9,-8),new(-38,7,0),46,1920);
+                }
+                StrikeEnemyMast(i,1);
+                StrikeEnemyMast(i,1);
+                Range.MendSails(i,1000,5);
+                Verify(Range.SailsDown(i) && Range.Brigs[i].SpeedScale==0 && Range.Brigs[i].Health==100,
+                    "dismasted boarding target without hull damage");
+            }
+            Range.Reset();
+            Verify(!Range.Brigs[0].Masts.Damaged && !Range.SailsDown(0),"fresh rig");
+            Debug.Log("PG-Test mast checks passed, interrupted brace, partial drive, dismasting and reset");
         }
 
         void CheckFleet()
@@ -179,12 +286,15 @@ namespace PirateGame
                 }
                 CheckRiflemen();
                 Verify(Range.JackalHull.Health(0)==75,"player sail snapshot");
+                Verify(Range.JackalHull.Masts.Hits(0)==2 && Range.Brigs[0].Masts.Hits(0)==2 &&
+                    !Range.Brigs[0].Supported(3) && Range.Brigs[0].Supported(1),"separate broken rigs");
                 yield return new WaitForSeconds(1);
                 mendForTest=true;
                 while(Time.time<deadline && Range.JackalHull.Health(0)<100)
                     yield return null;
                 mendForTest=false;
-                Verify(Range.JackalHull.Health(0)==100 && ShipLinen==19 && ShipPlanks==20,"network repair");
+                Verify(Range.JackalHull.Health(0)==100 && !Range.JackalHull.Masts.Damaged &&
+                    ShipLinen==19 && ShipPlanks==19,"one shared brace and one linen");
                 Verify(Hull.Cuts.Count==1 && Hull.Cuts[0].Open && Hull.Leaks==1 && Hull.Water>0,
                     "mending canvas must leave the hull breach open");
                 Debug.Log("Network fleet passed");
@@ -193,6 +303,7 @@ namespace PirateGame
                 yield break;
             }
             CheckFleet();
+            yield return CheckMasts();
             yield return null;
             if(view)
             {

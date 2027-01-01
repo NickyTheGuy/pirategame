@@ -2,6 +2,8 @@
 // flag simulations supply the transforms. Colour and fabric UVs stay intact.
 CBUFFER_START(UnityPerMaterial)
     float _Distant;
+    float _MastDamage;
+    float4 _MastLines[3], _MastBends[3];
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     #define BERTH_LIGHTS
     float4 _Riders, _BerthLights[36];
@@ -269,7 +271,7 @@ float3 CanvasVertex(float3 p, float3 rest, float2 uv, float layer, int panel, fl
     return p;
 }
 
-float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
+float3 WorkRig(float3 p, float4 tag, float2 uv, float layer)
 {
     int part = (int)round(tag.x * 255);
     // Commissioned sails use the fixed rig, the player's yards can reef.
@@ -359,4 +361,57 @@ float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
         linePos.y += .055*size*arc;
     }
     return linePos;
+}
+
+// Shade the split in the original grain so it follows the damaged mast.
+// A crown of torn fibres stays visible around the dark core of the crack.
+void MastSplit(inout half3 ink,float3 p)
+{
+    UNITY_BRANCH if(_MastDamage==0 || p.y<1.55 || p.y>3.6 || abs(p.x)>.48) return;
+    [unroll] for(int i=0;i<3;i++)
+    {
+        float4 pole=_MastLines[i];
+        float2 d=p.xz-float2(0,pole.x+p.y*pole.y);
+        if(pole.w<=0 || dot(d,d)>pole.z*pole.z*1.16) continue;
+        float grain=dot(d,float2(43,61));
+        float seam=p.y-2.35+.10*sin(grain*.36)+.048*sin(grain*2.7);
+        float fibres=pow(abs(sin(grain)),8);
+        float edge=abs(seam)-(.012+.055*fibres)*pole.w;
+        half3 oak=half3(.82,.46,.20)*(.62+.30*sin(4*grain));
+        ink=lerp(ink,oak,1-smoothstep(.035,.1,edge));
+        ink*=.12+.88*smoothstep(-.008,.025,edge);
+    }
+}
+
+float3 RigVertex(float3 rest,float4 tag,float2 uv,float layer)
+{
+    int part=(int)round(tag.x*255);
+    int owner=0;
+    if(part==0 && tag.z==0) owner=(int)round(tag.w*255);
+    else if(part>=200) owner=(int)round(tag.y*255);
+    else if(part>=150)
+    {
+        int group=(int)round(tag.y*255);
+        owner=group>>1;
+        tag.y=(group&1)/255.0;
+    }
+    float3 p=WorkRig(rest,tag,uv,layer);
+    UNITY_BRANCH if(_MastDamage==0) return p;
+    // Hand-built jaws and cleats are added after the original mesh is
+    // decoded. They sit tight against the mast at the yard's centre.
+    if(owner==0 && rest.y>6 && abs(rest.x)<2.6)
+    {
+        [unroll] for(int i=0;i<3;i++)
+        {
+            float4 pole=_MastLines[i];
+            if(i<_MastDamage && abs(rest.z-pole.x-rest.y*pole.y)<2.5) owner=i+1;
+        }
+    }
+    if(owner==0) return p;
+    float4 turn=_MastBends[owner-1];
+    if(turn.w<0) return 0;
+    float rise=p.y-2.35;
+    p.xy=float2(turn.x*p.x+turn.y*rise,turn.x*rise-turn.y*p.x);
+    p.xy+=float2(turn.z,2.35-turn.w);
+    return p;
 }
