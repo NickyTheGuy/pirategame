@@ -294,7 +294,7 @@ namespace PirateGame.Shipwright
                         u=Mathf.InverseLerp(2.76f,GunLoading.SetDown,t);
                         return cannon.Side<0 && clips[RamL] ? RamL : 56;
                     }
-                    u=Mathf.InverseLerp(GunLoading.SetDown,GunCycle.Reload,t);
+                    u=Mathf.InverseLerp(GunLoading.SetDown,GunLoading.End,t);
                     return cannon.Side<0 && clips[HeaveL] ? HeaveL : 57;
                 default:return 0;
             }

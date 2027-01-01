@@ -241,6 +241,13 @@ namespace PirateGame.Gunnery
         internal bool GuideVisible => guide.gameObject.activeSelf;
         internal void HideSightForCapture() => reticle.gameObject.SetActive(false);
         internal void RestoreSight() => reticle.gameObject.SetActive(true);
+        internal bool LightingSight=>sightMatch?.Visible==true;
+        internal float VentGap(int gun,JackalRig operatorRig=null,bool pirate=true)
+        {
+            var flash=(pirate ? mounts : patrol)[gun].effects;
+            var tip=operatorRig ? operatorRig.MatchTip : sightMatch.Tip;
+            return Vector3.Distance(session.Sea.ToWorld(tip),flash.Vent);
+        }
         internal bool RammerVisible(int gun) => mounts[gun].rack.Staff.gameObject.activeInHierarchy;
         internal bool RammerParked(int gun) => mounts[gun].rack.Parked;
         internal RammerRack RammerAt(int gun,bool pirate) => (pirate ? mounts : patrol)[gun].rack;
@@ -932,6 +939,7 @@ namespace PirateGame.Gunnery
 
         void ChangeView(int held)
         {
+            sightMatch?.Hide();
             if (selected >= 0 && eyes)
             {
                 eyes.fieldOfView = session ? session.Options.Fov : walkFov;
@@ -1270,7 +1278,7 @@ namespace PirateGame.Gunnery
             float travel, yaw;
             // If an order releases the hire, let the carriage finish rolling out.
             if(staffed || state.Owner!=0 || state.Remaining<=0) gun.crewReload=staffed;
-            if(t<GunCycle.Reload && (gun.crewReload || british))
+            if(t<GunLoading.End && (gun.crewReload || british))
             {
                 var pose=new GunLoading(gun.bed.localPosition,state,reload,reach,pirate:!british);
                 yaw=pose.Traverse;
@@ -1328,13 +1336,16 @@ namespace PirateGame.Gunnery
             }
         }
 
+        Linstock sightMatch;
         const float SightFov = 43;
         void Sight(int i, GunBattery.State state)
         {
             eyes.fieldOfView = SightFov;
             var bore = session.Battery.Axis(i,state.Traverse,state.Elevation);
             var origin = session.Battery.Centre(i);
-            var camera = origin + bore * new Vector3(0,.94f,-1.38f);
+            // See the top of the breech below the sight without moving
+            // the point of aim during the lighting stroke.
+            var camera = origin + bore * new Vector3(0,.70f,-1.95f);
             // Keep the camera stable as the predicted contact moves between sail, hull and sea.
             var forward = bore * Vector3.forward;
             float range = 36f / Mathf.Abs(forward.x);
@@ -1346,6 +1357,14 @@ namespace PirateGame.Gunnery
             float kick=GunLoading.SightKick(age);
             var jolt=Quaternion.Euler(-.94f*kick,0,.17f*session.Battery.Facing(i)*kick);
             eyes.transform.SetPositionAndRotation(camera+sight*new Vector3(0,.014f*kick,-.075f*kick),sight*jolt);
+            var stroke=MatchStroke.Player(transform,session.Battery,i,state);
+            if(stroke.Weight>=MatchStroke.Closed)
+            {
+                sightMatch??=new Linstock(transform);
+                var grip=camera+bore*new Vector3(.41f,-.29f,.44f);
+                sightMatch.Pose(grip,stroke.Tip,stroke.Up,stroke.Ignition);
+            }
+            else sightMatch?.Hide();
             if (guide.gameObject.activeSelf) guide.Trajectory(session, eyes, i, state);
         }
 

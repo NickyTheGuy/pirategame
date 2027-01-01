@@ -73,7 +73,7 @@ namespace PirateGame
                             var load=new GunLoading(pivot,state,GunCycle.Reload,GunBattery.Reach);
                             var post=new Vector3(pivot.x-1.48f*GunBattery.Side(station),0,pivot.z);
                             model.Follow(new WatchPose { Action=task,Feet=post },age,1f/fps,load,k==0);
-                            if(age>=GunLoading.Lift && age<=GunLoading.SetDown)
+                            if(load.Time>=GunLoading.Lift && load.Time<=GunLoading.SetDown)
                                 Verify(model.HandsAt(100),"hold through both tamps");
                             if(k==length) model.Root.SetLocalPositionAndRotation(home,Quaternion.identity);
                         }

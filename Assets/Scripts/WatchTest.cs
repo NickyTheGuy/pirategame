@@ -24,20 +24,23 @@ namespace PirateGame
                 Transform Joint(string name) => System.Array.Find(bones,b=>b.name==name);
                 var wrists=new[]{Joint("LeftHand"),Joint("RightHand")};
                 var knuckles=new[]{Joint("LeftMiddleProximal"),Joint("RightMiddleProximal")};
+                var index=Joint("RightIndexProximal");
+                var little=Joint("RightLittleProximal");
                 var ankles=new[]{Joint("LeftFoot"),Joint("RightFoot")};
                 var spine=Joint("Spine");
                 var neck=Joint("Neck");
                 float back=0,bend=0,bootError=0;
                 float clearance=float.PositiveInfinity;
-                float palmError=0;
+                float palmError=0,underhand=1;
+                float highElbow=float.NegativeInfinity,inward=float.NegativeInfinity;
                 float peak=0;
                 float when=0;
                 foreach(var part in new[]{ Part.Light,Part.Long,Part.Heavy })
                 for(int station=0;station<4;station++)
-                for(int tick=140;tick<=398;tick+=2)
+                for(int tick=60;tick<=398;tick+=2)
                 {
-                    float duration=station%2==0 ? GunCycle.Reload : 6.4f;
-                    state.Remaining=duration*(1-tick*.02f/GunCycle.Reload);
+                    float duration=station%2==0 ? GunCycle.Reload : GunCycle.Reload*.8f;
+                    state.Remaining=duration-GunLoading.Elapsed(tick*.02f,duration);
                     var load=new GunLoading(GunBattery.Pivot(station),state,duration,
                         GunBattery.Reach*ShipFittings.BarrelScale(part).x,pirate:role!=4);
                     var post=GunBattery.Pivot(station);
@@ -53,6 +56,20 @@ namespace PirateGame
                     }
                     model.Follow(pose,0,.02f,load);
                     model.Wardrobe.Resolve();
+                    // A seated palm alone can hide an elbow through the vest
+                    // or above the shoulder. Check both sides of the moving rig.
+                    if(load.Time<=2.85f || load.Push>.999f)
+                    {
+                        var across=Vector3.ProjectOnPlane(right.parent.position-left.parent.position,transform.up).normalized;
+                        for(int i=0;i<2;i++)
+                        {
+                            var elbow=i==0 ? left : right;
+                            var upper=elbow.position-elbow.parent.position;
+                            highElbow=Mathf.Max(highElbow,Vector3.Dot(upper,transform.up));
+                            if(load.Push>.999f)
+                                inward=Mathf.Max(inward,Vector3.Dot(upper,i==0 ? across : -across));
+                        }
+                    }
                     if(load.Time>=GunLoading.Lift && load.Time<=GunLoading.SetDown || load.Push>.999f)
                     {
                         back=Mathf.Max(back,Vector3.Angle(neck.position-spine.position,model.Root.up));
@@ -70,6 +87,10 @@ namespace PirateGame
                     if(tick==150 || tick==344) Verify(model.HandsAt(GunLoading.OpenHand),"hands open beside shaft");
                     if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown) continue;
                     Verify(model.HandsAt(100),"all digits wrapped through both tamps");
+                    // Measure the skinned palm on both rails, including when
+                    // the right hand is nearest the muzzle.
+                    var normal=Vector3.Cross(knuckles[1].position-wrists[1].position,index.position-little.position);
+                    underhand=Mathf.Min(underhand,Vector3.Dot(normal.normalized,transform.up));
                     shaft.SetPositionAndRotation(transform.TransformPoint(load.Rod),transform.rotation*load.Axis);
                     float gap=model.GripError(shaft,load.Side);
                     if(load.Drive>.4f)
@@ -92,8 +113,13 @@ namespace PirateGame
                 }
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
                 Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm, worst palm gap {palmError*1000:F2} mm");
+                Debug.Log($"PG-Test minimum elbow drop {-highElbow*1000:F0} mm, peak inward reach on push {inward*1000:F0} mm");
                 Debug.Log($"PG-Test peak working lean {back:F1} degrees, wrist bend {bend:F1} degrees");
                 Debug.Log($"PG-Test worst ankle height error during tamps {bootError*1000:F1} mm");
+                Debug.Log($"PG-Test minimum right palm lift {Mathf.Asin(underhand)*Mathf.Rad2Deg:F1} degrees");
+                Verify(underhand>0,"right palm under the rammer throughout the lift, both tamps and withdrawal");
+                Verify(highElbow<0,"elbows below the shoulders through pickup, release and push");
+                Verify(inward<.09f,"elbows within one cuff width of the outside of the vest on the push");
                 Verify(bootError<.04f,"gunner keeps both boots planted during both tamps");
                 Verify(back<48 && bend<48,"gunner braces with back and wrists in line");
                 Verify(palmError<.015f,"both palms on the carriage during runout");
@@ -208,13 +234,13 @@ namespace PirateGame
             Range.PassShot(near+brig.rotation*Vector3.right*5,near,AuthorityFrame.Time,CrewReaction.Sound.SmallArm);
             Verify(british[2].Reaction.Active && !Range.Watch[4][2].Reaction.Active,
                 "near miss only alerts the close watch");
-            Verify(Battery.ReloadTime==8 && Mathf.Abs(GunLoading.Clock(3.2f,6.4f)-4)<.001f,
-                "powder room reload phase");
-            foreach(float duration in new[]{GunCycle.Reload,6.4f})
+            Verify(Battery.ReloadTime==12 && Mathf.Abs(GunLoading.Elapsed(GunLoading.End,9.6f)-9.6f)<.001f,
+                "standard and powder room reload duration");
+            foreach(float duration in new[]{GunCycle.Reload,9.6f})
             {
                 float Depth(float at)
                 {
-                    var gun=new GunBattery.State { Remaining=duration*(1-at/GunCycle.Reload) };
+                    var gun=new GunBattery.State { Remaining=duration-GunLoading.Elapsed(at,duration) };
                     var load=new GunLoading(GunBattery.Pivot(0),gun,duration,GunBattery.Reach);
                     return load.Rod.x;
                 }
@@ -359,8 +385,8 @@ namespace PirateGame
                 if(hand.Action==TaskAtSea.Gun && hand.Gun>=0)
                 {
                     float left=Enemy.Guns[hand.Gun].Remaining;
-                    float age=GunCycle.Reload-left;
-                    float drawn=GunCycle.Reload-DisplayGun(hand.Gun,true).Remaining;
+                    float age=GunLoading.Clock(left,GunCycle.Reload);
+                    float drawn=GunLoading.Clock(DisplayGun(hand.Gun,true).Remaining,GunCycle.Reload);
                     Verify(Mathf.Abs(drawn-age)<=1f/60,"British rammer display within one frame");
                     if(view && drawn>=GunLoading.Lift && drawn<=GunLoading.SetDown)
                     {

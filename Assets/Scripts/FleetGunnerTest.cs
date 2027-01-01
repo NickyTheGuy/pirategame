@@ -90,7 +90,8 @@ namespace PirateGame
             {
                 for(int k=0;k<=80;k++)
                 {
-                    var shot=new GunBattery.State { Remaining=GunCycle.Reload*(1-k/80f),Elevation=4 };
+                    float elapsed=GunLoading.Elapsed(GunLoading.End*k/80f,GunCycle.Reload);
+                    var shot=new GunBattery.State { Remaining=GunCycle.Reload-elapsed,Elevation=4 };
                     var feet=GunLoading.Naval(p.guns[port],shot).Feet(p.working[port]);
                     foreach(var man in p.posts)
                     {
@@ -134,7 +135,7 @@ namespace PirateGame
             // Hold the gun at a specific phase while orders evolve. The
             // crew must not leave the push even once the far side wins.
             int active=PatrolBattery.Start(lane)+(PatrolBattery.Start(lane+1)-PatrolBattery.Start(lane))/2;
-            Enemy.Guns[active].Remaining=1;
+            Enemy.Guns[active].Remaining=GunCycle.Reload-GunLoading.Elapsed(7,GunCycle.Reload);
             ship.Ship.Position=Range.Brigs[slot].Position-Vector2.right*38;
             void Survey(int ticks)
             {
@@ -148,7 +149,7 @@ namespace PirateGame
             Verify(Range.AtGun(active,Enemy),"finish the push after a turn");
             ship.Ship.Position+=Vector2.right*76;
             Survey(60);
-            Enemy.Guns[active].Remaining=6;
+            Enemy.Guns[active].Remaining=GunCycle.Reload-GunLoading.Elapsed(2,GunCycle.Reload);
             ship.Ship.Position-=Vector2.right*76;
             Survey(21);
             Verify(Range.AtGun(active,Enemy),"brief reverse bearing");
@@ -209,17 +210,24 @@ namespace PirateGame
                     team[worker].Action=TaskAtSea.Gun;
                     team[worker].Gun=(sbyte)index;
                 }
-                float gap=0,press=0;
+                float gap=0,press=0,vent=0;
                 bool pushed=false;
                 Transform originalStaff=null;
                 int samples=0;
-                for(int k=-16;k<=198;k++)
+                float duration=pirate ? Battery.ReloadTime : GunCycle.Reload;
+                // Keep the original pose numbers on the stills while recording at 24 fps.
+                var stills=new System.Collections.Generic.Dictionary<int,int>();
+                foreach(int pose in new[]{0,1,6,53,105,150,168,178,191})
+                    stills.Add(Mathf.RoundToInt(GunLoading.Elapsed(pose/24f,duration)*24),pose);
+                if(ropes || footwork) stills.Add(-1,-1);
+                int last=Mathf.CeilToInt(duration*24)+6;
+                for(int k=-16;k<=last;k++)
                 {
                     float t=k/24f;
-                    bool save=((ropes || footwork) && k==-1) || k==6 || k==53 || k==105 || k==150 || k==168 || k==178 || k==191;
+                    bool save=stills.TryGetValue(k,out int poseFrame);
                     bool record=film && (code==19 || code==(ropes ? 11 : 0));
                     if(!footwork && !record && k>=0 && !save && k%5!=0) continue;
-                    state.Remaining=k<0 ? 0 : Mathf.Max(0,GunCycle.Reload-t);
+                    state.Remaining=k<0 ? 0 : Mathf.Max(0,duration-t);
                     state.Shot=k<0 ? 0u : 1u;
                     if(pirate) Battery.Guns[index]=state;
                     else Enemy.Guns[index]=state;
@@ -227,13 +235,21 @@ namespace PirateGame
                     var model=pirate ? displayHands.Body(0) : guns.WatchModel(slot,worker);
                     Verify(model!=null,"visible loader "+code);
                     var load=pirate ? GunLoading.Jackal(Battery,index) : Range.Loading(Enemy,index);
+                    var rig=model.Wardrobe;
+                    if(k==-1 || k==0 || k==1)
+                    {
+                        Verify(rig.MatchVisible,"lit linstock at the working gun "+code);
+                        if(k>=0) vent=Mathf.Max(vent,guns.VentGap(index,rig,pirate));
+                    }
+                    if(load.Time>.6f && load.Time<7.9f)
+                        Verify(!rig.MatchVisible,"linstock put away for reloading "+code);
                     var staff=guns.RammerAt(index,pirate);
                     Verify(staff!=null && staff.Staff.gameObject.activeInHierarchy,"visible staff throughout reload "+code);
                     if(k==-16) originalStaff=staff.Staff;
                     Verify(originalStaff==staff.Staff,"same staff lifts and returns "+code);
-                    if(t<GunLoading.Lift || t>GunLoading.SetDown)
+                    if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown)
                         Verify(staff.Parked,"staff in chocks while hands are free "+code);
-                    if(t>=GunLoading.Lift && t<=GunLoading.SetDown)
+                    else
                     {
                         samples++;
                         gap=Mathf.Max(gap,guns.GripError(index,pirate ? model : null));
@@ -263,17 +279,19 @@ namespace PirateGame
                         {
                             if(!pirate) eye=pivot+bed*new Vector3(-side*1.43f,2.44f,-2.89f);
                             aim=pivot+bed*new Vector3(side*.56f,-.16f,-1.09f);
-                            if(k>=156)
+                            if(k>=0 && load.Time>=GunLoading.SetDown)
                             {
                                 eye=pivot+bed*new Vector3(side*1.32f,1.09f,.17f-load.Recoil);
                                 aim=pivot+bed*new Vector3(side*.37f,-.20f,-.72f-load.Recoil);
                             }
                             if(g.bow) eye+=bed*Vector3.up;
                         }
-                        if(save) CrewPlaytest.Picture(view,$"PG-Test-Gun{code}-{k}",Here(eye),Here(aim),1600);
+                        if(save) CrewPlaytest.Picture(view,$"PG-Test-Gun{code}-{poseFrame}",Here(eye),Here(aim),1600);
                         if(record) CrewPlaytest.Picture(view,$"Drill/Deck{frame++:0000}",Here(eye),Here(aim));
                     }
                 }
+                Debug.Log($"PG-Test gun {code} match to vent {vent*1000:F2} mm");
+                Verify(vent<.003f,"burning end contacts the touch hole "+code);
                 Debug.Log($"PG-Test gun study {code} staff {gap*1000:F2} mm across {samples} samples, push {press*1000:F2} mm");
                 Verify(gap<.015f && press<.015f && samples>0 && pushed,"hands at both tools "+code);
                 if(footwork && (pirate || code==19))
@@ -285,7 +303,7 @@ namespace PirateGame
                     float min=float.MaxValue;
                     for(int k=-12;k<48;k++)
                     {
-                        state.Remaining=GunCycle.Reload-2.65f;
+                        state.Remaining=duration-GunLoading.Elapsed(2.65f,duration);
                         var step=Vector3.right*Mathf.Min(pirate ? .94f : 4.2f,Mathf.Max(k,0)*CrewWatch.SprintSpeed/24);
                         if(pirate)
                         {

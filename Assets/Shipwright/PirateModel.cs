@@ -509,7 +509,7 @@ namespace PirateGame.Shipwright
             heldSeconds=0;
             boardingTake=target.Take;
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
-            bool standby=working && load.Time>=GunCycle.Reload;
+            bool standby=working && load.Time>=GunLoading.End;
             AtEase((standby || target.Action==TaskAtSea.Ready) && !target.Reaction.Active && !target.Health.Disabled &&
                 flinch==Vector3.zero && target.Aid.Target==0 && target.Lowered==0 && gettingUp<=0 &&
                 (firedAt<=0 || time-firedAt>DeckSession.ReloadTime(weapon)),time,dt,weapon,range,ship,
@@ -933,7 +933,7 @@ namespace PirateGame.Shipwright
             if(uniform) BeginWatchPose(weapon);
             shortGrip=0;
             bool working=action==TaskAtSea.Gun && load.Side!=0;
-            float reload=working ? load.Time : GunCycle.Reload;
+            float reload=working ? load.Time : GunLoading.End;
             bool resting=!armed && (!uniform || weapon==Item.Empty) && (action==TaskAtSea.Ready || action==TaskAtSea.Walk) &&
                 !(stain && stain.gameObject.activeSelf) && !alert.Active;
             bool onWatch=!uniform && resting && role is PatrolGunner or Captain or Carpenter;
@@ -1081,7 +1081,7 @@ namespace PirateGame.Shipwright
                 lead-=.078f*bail+.05f*repair;
                 feet.Shift(shift);
             }
-            bool waiting=working && reload>=GunCycle.Reload;
+            bool waiting=working && reload>=GunLoading.End;
             float atRest=working ? gun*(1-Ramp(0,.13f)+Ramp(7.83f,8)) : 0;
             bool watching=(waiting || uniform && action is TaskAtSea.Ready or TaskAtSea.Walk) && !alert.Active;
             if(watching && action!=TaskAtSea.Walk)

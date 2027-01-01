@@ -16,13 +16,23 @@ namespace PirateGame.Gunnery
             limits.Aim(-Vector2.one, 10);
             Require(limits.Traverse == -27 && limits.Elevation == GunCycle.MinElevation, "Lower aim limits");
 
-            foreach (var ticks in new[] { 400, 320 })
+            foreach (var ticks in new[] { 600, 480 })
             {
-                var timer = new GunCycle { Remaining = ticks == 400 ? GunCycle.Reload : GunCycle.Reload*.8f };
+                float duration=ticks==600 ? GunCycle.Reload : GunCycle.Reload*.8f;
+                var timer = new GunCycle { Remaining = duration };
+                Require(Mathf.Abs(GunLoading.Clock(duration-.24f,duration)-.24f)<.0001f,"Recoil keeps its timing");
+                for(int i=0;i<=400;i++)
+                {
+                    float pose=i*.02f;
+                    float left=duration-GunLoading.Elapsed(pose,duration);
+                    Require(Mathf.Abs(GunLoading.Clock(left,duration)-pose)<.0001f,"Reload cue matches its pose");
+                }
                 for (int step=1; step<ticks; step++) timer.Step(.02f);
-                Require(!timer.Ready,"Locked until final reload tick");
+                Require(!timer.Ready && GunLoading.Clock(timer.Remaining,duration)<GunLoading.End,
+                    "Locked and still running out until final reload tick");
                 timer.Step(.02f);
-                Require(timer.Ready,"Reload ends exactly on the final tick");
+                Require(timer.Ready && GunLoading.Clock(timer.Remaining,duration)==GunLoading.End,
+                    "Reload ends exactly on the final tick");
             }
 
             foreach (float elevation in new[] { GunCycle.MinElevation, 0f, 10.25f, 22f, GunCycle.MaxElevation })
@@ -109,7 +119,7 @@ namespace PirateGame.Gunnery
                 Require(Mathf.Abs(Travel(2)-Travel(GunLoading.SetDown))<.001f,"Carriage still during loading");
                 if(crew) Require(Mathf.Abs(Travel(GunLoading.Lift)-reach-.24f)<.001f,"Working muzzle");
                 Require(Travel(7)>Travel(7.5f) && Travel(7.5f)>Travel(7.78f),"Haul out");
-                Require(Travel(GunCycle.Reload)==0 && Mathf.Abs(GunLoading.PitchKick(GunCycle.Reload))<.001f,
+                Require(Travel(GunLoading.End)==0 && Mathf.Abs(GunLoading.PitchKick(GunLoading.End))<.001f,
                     "Back on aim at readiness");
             }
         }
@@ -280,7 +290,7 @@ namespace PirateGame.Gunnery
             aim.Turn = gun.Turn;
             aim.Traverse = 0;
             Require(battery.Apply(2, feet, aim), "New gunner can aim before reload ends");
-            Require(reload==8f,"Eight second base reload");
+            Require(reload==12f,"Twelve second base reload");
             battery.Step(reload-4.125f);
             Require(!gun.Ready,"Reload still in progress");
             battery.Step(.125f);

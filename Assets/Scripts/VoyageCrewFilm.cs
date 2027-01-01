@@ -281,7 +281,7 @@ namespace PirateGame
                     var aim=Watch.Poses[0].Feet+Vector3.up;
                     FilmLook(aim);
                     int post=-1,first=-1,last=-1,firstPost=-1;
-                    yield return shoot(932,f=>
+                    yield return shoot(452+Mathf.CeilToInt(Battery.ReloadTime*60),f=>
                     {
                         if(f==27) GiveOrder(CrewAction.Fire,Watch.Poses[0].Recruit);
                         int held=Battery.Held(CrewWatch.Id(0));
@@ -421,6 +421,17 @@ namespace PirateGame
             }
             if(filmBelow>=0)
                 shot=shot switch { "Rings"=>"Berth","Cradle"=>"Shelf","Coffer"=>"Locker",_=>shot };
+            // The camera keys were authored at 60 fps with the first shot at frame 111.
+            if(shot is "Starboard" or "Battery" or "Breech" or "Heave" or "Cheeks")
+            {
+                int post=Battery.Held(CrewWatch.Id(0));
+                if(post>=0 && Battery.Guns[post].Shot>0)
+                {
+                    var gun=Battery.Guns[post];
+                    float pose=GunLoading.Clock(gun.Remaining,Battery.ReloadTime);
+                    frame=111+Mathf.RoundToInt(60*((gun.Shot-1)*GunLoading.End+pose));
+                }
+            }
             int approach=frame-Mathf.Max(filmBelow,0);
             // The approach time varies with the shipwright's route. Wait
             // for the real brace and bail actions before swinging the lens.

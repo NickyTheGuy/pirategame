@@ -6,7 +6,12 @@ namespace PirateGame.Gunnery
     {
         Vector3 vent,primer,lift;
         bool primed;
+        internal Vector3 Vent=>vent;
         float calibre=1;
+
+        // Both the burning cord and the powder jet meet this spot on the breech.
+        internal static Vector3 VentOffset(float length,float girth,bool naval) =>
+            new(0,(naval ? .215f : .224f)*girth,(naval ? -.384f : -.469f)*length);
 
         // The flame stays on the touch hole as the iron rolls inboard.
         // Smoke and glowing grains leave the deck frame on the first flash.
@@ -14,8 +19,7 @@ namespace PirateGame.Gunnery
         {
             var aim=sea.Rotation*carriage.rotation*Quaternion.Euler(-pitch,0,0);
             lift=aim*Vector3.up;
-            vent=sea.ToWorld(carriage.position)+aim*new Vector3(0,(naval ? .215f : .224f)*girth,
-                (naval ? -.384f : -.469f)*length);
+            vent=sea.ToWorld(carriage.position)+aim*VentOffset(length,girth,naval);
             if(primed) return;
             primed=true;
             calibre=girth;

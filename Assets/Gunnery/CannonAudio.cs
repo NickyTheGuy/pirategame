@@ -26,7 +26,7 @@ namespace PirateGame.Gunnery
         // the work rate. Hits keep their pitch even with a powder room.
         readonly Cue[] cues={
             new(.06f,"CheckRope",.23f,.58f,false),
-            new(.64f,"Roll",.15f,1.73f),
+            new(GunLoading.RunIn,"Roll",.15f,1.73f),
             new(1.76f,"Round",.18f),
             new(2.19f,"Seat",.23f,2.86f),
             new(GunLoading.Lift-.13f,"Lift",.135f,3.93f),
@@ -172,7 +172,8 @@ namespace PirateGame.Gunnery
                 if(t-cue.At>.14f || (cue.Hands && !staffed) || (!crew && cue.Name=="Roll")) return;
                 hands=cue.Hands;
                 work.clip=bank.clips[cue.Name];
-                work.pitch=cue.End>0 ? work.clip.length*GunCycle.Reload/((cue.End-cue.At)*duration) : cue.Pitch;
+                work.pitch=cue.End>0 ? work.clip.length/
+                    (GunLoading.Elapsed(cue.End,duration)-GunLoading.Elapsed(cue.At,duration)) : cue.Pitch;
                 work.volume=cue.Volume*Mathf.InverseLerp(work.maxDistance,10,distance);
                 work.Play();
             }
