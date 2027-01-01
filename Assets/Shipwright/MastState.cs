@@ -43,6 +43,11 @@ namespace PirateGame.Shipwright
             ? (slice==0 ? -4.14f : slice==1 ? -6.14f : -4.61f)-.036f*y
             : (slice==0 ? 5.64f : slice==1 ? 7.17f : 8.41f)-.022f*y;
 
+        // Low stock projecting ahead of the foremast belongs to the bow.
+        // Keep the bowsprit, its lashings and its shot surface together.
+        internal static bool Bowsprit(int slice,Vector3 p) =>
+            p.z>FleetSpars.On(slice)[^1].Foot.z+4 && p.y<.4f*p.z;
+
         internal static int Nearest(int slice,Vector3 p)
         {
             var spars=FleetSpars.On(slice);
