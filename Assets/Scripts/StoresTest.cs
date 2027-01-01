@@ -155,6 +155,12 @@ namespace PirateGame
             Photo("Tools",new(-1.34f,7.46f,-20.47f),new(-2.96f,6.1f,-19.58f));
             Photo("Battery",new(1.68f,4.53f,-13.72f),new(2.25f,3.44f,-8.3f));
             Photo("Forecastle",new(.68f,4.53f,12.22f),new(.15f,3.4f,16.52f));
+            // From the waist, below the quarterdeck and beside the upper flight.
+            Photo("Quarterdeck",new(2.6f,1.62f,.4f),new(.3f,2.04f,-5.2f));
+            Photo("GunDeck",new(1.05f,1.59f,-5.28f),new(-.6f,1.65f,-13f));
+            Photo("Command",new(2.33f,4.56f,-12.1f),new(0,5f,-18f));
+            Photo("Rail",new(-2.71f,4.56f,-7.52f),new(.75f,3.42f,-4.54f));
+            Photo("BowSteps",new(-2.04f,1.62f,.14f),new(.23f,2.05f,6.18f));
             Shipyard.Toggle();
             Verify(BoardPirate(1), "back to Jackal");
             for (int fleet = 0; fleet < 2; fleet++)
