@@ -305,6 +305,8 @@ namespace PirateGame.Gunnery
 
         PatrolPilot pilot;
         internal bool Engaged => pilot.Engaged;
+        // A disabled ship can still defend itself after the column sails on.
+        internal bool EngagedAt(int slot) => Engaged || !Moored(slot) && Brigs[slot].Dismasted;
         internal bool Inspecting {get;private set;}
         bool underFire;
 

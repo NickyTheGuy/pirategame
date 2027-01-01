@@ -505,7 +505,8 @@ namespace PirateGame.Gunnery
             var line=Lines[index];
             ref var ship=ref Brigs[index];
             if(Mathf.Abs(across)>2) line.Side=across<0 ? -1 : 1;
-            bool close=Engaged && delta.sqrMagnitude<32*32 && ship.Afloat(now);
+            bool engaged=EngagedAt(index);
+            bool close=engaged && delta.sqrMagnitude<32*32 && ship.Afloat(now);
             for(int j=0;j<crew.Length;j++)
             {
                 ref var h=ref crew[j];
@@ -533,7 +534,7 @@ namespace PirateGame.Gunnery
                 }
             }
             if(index%2==1 && watchBattery!=null && !ship.Boarded && ship.Afloat(now))
-                ServePorts(index,p,dt,Engaged && !mooredDrill);
+                ServePorts(index,p,dt,engaged && !mooredDrill);
         }
     }
 }

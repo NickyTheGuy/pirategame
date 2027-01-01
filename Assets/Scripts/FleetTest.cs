@@ -167,7 +167,9 @@ namespace PirateGame
                 {
                     yield return new WaitForSeconds(.45f);
                     yield return new WaitForEndOfFrame();
-                    FleetPhoto("PG-Test-Crack",new(-18,9,-26),new(-38,8,0),42,1920);
+                    var pose=Range.Brigs[i].At(Sea.Time);
+                    FleetPhoto("PG-Test-Crack",pose.position+pose.rotation*new Vector3(6,3,-2),
+                        pose.position+pose.rotation*new Vector3(0,2.4f,-4.25f),36,1920);
                 }
                 StrikeEnemyMast(i,0);
                 Verify(Range.Brigs[i].Supported(1) && !Range.Brigs[i].Supported(3) &&
@@ -179,10 +181,10 @@ namespace PirateGame
                     float began=Sea.Time;
                     while(Sea.Time<began+1.45f) yield return null;
                     yield return new WaitForEndOfFrame();
-                    FleetPhoto("PG-Test-Fall",new(-18,9,-26),new(-38,8,0),42,1920);
+                    FleetPhoto("PG-Test-Fall",new(-12,9,23),new(-38,7,0),41,1920);
                     while(Sea.Time<began+3.6f) yield return null;
                     yield return new WaitForEndOfFrame();
-                    FleetPhoto("PG-Test-Loss",new(-18,9,-26),new(-38,8,0),42,1920);
+                    FleetPhoto("PG-Test-Loss",new(-12,9,23),new(-38,7,0),41,1920);
                 }
                 StrikeEnemyMast(i,1);
                 StrikeEnemyMast(i,1);
