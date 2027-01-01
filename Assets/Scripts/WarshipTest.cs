@@ -374,7 +374,7 @@ namespace PirateGame
             Verify(false,"find "+label);
         }
 
-        void TestWarshipFire(int code)
+        void TestWarshipFire(int code,bool dismasted=false)
         {
             int slot=PatrolRange.Berth(code);
             var ship=new Sailing();
@@ -387,6 +387,15 @@ namespace PirateGame
             brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2));
             brig.Heading=0;
             Range.LineUp();
+            if(dismasted)
+            {
+                for(int j=0;j<3;j++)
+                {
+                    StrikeEnemyMast(slot,j);
+                    StrikeEnemyMast(slot,j);
+                }
+                Verify(Range.SailsDown(slot) && !Range.Engaged && Range.EngagedAt(slot),"independent defence");
+            }
             int shots=0;
             for(int i=0;i<450 && shots==0;i++)
             {
@@ -397,7 +406,7 @@ namespace PirateGame
                 for(int g=PatrolBattery.Start(slot/2);g<PatrolBattery.Start(slot/2+1);g++) shots+=(int)Enemy.Guns[g].Shot;
             }
             Verify(shots>0,"live broadside "+code);
-            Debug.Log("PG-Test live broadside "+Range.Brigs[slot].Plan.key);
+            Debug.Log("PG-Test live broadside "+Range.Brigs[slot].Plan.key+(dismasted ? " without masts" : ""));
         }
 
         IEnumerator WarshipTest()
@@ -558,11 +567,12 @@ namespace PirateGame
                     float began=Sea.Time;
                     while(Sea.Time<began+3.6f) yield return null;
                     yield return new WaitForEndOfFrame();
-                    SailPlaytest.Picture(this,view,"PG-Test-B4Down",new(38,12,-14),new(0,4,0),42,null,slot);
+                    SailPlaytest.Picture(this,view,"PG-Test-B4Down",new(32,13,22),new(0,3,0),42,null,slot);
                 }
                 TestWarshipFire(14);
                 TestWarshipFire(7);
                 TestWarshipFire(19);
+                TestWarshipFire(14,true);
                 Debug.Log("PG-Test warships passed on both fleets T1–9");
             }
             Application.Quit();
