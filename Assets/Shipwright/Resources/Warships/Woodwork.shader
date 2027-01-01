@@ -20,11 +20,13 @@ Shader "PirateGame/Warships"
             float3 uv : TEXCOORD1;
             half4 tint : COLOR;
             float3 rest : TEXCOORD3;
+            half3 curve : TEXCOORD4;
         };
         Frag Transform(Vertex v)
         {
             Frag f;
             f.rest=v.p;
+            f.curve=CarvedDirection(v.tag);
             // Static strands carry a spare green byte. Animated canvas
             // and ensigns have their own high part numbers.
             float weld = (v.tag.y>.5 || v.tag.x>.58) ? 0 : _Distant;
@@ -53,7 +55,7 @@ Shader "PirateGame/Warships"
             SAMPLER(sampler_Cloth);
             half4 Paint(Frag f) : SV_Target
             {
-                float3 n = normalize(cross(ddy(f.world), ddx(f.world)));
+                float3 n = TimberNormal(f.world,f.curve);
                 float3 eye = _WorldSpaceCameraPos - f.world;
                 n *= dot(eye,n)<0 ? -1 : 1;
                 half3 pigment = f.tint.rgb;

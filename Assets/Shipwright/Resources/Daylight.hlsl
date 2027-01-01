@@ -112,11 +112,13 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         half spec = 0, wet = 0;
         half close = 1-smoothstep(36,96,range);
         // Untextured imported pieces have zero UVs. DeckCarving uses the
-        // spare U half for the long grain direction (X/Y/Z) or glazing (4).
+        // spare U half for the long grain direction (X/Y/Z) or glazing (4),
+        // brass and gilt (5) or pale paints and fabrics (6).
         bool joinery = layer<0 && uv.x>.5 && uv.x<3.5;
-        bool glass = layer<0 && uv.x>3.5;
+        bool glass = layer<0 && uv.x>3.5 && uv.x<4.5;
         bool plain = layer<0 && uv.x<.5;
-        bool gilt = plain && pigment.r>.56h && pigment.g>.245h && pigment.b<pigment.g*.67h;
+        bool gilt = (layer<0 && uv.x>4.5 && uv.x<5.5) ||
+            (plain && pigment.r>.56h && pigment.g>.245h && pigment.b<pigment.g*.67h);
         bool iron = plain && max(pigment.r,pigment.g)<.16h && pigment.b>pigment.r*.9h;
         bool metal = gilt || iron;
         bool barrel = part>=1 && part<101 && frac(part)>.125 && frac(part)<.375;
@@ -215,6 +217,20 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         // Reflected turquoise washes the shaded sides below the gunports.
         half bounce = (1-smoothstep(.18,3.1,local.y-plan.y))*(1-saturate(n.y));
         ambient += half3(.009,.109,.104)*bounce;
+        // Within the hull the open waist and ports still admit sideways
+        // light. Roll a cool sky highlight and warm reflected deck light
+        // around the joinery even when the upper deck shadows the sun.
+        if(joinery)
+        {
+            half3 stockNormal=TransformWorldToObjectDir(n);
+            half port=saturate(dot(stockNormal,half3(-.83,.32,.45)));
+            half bounceLight=saturate(dot(stockNormal,half3(.68,-.41,.59)));
+            ambient*=.77h+.26h*port+.11h*port*port;
+            ambient+=half3(.107,.078,.047)*bounceLight;
+            half highlight=saturate(dot(reflect(-TransformWorldToObjectDir(view),stockNormal),half3(-.63,.66,.406)));
+            mirror+=half3(.32,.30,.26)*highlight*highlight;
+            spec=.118;
+        }
         half incidence = saturate(dot(n,sun.direction));
         half3 direct = sun.color*(.538*incidence*sun.shadowAttenuation);
         colour = pigment*(ambient+direct);

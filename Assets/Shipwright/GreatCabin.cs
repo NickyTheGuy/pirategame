@@ -131,7 +131,8 @@ namespace PirateGame.Shipwright
             for(int i=0;i<16;i++)
             {
                 var c=i%2==0 ? light : shade;
-                Point(p,c); Point(Ray(i),c); Point(Ray(i+1),c);
+                var hub=p+(v==Y ? Mathf.Min(.021f,r*.17f)*Z : Vector3.zero);
+                Point(hub,c); Point(Ray(i),c); Point(Ray(i+1),c);
                 int j=vertices.Count;
                 Tri(j-3,j-2,j-1);
             }
@@ -156,7 +157,10 @@ namespace PirateGame.Shipwright
             Round(a-Y*.062f,a-Y*.024f,.028f,.096f,Iron);
             Round(a-Y*.027f,a,.09f,.09f,Brass);
             Round(a+.087f*Y,a+.098f*Y,.089f,.09f,Brass,12);
-            Round(b,b+.065f*Y,.127f,.055f,Brass);
+            Round(b,b+.016f*Y,.112f,.126f,Iron,18);
+            Round(b+.016f*Y,b+.034f*Y,.126f,.115f,Brass);
+            Round(b+.034f*Y,b+.051f*Y,.115f,.077f,Brass);
+            Round(b+.051f*Y,b+.065f*Y,.077f,.055f,Brass);
             Round(b+.063f*Y,b+.092f*Y,.037f,.022f,Iron);
         }
 
@@ -261,7 +265,9 @@ namespace PirateGame.Shipwright
                 Round(seat+s*.16f,seat+.44f*Y+s*.13f,.037f,.028f,Oak,8);
             }
             Round(seat+Y*.402f,seat+Y*.458f,.233f,.234f,Honey,16);
-            Round(seat+Y*.458f,seat+Y*.497f,.222f,.205f,paint,16);
+            Round(seat+Y*.458f,seat+Y*.468f,.228f,.229f,trim,24);
+            Round(seat+Y*.468f,seat+Y*.488f,.229f,.212f,paint,32);
+            Round(seat+Y*.488f,seat+Y*.506f,.212f,.162f,paint,32);
             for(int j=-1;j<=1;j+=2)
             {
                 var basePoint=seat+.145f*X+(j*.128f)*Z;
@@ -286,6 +292,8 @@ namespace PirateGame.Shipwright
             Round(barrel-.077f*axis,barrel+.288f*axis,.046f,.059f,Ink);
             Round(barrel+.25f*axis,barrel+.296f*axis,.064f,.064f,Gold);
             Round(barrel-.063f*axis,barrel-.04f*axis,.053f,.053f,Gold);
+            Round(barrel+.296f*axis,barrel+.302f*axis,.053f,.05f,Pitch);
+            Round(barrel+.302f*axis,barrel+.307f*axis,.047f,.042f,Glass,20);
         }
 
 
@@ -351,8 +359,8 @@ namespace PirateGame.Shipwright
                 Round(a+Y*.118f,a+Y*.17f,.063f,.063f,trim,8);
             }
             Box(top-.139f*Y,w-.083f,.187f,l-.083f,Walnut,.014f);
-            Box(top-.052f*Y,w+.014f,.025f,l+.014f,trim);
-            Box(top,w,.085f,l,Honey,.024f);
+            Slab(top-.054f*Y,w-.029f,.023f,l-.029f,.053f,trim);
+            Slab(top,w,.085f,l,.066f,Honey);
             int drawers=l>1.3f ? 3 : 2;
             for(int j=0;j<drawers;j++)
             {
@@ -390,8 +398,79 @@ namespace PirateGame.Shipwright
             {
                 float h=.211f+((j*7)%5)*.019f;
                 var spine=shelf+Z*(j-(count-1)*.5f)*.081f+Y*(.024f+h*.5f);
-                Box(spine,.215f,h,.076f,j%3==1 ? paint : j%3==0 ? Walnut : Ink,.009f);
-                Box(spine+.109f*X+Y*.042f,.006f,.015f,.072f,Gold);
+                var binding=j%3==1 ? paint : j%3==0 ? Walnut : Ink;
+                Beam(spine+X*.08f-Y*(h*.5f),spine+X*.08f+Y*(h*.5f),.067f,.076f,binding,.031f);
+                Box(spine-X*.027f,.164f,h-.016f,.058f,Linen,.004f);
+                for(int k=-1;k<=1;k+=2)
+                {
+                    Box(spine-X*.02f+Z*(k*.032f),.182f,h,.008f,binding,.006f);
+                    Box(spine+.113f*X+Y*(k*h*.337f),.006f,.009f,.04f,Gold);
+                }
+            }
+        }
+
+        // Sweep a rounded rectangle through the section of a writing
+        // board, or the softer roll at the edge of a cushion. The flat
+        // inner land stays level for charts, feet and the bed linen.
+        static readonly Vector2[] BoardEdge={
+            new(-1,.61f),new(-.85f,.24f),new(-.56f,.16f),new(-.4f,.26f),
+            new(-.2f,.32f),new(.11f,.09f),new(.36f,0),new(.62f,.075f),
+            new(.866f,.36f),new(1,.79f)
+        };
+        static readonly Vector2[] PadEdge={
+            new(-1,1),new(-.91f,.54f),new(-.67f,.226f),new(-.39f,.06f),
+            new(-.12f,0),new(.09f,.015f),new(.37f,.10f),new(.7f,.299f),
+            new(.904f,.66f),new(1,1.25f)
+        };
+        void Slab(Vector3 centre,float width,float height,float length,float corner,Color32 colour,bool soft=false)
+        {
+            float radius=Mathf.Min(height*.5f,corner*.71f);
+            var profile=soft ? PadEdge : BoardEdge;
+            uint uv=Surface(colour,Z);
+            int first=vertices.Count;
+            const int steps=6,n=4*(steps+1);
+            for(int row=0;row<profile.Length;row++)
+            {
+                var q=profile[row];
+                float r=corner-radius*q.y;
+                var tangent=profile[Mathf.Min(profile.Length-1,row+1)]-profile[Mathf.Max(0,row-1)];
+                var slope=new Vector2(tangent.x*height*.5f,tangent.y*radius).normalized;
+                for(int k=0;k<4;k++)
+                {
+                    var p=centre+new Vector3((k==0 || k==3 ? 1 : -1)*(width*.5f-corner),
+                        height*.5f*q.x,(k<2 ? 1 : -1)*(length*.5f-corner));
+                    for(int j=0;j<=steps;j++)
+                    {
+                        float t=(k+j/(float)steps)*Mathf.PI*.5f;
+                        var ray=X*Mathf.Cos(t)+Z*Mathf.Sin(t);
+                        var direction=row==0 ? -Y : row==profile.Length-1 ? Y : slope.x*ray+slope.y*Y;
+                        Point(p+r*ray,colour,uv,direction);
+                    }
+                }
+                if(row>0) Strip(vertices.Count-2*n,n);
+            }
+            Cap(first,n);
+            Cap(vertices.Count-n,n);
+        }
+
+        // A short scalloped valance hangs from the open side of the
+        // canopy. Continue the piping along the hem as the cloth sags.
+        void Valance(Vector3 p)
+        {
+            const int folds=7,steps=folds*12;
+            for(int i=0;i<=steps;i++)
+            {
+                float t=i/(float)steps;
+                float wave=Mathf.Sin(t*folds*Mathf.PI);
+                var at=p+Z*((t-.5f)*1.83f)+Y*1.848f-X*.369f;
+                var hem=at-Y*(.075f+.092f*wave*wave)-X*(.008f+.018f*wave*wave);
+                var dye=(Color)paint;
+                dye*=.73f+.31f*wave*wave;
+                int k=vertices.Count;
+                Point(at,paint); Point(hem+Y*.015f,dye); Point(hem,trim);
+                if(i==0) continue;
+                Tri(k-3,k,k+1); Tri(k-3,k+1,k-2);
+                Tri(k-2,k+1,k+2); Tri(k-2,k+2,k-1);
             }
         }
 
@@ -406,10 +485,10 @@ namespace PirateGame.Shipwright
                 Box(drawer-X*.026f,.025f,.185f,.734f,Mahogany,.012f);
                 Round(drawer-X*.037f,drawer-X*.076f,.029f,.024f,Brass,10);
             }
-            Box(p+Y*.456f,.708f,.13f,1.86f,Linen,.044f);
-            Box(p+Y*.493f+Z*.20f,.732f,.155f,1.42f,paint,.05f);
-            Box(p+Y*.569f-.68f*Z,.526f,.114f,.32f,Paper,.044f);
-            Box(p+Y*.574f-.39f*Z,.684f,.009f,.037f,trim);
+            Slab(p+Y*.475f,.698f,.094f,1.806f,.069f,Linen,true);
+            Slab(p+Y*.54f+Z*.194f,.717f,.102f,1.383f,.079f,paint,true);
+            Slab(p+Y*.585f-.688f*Z,.533f,.141f,.316f,.113f,Paper,true);
+            Slab(p+Y*.591f-.384f*Z,.67f,.012f,.051f,.018f,trim,true);
             foreach(int end in new[]{-1,1})
             {
                 var at=p+Z*(end*.94f);
@@ -418,14 +497,19 @@ namespace PirateGame.Shipwright
                 {
                     var t=at+i*.35f*X;
                     float h=tier>=8 ? 1.94f : .77f;
-                    Round(t,t+Y*h,.045f,.037f,Oak,8);
-                    Round(t+Y*h,t+Y*(h+.075f),.061f,.023f,trim,8);
+                    Round(t,t+.708f*Y,.045f,.045f,Oak);
+                    if(tier>=8) Turn(t+.708f*Y,h-.708f,.046f,Oak,Stanchion);
+                    else Round(t+.708f*Y,t+Y*h,.045f,.04f,Oak);
+                    Round(t+h*Y,t+(h+.027f)*Y,.05f,.064f,trim);
+                    Round(t+(h+.027f)*Y,t+(h+.058f)*Y,.064f,.052f,trim);
+                    Round(t+(h+.058f)*Y,t+(h+.075f)*Y,.052f,.023f,trim);
                 }
             }
             if(tier>=8)
             {
-                Box(p+1.91f*Y,.805f,.095f,1.982f,paint,.026f);
-                Box(p+1.855f*Y,.815f,.027f,1.992f,trim);
+                Slab(p+1.91f*Y,.805f,.095f,1.982f,.071f,paint);
+                Slab(p+1.855f*Y,.815f,.027f,1.992f,.067f,trim);
+                Valance(p);
                 Curtain(p);
             }
         }
@@ -433,7 +517,7 @@ namespace PirateGame.Shipwright
         // Gathered curtain with a scalloped hem and a tied waist.
         void Curtain(Vector3 bed)
         {
-            const int folds=24,steps=16;
+            const int folds=50,steps=24;
             for(int j=0;j<=steps;j++)
             {
                 float t=j/(float)steps;
@@ -446,7 +530,7 @@ namespace PirateGame.Shipwright
                         .585f+t*1.279f+.025f*wave*(1-t),-.825f+(s-.25f)*(.463f-.291f*pinch));
                     var c=(Color)paint;
                     c*=.84f+.18f*wave;
-                    Point(v,j==7 || j==0 ? trim : (Color32)c);
+                    Point(v,j==10 || j==0 ? trim : (Color32)c);
                     int n=vertices.Count-1;
                     if(i==0 || j==0) continue;
                     Tri(n-folds-2,n-1,n);

@@ -9,6 +9,8 @@ namespace PirateGame.Shipwright
     {
         internal readonly int Tier;
         internal readonly char Fleet;
+        internal readonly PirateHull Pirate;
+        internal readonly WarshipPlan Naval;
         internal readonly List<Frame> Frames=new();
         internal readonly List<Edge> Edges=new();
         internal readonly Cabin Room;
@@ -56,6 +58,7 @@ namespace PirateGame.Shipwright
 
         internal DeckJoinery(PirateHull h)
         {
+            Pirate=h;
             Tier=h.tier;
             Fleet='P';
             if(Tier==1) return;
@@ -113,6 +116,7 @@ namespace PirateGame.Shipwright
 
         internal DeckJoinery(WarshipPlan h)
         {
+            Naval=h;
             Fleet=h.key[0];
             Tier=h.key[1]-'0';
             if(Tier==3)

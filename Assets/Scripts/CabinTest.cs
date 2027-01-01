@@ -12,6 +12,15 @@ namespace PirateGame
             var mesh=new DeckCarving(join,0);
             var v=mesh.vertices;
             var tri=mesh.indices;
+            Verify(mesh.normals.Count==v.Count,key+" timber direction count");
+            int curved=0;
+            foreach(var n in mesh.normals)
+            {
+                if(n.a==0) continue;
+                float length=new Vector3(n.g-128,n.b-128,n.a-128).magnitude;
+                if(n.r!=0 || Mathf.Abs(length-126)>1) Verify(false,key+" invalid carved direction");
+                curved++;
+            }
             for(int i=0;i<tri.Count;i+=3)
             {
                 var a=v[tri[i]].p;
@@ -28,7 +37,7 @@ namespace PirateGame
                 if(!frame.hatch && frame.mast>0)
                     Verify(frame.x-.16f>frame.mast,"mast partners "+key);
             }
-            Debug.Log($"PG-Test {key} checked {tri.Count/3} timber triangles");
+            Debug.Log($"PG-Test {key} checked {tri.Count/3} timber triangles, {curved} shaded vertices");
         }
 
         // Run while each ship is fitted in the existing -dockTest -storesTest sweep.

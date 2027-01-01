@@ -34,10 +34,20 @@ namespace PirateGame.Shipwright
 
             for (int i = 0; i < pieces.Length; i++)
             {
+                // StoreCover uses the original solid meshes for gunfire.
+                // Their finer display versions follow the seven base pieces.
+                if ((StorePlan.Kind)i is StorePlan.Kind.Barrel or StorePlan.Kind.PinRail or StorePlan.Kind.Canvas)
+                {
+                    int vertices = file.ReadInt32(), indices = file.ReadInt32();
+                    file.BaseStream.Position += vertices * 20 + indices * 2;
+                }
+                else pieces[i] = ReadPart(file);
+            }
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                if (pieces[i] != null) continue;
                 pieces[i] = ReadPart(file);
-                var kind=(StorePlan.Kind)i;
-                if(kind is StorePlan.Kind.Barrel or StorePlan.Kind.PinRail or StorePlan.Kind.Canvas)
-                    patterns[i]=new StoreFragments(kind,pieces[i]);
+                patterns[i] = new StoreFragments((StorePlan.Kind)i, pieces[i]);
             }
         }
 

@@ -58,7 +58,7 @@ namespace PirateGame.Shipwright
                 for(int i=0;i<carving.vertices.Count;i++)
                 {
                     points[count+i]=carving.vertices[i];
-                    spans[count+i]=default;
+                    spans[count+i]=carving.normals[i];
                 }
                 var indices=target.GetIndexData<int>();
                 for(int i=0;i<extra;i++) indices[layout.near+i]=count+carving.indices[i];

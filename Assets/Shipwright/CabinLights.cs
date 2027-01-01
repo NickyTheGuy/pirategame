@@ -72,9 +72,10 @@ namespace PirateGame.Shipwright
             var centre=head+.006f*Z;
             Point(centre,paint);
             Vector3 Arc(float x)=>centre+x*cheek+Y*(curve*(1-x*x));
-            for(int i=0;i<=16;i++)
+            const int arch=28;
+            for(int i=0;i<=arch;i++)
             {
-                Point(Arc(i/8f-1),paint);
+                Point(Arc(2f*i/arch-1),paint);
                 if(i>0) Tri(first,first+i,first+i+1);
             }
             if(tier>=7)
@@ -83,9 +84,9 @@ namespace PirateGame.Shipwright
                     Round(centre+.011f*Z,Arc(i*.349f)+.011f*Z,.013f,.007f,trim,6);
             }
             int start=vertices.Count;
-            for(int i=0;i<=16;i++)
+            for(int i=0;i<=arch;i++)
             {
-                var p=Arc(i/8f-1);
+                var p=Arc(2f*i/arch-1);
                 int k=vertices.Count;
                 Point(p-.033f*Y-.04f*Z,Oak,0x3c00);
                 Point(p-.033f*Y+.029f*Z,Oak,0x3c00);
@@ -110,9 +111,32 @@ namespace PirateGame.Shipwright
         {
             // Recessed centre between the stiles, with a raised inner bead.
             if(w<.136f) return;
-            Box(p,w,h,.025f,paint,.012f);
-            Box(p+.015f*Z,w-.051f,h-.051f,.017f,trim,.007f);
-            Box(p+.026f*Z,w-.082f,h-.082f,.016f,Walnut,.007f);
+            // Step the moulding down into a recessed field. The mitres
+            // share their corners, even on the very narrow quarter lights.
+            int first=vertices.Count;
+            void Frame(float inset,float z,Color32 dye)
+            {
+                var u=X*(w*.5f-inset);
+                var v=Y*(h*.5f-inset);
+                var at=p+Z*z;
+                // All rings share a grain axis, avoiding a material change within a mitre.
+                const uint uv=0x4000;
+                int k=vertices.Count;
+                Point(at-u-v,dye,uv); Point(at+u-v,dye,uv);
+                Point(at+u+v,dye,uv); Point(at-u+v,dye,uv);
+                if(k>first) Strip(k-4,4);
+            }
+            Frame(0,-.013f,paint);
+            Frame(0,.014f,paint);
+            Frame(.009f,.023f,paint);
+            Frame(.019f,.027f,paint);
+            Frame(.026f,.039f,trim);
+            Frame(.034f,.04f,trim);
+            Frame(.041f,.031f,Walnut);
+            Frame(.048f,.026f,Pitch);
+            Frame(.057f,.035f,Walnut);
+            Frame(.062f,.041f,Walnut);
+            Cap(vertices.Count-4,4);
             if(emblem) Badge(p+.042f*Z,Mathf.Min(h*.358f,(w-.09f)*.39f));
         }
     }
