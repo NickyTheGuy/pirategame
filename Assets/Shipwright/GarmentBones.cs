@@ -86,7 +86,7 @@ namespace PirateGame.Shipwright
 
         internal void Prepare(GameObject source,SkinnedMeshRenderer uniform=null)
         {
-            SkinnedMeshRenderer oak=null,belt=null,box=null,fuse=null;
+            SkinnedMeshRenderer oak=null,belt=null,box=null,fuse=null,line=null;
             foreach(var part in source.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 // The body is the lookup skeleton for the hands and weapons.
@@ -100,9 +100,11 @@ namespace PirateGame.Shipwright
                 if(part.name=="Broad-Belt") belt=part;
                 if(part.name=="Powder-Box") box=part;
                 if(part.name=="Fuse-Line") fuse=part;
+                if(part.name=="Coiled-Line") line=part;
             }
             if(uniform || !belt || !VoyageMotion.Available) return;
             if(oak) HangTool(source.transform,oak,belt,false);
+            if(line && line.sharedMesh.vertexCount==3604)HangTool(source.transform,line,belt,false,true);
             if(box && fuse && box.sharedMesh.vertexCount==1619 && fuse.sharedMesh.vertexCount==1966)
             {
                 HangTool(source.transform,box,belt,true);
@@ -114,7 +116,7 @@ namespace PirateGame.Shipwright
         // thigh bend and its sweeping corrective otherwise drive the
         // head through the working arm and leave the handle in the air.
         // This edits a copy on the inactive deck template only.
-        void HangTool(Transform frame,SkinnedMeshRenderer tool,SkinnedMeshRenderer belt,bool powder)
+        void HangTool(Transform frame,SkinnedMeshRenderer tool,SkinnedMeshRenderer belt,bool powder,bool coil=false)
         {
             var source=tool.sharedMesh;
             var strap=belt.sharedMesh;
@@ -133,7 +135,20 @@ namespace PirateGame.Shipwright
             var pivot=new Vector3(.230f,1.027f,.1824f);
             var knot=new Vector3(.149f,1.004f,-.243f);
             var bend=back.rotation*turn*deck.rotation;
-            if(powder)
+            bool rear=powder || coil;
+            var scale=Vector3.one;
+            if(coil)
+            {
+                // The loose coil is fastened flat against the back of the sash.
+                // Keep the turn of the hip from driving the lower loop into
+                // the knee. Flatten the winding enough to lie on the deck.
+                float units=100*PirateModel.BodyScale;
+                pivot=new Vector3(.177f,-.165f,.825f)/units;
+                knot=new Vector3(.078f,.175f,.845f)/units;
+                bend=Quaternion.AngleAxis(-10f,Vector3.right)*Quaternion.AngleAxis(6f,Vector3.up)*Quaternion.AngleAxis(162f,Vector3.forward);
+                scale=new Vector3(.9f,.49f,.84f);
+            }
+            else if(powder)
             {
                 // The gunner reaches through the forward pouch to work the
                 // rammer. Hang it and the fuse on the rear crossbelt loop.
@@ -145,11 +160,16 @@ namespace PirateGame.Shipwright
             }
             for(int i=0;i<points.Length;i++)
             {
-                points[i]=powder ? knot+bend*(points[i]-pivot) :
+                points[i]=rear ? knot+bend*Vector3.Scale(points[i]-pivot,scale) :
                     back.MultiplyPoint3x4(knot+turn*(deck.MultiplyPoint3x4(points[i])-pivot));
+                if(coil)
+                {
+                    var n=normals[i];
+                    normals[i]=new Vector3(n.x/scale.x,n.y/scale.y,n.z/scale.z).normalized;
+                }
                 normals[i]=bend*normals[i];
                 var t=tangents[i];
-                var direction=bend*(Vector3)t;
+                var direction=bend*(coil ? Vector3.Scale((Vector3)t,scale).normalized : (Vector3)t);
                 tangents[i]=new Vector4(direction.x,direction.y,direction.z,t.w);
             }
             var copy=Instantiate(source);
@@ -164,7 +184,7 @@ namespace PirateGame.Shipwright
             // Sample the belt itself once. All vertices inherit the same
             // displacement at each hip stop and for the second body fit.
             var leather=strap.vertices;
-            var anchor=powder ? deck.MultiplyPoint3x4(knot) : new Vector3(.069f,1.001f,-.202f);
+            var anchor=rear ? deck.MultiplyPoint3x4(knot) : new Vector3(.069f,1.001f,-.202f);
             int pin=0;
             float best=float.PositiveInfinity;
             for(int i=0;i<leather.Length;i++)
@@ -175,8 +195,23 @@ namespace PirateGame.Shipwright
             for(int i=0;i<source.blendShapeCount;i++)
             {
                 string channel=source.GetBlendShapeName(i);
+                if(coil && channel=="FemaleFit")
+                {
+                    // Seat the loop on the wider sash, graduating the depth
+                    // toward the free end where the coil meets the deck.
+                    float mm=100000f*PirateModel.BodyScale;
+                    var rest=copy.vertices;
+                    for(int j=0;j<rest.Length;j++)
+                    {
+                        var p=rest[j]*mm;
+                        float depth=Mathf.Lerp(3f,11f-.45f*(p.y-176f),Mathf.InverseLerp(158f,167f,p.y));
+                        points[j]=new Vector3(10f,depth*Mathf.InverseLerp(770f,820f,p.z),0)/mm;
+                    }
+                    copy.AddBlendShapeFrame(channel,100,points,null,null);
+                    continue;
+                }
                 // The rear loop moves with the pelvis, clear of the thigh.
-                int stop=powder && channel!="FemaleFit" ? -1 : strap.GetBlendShapeIndex(channel);
+                int stop=rear && channel!="FemaleFit" ? -1 : strap.GetBlendShapeIndex(channel);
                 var offset=Vector3.zero;
                 if(stop>=0)
                 {
