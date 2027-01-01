@@ -399,6 +399,16 @@ Shader "PirateGame/Seascape"
                 UNITY_BRANCH if (quiet > 0)
                     textureSlope = lerp(textureSlope,QuietSlope(p,t,swirl,dxSea,dySea)
                         + (.012*crossSea.yz + .013*chop.yz)*(1-smoothstep(.085,.34,pixel)),quiet*(1-.85*disturbed));
+                // Capillary ripples survive right up to a wet board, even
+                // where an old track would otherwise calm the surface.
+                float contact=hull.y*(1-smoothstep(.074,.32,pixel));
+                float3 capillary=0;
+                UNITY_BRANCH if(contact>.001 && pixel<.074)
+                {
+                    capillary=SeaSimplex((driftOrigin+.059*wavelet.x+.013*chop.yz)*6.3,0x1825df49u)
+                        *(1-smoothstep(.018,.074,pixel));
+                    textureSlope+=contact*(.022+.017*comb.z)*capillary.yz;
+                }
                 float2 slope = input.swell.xy + clamp(tilt,-.55,.55) + textureSlope;
                 // Recover the sloping faces of the pushed-up sheet in sea
                 // coordinates. Retain short chop on top of the displaced mesh.
@@ -413,7 +423,7 @@ Shader "PirateGame/Seascape"
                 // Damp short ripples in the track while leaving the swell intact.
                 UNITY_BRANCH if (track.y>.01)
                 {
-                    float calm = smoothstep(.01,.62,track.y);
+                    float calm = smoothstep(.01,.62,track.y)*(1-contact);
                     float2 spin = float2(-crossSea.z,crossSea.y);
                     float2 glass = input.swell.xy + .026*spin;
                     n = normalize(float3(-lerp(slope.x,glass.x,.79*calm),1,-lerp(slope.y,glass.y,.79*calm)));
@@ -462,7 +472,9 @@ Shader "PirateGame/Seascape"
                 float2 mirrorUV = .5 + .5*clipMirror.xy/max(.01,clipMirror.w);
                 float3 ripple = mul(float3(-slope.x,0,-slope.y),(float3x3)_ToSea);
                 float2 screenSlope = mul((float3x3)UNITY_MATRIX_V,ripple).xy;
-                mirrorUV += float2(-screenSlope.x,screenSlope.y)*float2(.095,.235);
+                // The reflection is pinned at the waterline. A reflected
+                // plank can stretch farther on the next outward ripple.
+                mirrorUV += float2(-screenSlope.x,screenSlope.y)*float2(.095,.235)*(1-.74*contact);
                 float2 border = min(mirrorUV,1-mirrorUV);
                 // Filter the projected footprint. A sharp one-pixel rope or gold
                 // stripe would otherwise flicker across several moving crests.
@@ -486,7 +498,8 @@ Shader "PirateGame/Seascape"
                 float exposure = lerp(.21*sheen,calmSky,quiet);
                 sea *= 1-quiet*(.38+.23*smoothstep(.17,.53,facing));
                 sea = lerp(sea, sky, exposure * (1 - .32 * visible * ship.a));
-                sea += (subdued - ship.a * sea) * visible * (.098 + .22 * sheen);
+                float reflected=.098+.22*sheen+contact*(.21+.13*(1-facing))*(1-.51*comb.z);
+                sea += (subdued - ship.a * sea) * visible * reflected;
                 // Bright points form where a small facet catches the sun.
                 float glint = saturate(dot(ray,light));
                 // Only the illuminated face catches light. A band around a
@@ -522,7 +535,7 @@ Shader "PirateGame/Seascape"
                 {
                     float2 driftSide=float2(crossSea.x+.56*drift.x,roll.x+.61*froth.x);
                     float2 drag=.76*driftSide+.22*swirl+.071*float2(froth.y,-drift.z);
-                    float strength=smoothstep(.018,.26,wash.z)*(1-.92*hull.z);
+                    float strength=smoothstep(.018,.26,wash.z)*(1-.65*hull.z);
                     float transported=SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+drag*_Patch.z,0).z;
                     wash.z=lerp(wash.z,transported*influence,.87*strength);
                     float pocket=smoothstep(-.14,.56,.73*drift.x-.66*roll.x+.51*crossSea.x+.25*speck);
@@ -547,7 +560,7 @@ Shader "PirateGame/Seascape"
                 // Keep clear hollows and streaks of water between the plumes.
                 float scour = saturate(.63+.94*lace+.47*froth.x+.39*speck);
                 float brush = hull.x*(.51+.41*scour) + hull.w*(.18+.25*speck);
-                float aerated = saturate(wake*(1-.40*hull.z) + brush + caps);
+                float aerated = saturate(wake*(1-.40*hull.z+.19*contact) + brush + caps);
                 // A broken network of small bubbles shows the blue-green
                 // water under the crest, even at full sail.
                 float white = smoothstep(.56,.83,aerated + lace*sqrt(aerated));
@@ -589,10 +602,20 @@ Shader "PirateGame/Seascape"
                 }
                 // The pale bubble trails outlive the turquoise upwelling.
                 // Blend into the local sky and water, including in shadow.
-                sea *= 1-.39*hull.z;
+                // Close to the wood the meniscus catches light in
+                // separated glints. Only water under load traps enough
+                // air to leave froth along the edge of a passing swell.
+                float surge=saturate(.77*comb.z+.61*hull.w+.30*disturbed);
+                float beads=smoothstep(.02,.46,.82*capillary.x+.56*speck+.51*chop.x+.28*eddy);
+                float lip=contact*contact;
+                float lather=lip*surge*(.15+.70*beads+.38*threads);
+                white=lerp(white,white*(.73+.22*beads),lip);
+                white+=saturate(lather)*(1-white);
+                sea *= 1-.32*hull.z-.14*lip;
+                sea+=lip*float3(.16,.35,.37)*(.13+.48*beads)*(.51+.49*shadow)*(.58+.42*face);
                 float pigment = saturate(.67*hull.x + caps + wake*(.12+.84*smoothstep(.02,.76,wake)));
                 float3 upwelling=lerp(float3(.019,.53,.49),float3(.011,.32,.34),bay);
-                sea = lerp(sea,upwelling,pigment*(.57-.19*bay));
+                sea = lerp(sea,upwelling,pigment*(.57-.19*bay)*(1-.65*contact));
                 // Entrained bubbles scatter indirect light even in the sail's shadow.
                 float3 foamTint = lerp(float3(.47,.68,.81),float3(1.18,1.27,1.18),shadow);
                 float raised=saturate(.37+.62*eddy+.25*grain.x+.35*wash.y);

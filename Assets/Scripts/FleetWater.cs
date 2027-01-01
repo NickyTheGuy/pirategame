@@ -83,7 +83,7 @@ namespace PirateGame
         int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;
 
         internal void Add(Vector3 position,Quaternion rotation,HullWaterline hull,int slice,float speed,
-            Gunnery.GunEffects spray=null)
+            Gunnery.GunEffects spray=null,WetPlanks film=null)
         {
             var at=new Vector2(position.x,position.z)-centre;
             // Allow for pitch, heel, the lifted bow and the diverging sheet.
@@ -91,7 +91,7 @@ namespace PirateGame
             int x0=Mathf.Max(0,CellAt(at.x-reach)), x1=Mathf.Min(Size-1,CellAt(at.x+reach));
             int y0=Mathf.Max(0,CellAt(at.y-reach)), y1=Mathf.Min(Size-1,CellAt(at.y+reach));
             if (x0>x1 || y0>y1) return;
-            var film=spray ? spray.Film : null;
+            if(spray) film=spray.Film;
             int rows=film!=null && film.Visible ? film.Lines.Length : 0;
             if (cursor+6+rows+(x1-x0+1)*(y1-y0+1)>data.Length)
                 Array.Resize(ref data,data.Length*2);

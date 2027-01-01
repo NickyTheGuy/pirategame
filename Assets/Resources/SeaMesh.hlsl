@@ -10,7 +10,7 @@ float4 _Air;      // downwind XZ, gale excess, cap coverage
 float _Survey;
 #include "HullContact.hlsl"
 
-// x = rolling foam, y = shoulder lift, z = contact shadow,
+// x = rolling foam, y = vertex lift or fragment proximity, z = contact shadow,
 // w = fast breaking sheet. A negative x is inside intact timber.
 float4 HullContact(float3 surfaceWS, bool liftOnly, out float3 comb)
 {
@@ -30,10 +30,31 @@ float4 HullContact(float3 surfaceWS, bool liftOnly, out float3 comb)
         if (abs(z)>.5*ship.y+2 || x>.5*ship.z+4) continue;
         float y = dot(HullData(record+1),p);
         float width=PlankingAt(ship.x,z,y);
-        if (width<=0) continue;
         float gap = x-width;
         if (gap<0 && !liftOnly) return float4(-1,0,0,0);
         if (gap>3.8 || gap<-.7) continue;
+
+        // The dry mask is inset 42 mm. Measure the wet edge outwards
+        // from the boards. At a raked stem or transom the nearest board
+        // may be one or two stations back, even over an empty section.
+        // Only lighting and foam wrap the ends. Never extend the cutout.
+        float coverage=1;
+        if(!liftOnly && abs(z)>.26*ship.y)
+        {
+            float inward=sign(z);
+            float nearWidth=PlankingAt(ship.x,z-.19*inward,y);
+            float farWidth=PlankingAt(ship.x,z-.46*inward,y);
+            float3 section=float3(width,nearWidth,farWidth);
+            float3 solid=smoothstep(.001,.16,section);
+            coverage=dot(solid,float3(.34,.45,.21));
+            if(coverage<=0) continue;
+            float3 across=max(0,x-section);
+            float3 d2=across*across+float3(0,.19*.19,.46*.46);
+            d2+=4*(1-solid);
+            float nearest=sqrt(min(d2.x,min(d2.y,d2.z)));
+            gap=lerp(gap,nearest,smoothstep(.26,.35,abs(z)/ship.y));
+        }
+        else if (width<=0) continue;
         // Build a travelling ridge just outside the real hull.
         // At rest there is wet contact but no propulsive wash.
         float speed = saturate(ship.w/8);
@@ -60,16 +81,18 @@ float4 HullContact(float3 surfaceWS, bool liftOnly, out float3 comb)
         lift += .037*(1-drive)*edge*pulse;
         lift+=load*(.096*edge+.165*sheet-.079*hollow);
         float kick=heel*(.27*edge+.36*sheet)*(.73+.27*pulse);
-        result.y += lift;
-        result.z = max(result.z,edge);
-        result.x=max(result.x,edge*(.24+.24*speed)+sheet*(.095+.29*speed)*(.53+.47*bow)+kick);
-        result.w=max(result.w,pressure+kick*.41);
+        if(liftOnly) { result.y+=lift; continue; }
+        float lip=1-smoothstep(.052,.48+.19*drive+.10*heel,gap);
+        result.y=max(result.y,coverage*lip);
+        result.z=max(result.z,coverage*edge);
+        result.x=max(result.x,coverage*(edge*(.24+.24*speed)+sheet*(.095+.29*speed)*(.53+.47*bow)+kick));
+        result.w=max(result.w,coverage*(pressure+kick*.41));
         // The bow pushes the water aside into long seams following the
         // actual curves of the planks. Use the stronger stream in the
         // narrow channel between two hulls. Speed controls strength, not
         // phase, so a turn or a change of sail cannot reset the pattern.
-        float force=drive*(1-smoothstep(2.25,3.76,gap));
-        if(!liftOnly && force>comb.z)
+        float force=drive*coverage*(1-smoothstep(2.25,3.76,gap));
+        if(force>comb.z)
             comb=float3(z+_Voyage.z*4.17+ship.x*2.37,
                 gap+.14*beam-.15*wave+.059*pulse,force);
     }

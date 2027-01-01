@@ -173,7 +173,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         }
         reflection += sun.color*(glint*spec)*(metal ? mirror : half3(1,.93,.79));
         colour += reflection*close;
-        UNITY_BRANCH if(plan.x>0 && part<.5 && local.y<.88 && !floorboard && range<108)
+        UNITY_BRANCH if(plan.x>0 && part<.5 && waist<.88 && !floorboard && range<108)
             colour=WetWood(colour,_WorldSpaceCameraPos-eye,n,eye,detail,sun.shadowAttenuation);
         if (part>=200) colour += .31*pigment*sun.color*saturate(dot(-n,sun.direction));
     }

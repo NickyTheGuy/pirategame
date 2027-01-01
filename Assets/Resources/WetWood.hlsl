@@ -57,7 +57,7 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         float high=lines.y+.039*bank+.12*streak+.011*grain;
         float damp=1-smoothstep(-.29,.12,y-high);
         float washed=1-smoothstep(-.17,.16,y-lines.x+.027*bank);
-        float film=damp*(.51+.23*washed+.24*streak+.038*grain*close);
+        float film=damp*(.60+.28*washed+.16*streak+.038*grain*close);
         float edge=1-smoothstep(.009,.083,abs(y-high+.061));
         float exposed=smoothstep(-.34,.10,y-lines.x);
         half3 view=eye*rsqrt(max(.000001,range2));
@@ -67,8 +67,13 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         float strip=1-smoothstep(.02,.49,abs(ray.y-.21));
         half catchLight=pow(saturate(dot(ray,_MainLightPosition.xyz)),91)*light;
         half3 reflected=lerp(half3(.012,.079,.072),half3(.125,.228,.264),strip);
-        half3 coat=paint*half3(.54,.615,.652)+reflected*(.119+.45*gloss);
-        coat+=half3(.53,.69,.715)*(.069*edge+.16*streak)*exposed+catchLight*half3(.93,.86,.7);
+        // Reflected light moves over the damp boards as the swell falls
+        // away. The grain and the draining streaks stay fixed to the ship.
+        float ripple=sin(5.3*u+3.9*meta.w+1.6*bank+y*4.7);
+        float glimmer=smoothstep(.11,.93,ripple+.37*grain*close);
+        half3 coat=paint*half3(.43,.55,.59)+reflected*(.16+.52*gloss);
+        coat+=half3(.018,.104,.119)*washed*(.24+.76*glimmer)*(.57+.43*light);
+        coat+=half3(.53,.69,.715)*(.047*edge+.091*streak)*exposed+catchLight*half3(.93,.86,.7);
         float fade=1-smoothstep(78*78,108*108,range2);
         return lerp(paint,coat,saturate(film*fade));
     }

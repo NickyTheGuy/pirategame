@@ -286,7 +286,9 @@ namespace PirateGame
             {
                 if(frame==210)
                     for(int i=0;i<3;i++) OrderHelm(Order.Raise);
-                yield return end;
+                // Update has positioned the helm camera. Set the shot before
+                // LateUpdate so the reflection camera looks at this side too.
+                yield return null;
                 var saved=new UnityEngine.Pose(eye.position,eye.rotation);
                 float fov=eyes.fieldOfView;
                 try
@@ -296,6 +298,7 @@ namespace PirateGame
                     var target=Vector3.Lerp(new Vector3(2.62f,-1.22f,-.55f),new Vector3(1.45f,-1.02f,5.4f),u);
                     eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from));
                     eyes.fieldOfView=52;
+                    yield return end;
                     film.Write();
                     if(frame is 85 or 175 or 350 or 515 or 700 or 810)
                     {
