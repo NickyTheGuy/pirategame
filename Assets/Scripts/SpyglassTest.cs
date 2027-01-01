@@ -116,6 +116,8 @@ namespace PirateGame
                 }
             }
             var cameraData=eyes.GetUniversalAdditionalCameraData();
+            // Even offscreen, compare the same rendered sea before and after use.
+            view.Capture("SpyglassBefore");
             var colour=cameraData.requiresColorOption;
             yield return end;
             Equip(0);
@@ -236,7 +238,9 @@ namespace PirateGame
             CheckCarry();
             Equip(0);
             yield return end;
-            Verify(Clear() && !Spyglass.InFrame && cameraData.requiresColorOption==colour,"stow and restore camera");
+            view.Capture("SpyglassStowed");
+            Verify(Clear() && !Spyglass.InFrame,"stow and restore camera");
+            Verify(cameraData.requiresColorOption==colour,"restore sea colour request after stowing");
             Time.captureFramerate=0;
             Debug.Log("Spyglass test passed");
             Application.Quit();
