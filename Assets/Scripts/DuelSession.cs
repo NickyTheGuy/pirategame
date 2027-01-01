@@ -250,7 +250,8 @@ namespace PirateGame
                 Duel.Result.Miss => result.British ? CombatCue.MissedThrust : CombatCue.MissedCut,
                 Duel.Result.Parried => CombatCue.Parry,
                 Duel.Result.Block or Duel.Result.Clash => CombatCue.BlockedThrust,
-                Duel.Result.Butt or Duel.Result.Wood => CombatCue.Stock,
+                Duel.Result.Butt => CombatCue.Stock,
+                Duel.Result.Wood => CombatCue.Wood,
                 _ => result.British ? CombatCue.Stab : CombatCue.Cut };
             deckMix.Combat(cue,result.Point);
             bool metal=cue is CombatCue.BlockedThrust or CombatCue.Parry;

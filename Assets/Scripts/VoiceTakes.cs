@@ -10,14 +10,15 @@ namespace PirateGame
         readonly AudioClip[] clips;
         int remaining,protectedCount;
 
-        internal VoiceTakes(string path,int count)
+        // A synthesized first take can share the same shuffle as the imported clips.
+        internal VoiceTakes(string path,int count,AudioClip original=null)
         {
             clips=new AudioClip[count];
             for(int i=0;i<count;i++)
             {
                 string name=i==0 ? path : path+(i+1);
-                clips[i]=Resources.Load<AudioClip>(name);
-                if(!clips[i]) throw new System.InvalidOperationException("Missing voice "+name);
+                clips[i]=i==0 && original ? original : Resources.Load<AudioClip>(name);
+                if(!clips[i]) throw new System.InvalidOperationException("Missing audio "+name);
             }
             remaining=count;
         }

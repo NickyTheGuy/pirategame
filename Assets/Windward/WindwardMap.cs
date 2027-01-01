@@ -150,8 +150,32 @@ namespace PirateGame
             return Mathf.Lerp(Mathf.Lerp(HeightAt(i,j),HeightAt(i+1,j),u-i),
                 Mathf.Lerp(HeightAt(i,j+1),HeightAt(i+1,j+1),u-i),v-j);
         }
+        // A nearby dry sample locates the surf. An edge of the chart does
+        // not count as an island, even though it limits sailing.
+        internal Vector3 NearestShore(Vector2 position,float radius)
+        {
+            var here=Locate(position);
+            const float step=East/(Width-1);
+            int x=Mathf.RoundToInt(here.x/step),z=Mathf.RoundToInt(here.y/step);
+            int cells=Mathf.CeilToInt(radius/step);
+            float best=radius*radius;
+            Vector3 offset=default;
+            for(int j=Mathf.Max(0,z-cells);j<=Mathf.Min(Height-1,z+cells);j++)
+            for(int i=Mathf.Max(0,x-cells);i<=Mathf.Min(Width-1,x+cells);i++)
+            {
+                if(HeightAt(bottom,i,j)<0) continue;
+                var delta=new Vector3(i*step-here.x,0,j*step-here.y);
+                if(delta.sqrMagnitude>=best) continue;
+                offset=delta;
+                best=delta.sqrMagnitude;
+            }
+            return ChartRotationInverse*offset;
+        }
+
+        internal bool TouchingBottom { get; private set; }
         internal void CheckShore(Vector2 previous,ref Sailing.State ship,PirateHull hull=null)
         {
+            TouchingBottom=false;
             var centre=Locate(ship.Position);
             float a=(ship.Heading+Bearing)*Mathf.Deg2Rad;
             var forward=new Vector2(Mathf.Sin(a),Mathf.Cos(a));
@@ -159,17 +183,22 @@ namespace PirateGame
             for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
             {
                 float bow=hull?.length*.48f ?? 10f, beam=hull?.beam*.5f ?? 3f;
-                if(Floor(centre+forward*(bow*i)+side*(beam*j)) < -2.5f)continue;
+                var point=centre+forward*(bow*i)+side*(beam*j);
+                if(Floor(point) < -2.5f)continue;
+                TouchingBottom=point.x>=1 && point.y>=1 && point.x<East-1 && point.y<North-1;
                 // Leave the wheel, canvas and turn rate alone so the crew can turn off a shoal.
                 ship.Position=previous;
                 return;
             }
         }
+        bool CanShowChart => deck && deck.IsSolo && deck.Playing && !deck.MenuVisible &&
+            !deck.Shipyard.IsOpen && Keyboard.current!=null;
+        internal bool ChartVisible => CanShowChart && Keyboard.current.mKey.isPressed;
+
         void OnGUI()
         {
-            if(!deck || !deck.IsSolo || !deck.Playing || deck.MenuVisible || deck.Shipyard.IsOpen ||
-               Keyboard.current==null)return;
-            if(!Keyboard.current.mKey.isPressed)
+            if(!CanShowChart) return;
+            if(!ChartVisible)
             {
                 if(Flying) SurveyHelp();
                 return;
