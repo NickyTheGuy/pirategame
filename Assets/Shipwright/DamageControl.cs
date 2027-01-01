@@ -70,6 +70,8 @@ namespace PirateGame.Shipwright
         HullDamage voyage;
         Transform hold,scuppers;
         HoldWater water;
+        internal bool WetBoots(Vector3 feet) => water && !Hull.Lost && Hull.Water>0 &&
+            water.Height(feet)>feet.y;
         PlankDamage planks;
         readonly List<BreachView> breaches = new();
         internal readonly List<Vector3> Aprons = new();

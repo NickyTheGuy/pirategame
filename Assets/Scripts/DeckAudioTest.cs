@@ -19,6 +19,57 @@ namespace PirateGame
             }
             internal bool Chatting => chatter && chatter.isPlaying;
 
+            internal void StepInHold()
+            {
+                var feet=new Vector3(0,d.OnJackal ? DeckLayout.Hold : PirateWalk.Hold,0);
+                var t=new StepTrack { Ready=true,Last=feet-Vector3.forward,LastMove=Time.time,Distance=.8f };
+                Walk(ref t,feet,true,true,false);
+            }
+
+            // A fresh solo listener. Interleave inaudible events between the
+            // audible ones, including at the boundary between two shuffles.
+            internal IEnumerator CheckEffects()
+            {
+                var end=new WaitForEndOfFrame();
+                var set=new HashSet<AudioClip>();
+                Time.captureFramerate=30;
+                using var mix=new CannonPlaytest.Mix("PG-Test-Impacts");
+                VoyageMix.Level("Master",100);
+                VoyageMix.Level("World",100);
+                VoyageMix.Level("Crew",0);
+                AudioListener.volume=1;
+                int frame=0;
+                foreach(Effect effect in System.Enum.GetValues(typeof(Effect)))
+                {
+                    CheckShuffle("DeckAudio/"+effect,3);
+                    AudioClip last=null;
+                    for(int n=0;n<6;n++)
+                    {
+                        if(n%3==0) set.Clear();
+                        var ear=Ear;
+                        Verify(!EffectAt(effect,ear+Vector3.right*100,.2f),"outside range");
+                        var v=EffectAt(effect,ear+d.eyes.transform.forward*1.4f,.22f);
+                        Verify(v && v.outputAudioMixerGroup==VoyageMix.World && v.clip!=last &&
+                            v.clip.name.StartsWith(effect.ToString(),System.StringComparison.Ordinal) &&
+                            set.Add(v.clip),"unique World take "+effect+" "+n);
+                        last=v.clip;
+                        // Record one full round. Confirm the next without
+                        // repeating it in the listening copy.
+                        if(n>=3) { v.Stop(); continue; }
+                        Debug.Log($"PG-Test impact {frame} {v.clip.name}");
+                        int frames=Mathf.CeilToInt((v.clip.length+(n==2 ? .57f : .22f))*30);
+                        for(int j=0;j<frames;j++)
+                        {
+                            yield return end;
+                            mix.Render();
+                            frame++;
+                        }
+                    }
+                }
+                AudioListener.volume=0;
+                Debug.Log("PG-Test 21 effect rotations, skipped events and 63 listener takes passed");
+            }
+
             internal IEnumerator CheckBattle()
             {
                 // Two snapshots straddling the ear. Replaying the terminal
@@ -93,6 +144,13 @@ namespace PirateGame
         IEnumerator CheckDeckSounds()
         {
             helmTest=true;
+            if(HasFlag("-impactCheck"))
+            {
+                yield return new WaitForSeconds(.5f);
+                yield return deckMix.CheckEffects();
+                Application.Quit(0);
+                yield break;
+            }
             var heard=new Dictionary<string,int>();
             int Count(string name) => heard.TryGetValue(name,out var n) ? n : 0;
             deckMix.Heard=name=>{
@@ -291,9 +349,44 @@ namespace PirateGame
             Verify(Count("RoundPass")==1 && Count("RoundPass2")==1 && Count("RoundPass3")==1,"flyby rotation");
             Verify(Count("HullSplit")==1 && Count("HullSplit2")==1 && Count("HullSplit3")==1,"split rotation");
             Debug.Log("PG-Test battle rotation, swept shots, breaches and flood mix passed");
+            Verify(Calls("HookCatch")+Calls("HookRelease")==0,"cancelling before the catch stays quiet");
+            int steps=Calls("WetStep");
+            deckMix.StepInHold();
+            Verify(Calls("WetStep")==steps,"dry boards");
+            SetPracticeHits(1);
+            Hull.ReadWater(18);
+            yield return new WaitForSeconds(.4f);
+            steps=Calls("WetStep");
+            deckMix.StepInHold();
+            Verify(Calls("WetStep")==steps+1,"splash below the water surface");
+            int seals=Calls("SealHull"),patches=Calls("PatchBreak");
+            var hole=Hull.Cuts[0];
+            bool WorkOnPatch(float time)=>Hull.Work(LocalId,hole.X,OnJackal ? HullDamage.Floor : PirateWalk.Hold,
+                hole.Z,HullDamage.Repair,time,hole.Index+1);
+            Verify(!WorkOnPatch(.2f),"partial patch");
+            yield return new WaitForSeconds(.15f);
+            Verify(Calls("SealHull")==seals && WorkOnPatch(Hull.PatchSeconds),"only complete repairs seal");
+            yield return new WaitForSeconds(.3f);
+            Verify(Calls("SealHull")==seals+1,"one seal");
+            SetPracticeHits(7);
+            yield return new WaitForSeconds(.3f);
+            Verify(Calls("PatchBreak")==patches+1,"same plank reopened");
+            SetPracticeHits(0);
+            yield return new WaitForSeconds(.2f);
+            Verify(Calls("SealHull")==seals+1,"reset stays quiet");
+            Debug.Log("PG-Test interrupted repair, seal, patch failure and wet step passed");
             Verify(StartAudioFight(),"second grapple");
             yield return new WaitForSeconds(.2f);
             Verify(drums.isPlaying && Count("BoardingDrums")==2,"beat returns once");
+            deadline=Time.time+18;
+            while(Calls("LineTight")==0 && Time.time<deadline) yield return null;
+            Verify(Calls("HookCatch")==1 && Calls("LineTight")==1,"one catch followed by tension");
+            CastOff();
+            yield return new WaitForSeconds(.3f);
+            Verify(Calls("HookRelease")==1,"one release");
+            Debug.Log("PG-Test cast interruption, catch, haul and release passed");
+            Verify(StartAudioFight(),"leave on third grapple");
+            yield return new WaitForSeconds(.2f);
             deckMix.Heard=null;
             Leave();
             Verify(!Playing && !water.isPlaying && !drums.isPlaying,"leave voyage during boarding");

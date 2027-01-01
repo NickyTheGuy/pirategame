@@ -36,7 +36,6 @@ namespace PirateGame
             {
                 d=session;
                 foreach(var clip in Resources.LoadAll<AudioClip>("DeckAudio")) clips.Add(clip.name,clip);
-                clips.Add("Anchor", Resources.Load<AudioClip>("Boarding/Chain"));
                 // Decode the long loops before the first deck frame or grapple.
                 clips["Wash"].LoadAudioData();
                 clips["Sail"].LoadAudioData();
@@ -65,7 +64,7 @@ namespace PirateGame
                 Play(clips[name],at,gain,pitch,local,range,vocal:false);
 
             AudioSource Play(AudioClip clip,Vector3 at,float gain,float pitch=1,bool local=false,float range=16,bool vocal=true,
-                float offset=0,float near=2.4f)
+                float offset=0,float near=2.4f,VoiceTakes choices=null)
             {
                 if(paused) return null;
                 at=SourcePosition(at);
@@ -84,6 +83,8 @@ namespace PirateGame
                         v.dopplerLevel=0;
                     }
                     if(v.isPlaying) continue;
+                    // Distant or paused events and a full pool must not spend a take.
+                    if(choices!=null) clip=choices.Next();
                     if(v==speech) speech=null;
                     if(v==chatter) chatter=null;
                     v.outputAudioMixerGroup=vocal ? VoyageMix.Crew : VoyageMix.World;
@@ -151,6 +152,8 @@ namespace PirateGame
                     0=>"Step",1=>"Step2",2=>"Step3",_=>"Step4"
                 };
                 Play(step,feet,local ? .124f : .078f,pitch,local,12);
+                if(below && !guard && !plank && !deck.Away(feet) && d.damage.WetBoots(feet))
+                    EffectAt(Effect.WetStep,feet,local ? .128f : .079f,local,12);
             }
 
             internal void Contact(Sailor player,Discharge shot)
@@ -158,6 +161,7 @@ namespace PirateGame
                 bool local=shot.Shooter==d.LocalId;
                 if(!shot.Melee)
                 {
+                    if(shot.Impact) Bullet(shot.Surface,shot.Point);
                     if(!local && Stack.IsMusket(shot.Kind) && d.crew.TryGetValue(d.LocalId,out var listener) &&
                         PassedEar(shot.Origin,shot.Point,listener.Pose.Feet,out var at,listener.Pose.Lowered))
                         Whiz(at);
@@ -166,10 +170,15 @@ namespace PirateGame
                 if(shot.Surface==PistolSurface.Air && d.Melee.Miss)
                     Swing(shot.Kind,shot.Origin,player.Weapon.Backhand,local);
                 else if(shot.Surface==PistolSurface.Character && d.Melee.Flesh)
-                    Play(shot.Stock ? "Drop" : "Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
-                else if(shot.Surface==PistolSurface.Wood) Play("Drop",shot.Point,.115f,1.42f);
-                else if(d.Melee.Blade && shot.Surface is PistolSurface.Metal or PistolSurface.Blade)
-                    Play("Parry",shot.Point,.17f,1.15f);
+                {
+                    if(Stack.IsCutlass(shot.Kind)) Play("Strike",shot.Point,.21f);
+                    else EffectAt(shot.Stock ? Effect.StockBlow : Effect.BayonetHit,shot.Point,.23f);
+                }
+                else if(shot.Surface==PistolSurface.Wood) EffectAt(Effect.StockWood,shot.Point,.15f);
+                else if(d.Melee.Blade && shot.Surface==PistolSurface.Blade)
+                    EffectAt(Effect.ShotBlade,shot.Point,.17f);
+                else if(d.Melee.Blade && shot.Surface==PistolSurface.Metal)
+                    EffectAt(Effect.BladeBlock,shot.Point,.17f);
             }
 
             void Swing(Item kind,Vector3 at,bool backhand,bool local)

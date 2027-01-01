@@ -158,7 +158,7 @@ namespace PirateGame
                 if(anchored!=state.Anchored)
                 {
                     anchored=state.Anchored;
-                    Play("Anchor",new Vector3(0,1,7),.24f,anchored ? .86f : 1.16f,d.Piloting,26);
+                    EffectAt(anchored ? Effect.AnchorDrop : Effect.AnchorLift,new Vector3(0,1,7),.27f,d.Piloting,26);
                 }
                 if(setting!=state.Setting)
                 {
@@ -176,6 +176,7 @@ namespace PirateGame
                     Play("Rope",new Vector3(1.7f,2,-2.3f),.067f,.89f+.24f*speed);
                     nextRope=now+11+3*Mathf.Cos(now);
                 }
+                RigSounds();
                 CargoSounds();
             }
 

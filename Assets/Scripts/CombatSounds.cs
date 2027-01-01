@@ -11,7 +11,7 @@ namespace PirateGame
         // Only the authority knows where the round stopped or the blade landed.
         // Flybys are optional. Send confirmed melee outcomes once to all viewers.
         const string SoundMessage="deck.sound";
-        enum CombatCue : byte { Pass, Cut, Stab, Parry, MissedCut, MissedThrust, BlockedCut, BlockedThrust, Stock }
+        enum CombatCue : byte { Pass, Cut, Stab, Parry, MissedCut, MissedThrust, BlockedCut, BlockedThrust, Stock, Wood }
 
         static bool PassedEar(Vector3 start,Vector3 end,Vector3 feet,out Vector3 at,float lowered=0)
         {
@@ -267,11 +267,12 @@ namespace PirateGame
             internal void Combat(CombatCue cue,Vector3 at)
             {
                 if(cue==CombatCue.Pass) Whiz(at);
-                if(d.Melee.Flesh && cue==CombatCue.Stock) Play("Drop",at,.19f,.87f);
-                if(d.Melee.Flesh && cue is CombatCue.Cut or CombatCue.Stab)
-                    Play("Strike",at,.16f,cue==CombatCue.Cut ? 1 : .87f);
+                if(cue==CombatCue.Wood) EffectAt(Effect.StockWood,at,.15f);
+                if(d.Melee.Flesh && cue==CombatCue.Stock) EffectAt(Effect.StockBlow,at,.21f);
+                if(d.Melee.Flesh && cue==CombatCue.Stab) EffectAt(Effect.BayonetHit,at,.2f);
+                if(d.Melee.Flesh && cue==CombatCue.Cut) Play("Strike",at,.16f);
                 if(d.Melee.Blade && cue is CombatCue.Parry or CombatCue.BlockedThrust or CombatCue.BlockedCut)
-                    Play("Parry",at,cue==CombatCue.Parry ? .22f : .17f);
+                    EffectAt(cue==CombatCue.Parry ? Effect.BladeParry : Effect.BladeBlock,at,cue==CombatCue.Parry ? .22f : .18f);
                 if(d.Melee.Miss && cue is CombatCue.MissedCut or CombatCue.MissedThrust)
                     Play(cue==CombatCue.MissedCut ? "Cut" : "Thrust",at,.14f);
             }

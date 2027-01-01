@@ -27,7 +27,7 @@ namespace PirateGame.Shipwright
             internal int revision;
             internal Pose pose;
             internal int code;
-            internal (int hits,bool open)[] cuts;
+            internal (int hits,bool open,bool patched)[] cuts;
             internal float last;
             internal bool sinking;
         }
@@ -86,7 +86,8 @@ namespace PirateGame.Shipwright
             display.enabled=false;
         }
 
-        internal System.Action<Vector3> Breached;
+        internal enum Change { Breach, PatchLost, Sealed }
+        internal System.Action<Vector3,Change> Changed;
 
         // New boats and late joins acquire old scars, never a replay of
         // their whole battle. Changing crew can resend the full history.
@@ -117,10 +118,14 @@ namespace PirateGame.Shipwright
             foreach(var hole in hull.Cuts)
             {
                 var previous=watch.cuts[hole.Index];
-                watch.cuts[hole.Index]=(hole.Hits,hole.Open);
-                if(!fresh || hole.Hits<=previous.hits || hole.Patched) continue;
+                watch.cuts[hole.Index]=(hole.Hits,hole.Open,hole.Patched);
+                if(!fresh) continue;
+                if(hole.Patched && previous.open && !hole.Open && hole.Hits==previous.hits)
+                    Changed?.Invoke(pose.position+pose.rotation*new Vector3(hole.X,hole.Y,hole.Z),Change.Sealed);
+                if(hole.Hits<=previous.hits || hole.Patched) continue;
                 if(hole.Open && !previous.open)
-                    Breached?.Invoke(pose.position+pose.rotation*new Vector3(hole.X,hole.Y,hole.Z));
+                    Changed?.Invoke(pose.position+pose.rotation*new Vector3(hole.X,hole.Y,hole.Z),
+                        previous.patched ? Change.PatchLost : Change.Breach);
                 int classic=slot!=0 && code<=3 ? code-1 : -1;
                 var plan=slot==0 ? null : WarshipPlan.Get(code);
                 var split=new BrokenTimber(hole,hull.Ship,plan,classic);

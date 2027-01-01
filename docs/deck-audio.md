@@ -97,3 +97,22 @@ Flood water follows the amount left in the hold. Stand below deck and listen whi
 Use singleplayer for a local trial. Stage separate leaks with **H**, or raise the practice damage in Developer Options. Turn **Crew** down to focus on the effects. The automated check is part of the existing `-solo -deckAudioTest -classicPatrol -deckSounds` run.
 
 Codex generated original recordings with OpenAI Sound for Pirate Game. Editing included timing, pitch, level matching, layering wood and water and crossfading the three water loops. The approved stereo 48 kHz WAVs are tracked with Git LFS. Project and applicable OpenAI terms apply. No external samples, separate redistribution licence or private continuation files are included.
+
+## Impacts, repairs and boarding
+
+The director chose all 63 takes for a local trial alongside the first battle mix. Each listener shuffles three recordings per effect. The last recording stays out of the next draw, including across a reshuffle. Only a free World source within earshot spends a take. The same material shares its rotation between shooters. The earlier cannon tamp fix stays in this local build.
+
+| Review IDs | Where to listen | DeckAudio clip roots |
+| --- | --- | --- |
+| TW, IR, CV, WA, CT, DF | Small shot into timber, iron, canvas, water or clothing, and steel deflections | ShotTimber, ShotIron, ShotCanvas, ShotWater, ShotCoat, ShotBlade |
+| PF, RS, WS | Reopened patch, completed repair and steps in standing water | PatchBreak, SealHull, WetStep |
+| ST, SR | Installed sail panel lost or restored | SailRip, SailSet |
+| GH, GT, GR | Hook catch, line tension and release | HookCatch, LineTight, HookRelease |
+| AD, AR | Drop and recover the anchor | AnchorDrop, AnchorLift |
+| BL, PY, SB, SW, BT | Block, timed parry, stock against a sailor, wood contact and bayonet thrust | BladeBlock, BladeParry, StockBlow, StockWood, BayonetHit |
+
+The first take uses the clip root. Takes two and three add 2 and 3. The existing cutlass cut, dry step, initial chain cast and plank landing remain. The trace currently reports a blade on a guarded melee contact. A firearm hit follows its actual surface and cannot invent a bullet parry. Patrol rounds use an impact-only report with the server's reserved shooter ID. Damage, guard and sail rules are unchanged. Use the same revision on all crew clients.
+
+Run the normal deck audio test to check repair interruption, a wet step and a full grapple. For a controlled recording add `-impactCheck` to `-solo -deckAudioTest -classicPatrol -mooredDrill -deckSounds` and run in an empty test directory. This automated check uses the Unity listener at 30 frames per second, the World bus at full gain and quiet crew. It records a full round per effect to a PG-Test-Impacts float file, verifies the next round and exits. It does not save mixer preferences. Use an ordinary voyage to judge relative levels, direction and distance.
+
+Codex edited 21 original OpenAI Sound sessions for Pirate Game. Each had three separate performances. Processing included trims, fades, filtering, level and pitch changes and layering details from those same sessions. The reviewed 48 kHz stereo WAVs are tracked in Git LFS. Project and applicable OpenAI terms apply. No outside samples, private continuation files or separate redistribution licence are included.

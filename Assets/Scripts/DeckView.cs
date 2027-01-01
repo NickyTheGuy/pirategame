@@ -182,7 +182,7 @@ namespace PirateGame
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = waterLayer;
-            wreckage=new LooseTimber(transform) { Breached=session.HearBreach };
+            wreckage=new LooseTimber(transform) { Changed=session.HearTimber };
             waves = new SurfaceWaves(ocean,wreckage);
             fleetWater = new FleetWater(ocean);
             crossing = new WaterView(ocean,Tiles*Cells/2);

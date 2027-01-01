@@ -278,6 +278,11 @@ namespace PirateGame
 
         void ShowShot(Discharge shot,ImpactAnchor mark)
         {
+            if(shot.Impact && shot.Shooter==0)
+            {
+                if(view) deckMix?.Bullet(shot.Surface,shot.Point);
+                return;
+            }
             if(view && shot.Impact && mark.Present)
                 GetComponent<GunView>().MarkImpact(mark,shot.Surface,Stack.IsMusket(shot.Kind));
             if(!crew.TryGetValue(shot.Shooter,out var player)) return;

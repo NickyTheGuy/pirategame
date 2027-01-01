@@ -7,7 +7,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         // The timber observer already filters old scars and repair updates.
-        internal void HearBreach(Vector3 world) => deckMix?.Breach(Sea.ToDeck(world));
+        internal void HearTimber(Vector3 world,LooseTimber.Change change) => deckMix?.Timber(Sea.ToDeck(world),change);
 
         sealed partial class DeckMix
         {
@@ -76,11 +76,15 @@ namespace PirateGame
                 }
             }
 
-            internal void Breach(Vector3 at)
+            internal void Timber(Vector3 at,LooseTimber.Change change)
             {
-                if(!ready || paused || !d.Playing || Time.time<nextBreak ||
+                if(!ready || paused || !d.Playing ||
                     (Ear-at).sqrMagnitude>=BreakRange*BreakRange) return;
-                if(Play(splits.Next(),at,.36f,range:BreakRange,vocal:false,near:5))
+                if(change==LooseTimber.Change.Sealed)
+                    EffectAt(Effect.SealHull,at,.26f,range:28,near:4);
+                else if(change==LooseTimber.Change.PatchLost)
+                    EffectAt(Effect.PatchBreak,at,.31f,range:BreakRange,near:5);
+                else if(Time.time>=nextBreak && Play(clip:null,at,.36f,range:BreakRange,vocal:false,near:5,choices:splits))
                     nextBreak=Time.time+.16f;
             }
 
