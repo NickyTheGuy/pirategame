@@ -14,15 +14,15 @@ half3 CanvasDye(half3 fabric,half3 dye,bool pirate)
 }
 
 #if defined(FLEET_CANVAS)
-half3 FleetCanvas(half3 pigment,inout float3 uv,float3 rest,half part)
+void FleetCanvas(inout half3 pigment,inout float3 uv,float3 rest,half part)
 {
-    if(uv.z>=63) return CanvasDye(pigment,RigCloth(uv.z,rest,uv.xy,part).rgb,_HullPlan.w>0);
-    if(_Flax.x>0 && uv.z+1>=_Flax.x && uv.z+1<=_Flax.y)
+    if(uv.z>=63)
+        pigment=CanvasDye(pigment,RigCloth(uv.z,rest,uv.xy,part).rgb,_HullPlan.w>0);
+    else if(_Flax.x>0 && uv.z+1>=_Flax.x && uv.z+1<=_Flax.y)
     {
         uv.z=63; // Use linen lighting on non-targetable white canvas too.
-        return CanvasDye(pigment,1,false);
+        pigment=CanvasDye(pigment,1,false);
     }
-    return pigment;
 }
 #endif
 

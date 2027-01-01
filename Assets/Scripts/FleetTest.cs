@@ -31,7 +31,7 @@ namespace PirateGame
             Debug.Log("Fleet drill staged");
         }
 
-        void FleetPhoto(string label,Vector3 eye,Vector3 point,float fov)
+        void FleetPhoto(string label,Vector3 eye,Vector3 point,float fov,int width=1280)
         {
             if (!view) return;
             var save=new UnityEngine.Pose(eyes.transform.position,eyes.transform.rotation);
@@ -39,7 +39,7 @@ namespace PirateGame
             eyes.transform.SetPositionAndRotation(Sea.ToDeck(eye),
                 Quaternion.Inverse(Sea.Rotation)*Quaternion.LookRotation(point-eye));
             eyes.fieldOfView=fov;
-            view.Capture(label);
+            view.Capture(label,width);
             eyes.fieldOfView=old;
             eyes.transform.SetPositionAndRotation(save.position,save.rotation);
         }

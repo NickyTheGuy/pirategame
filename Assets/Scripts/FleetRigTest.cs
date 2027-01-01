@@ -165,6 +165,8 @@ namespace PirateGame
             {
                 Verify(Piloting,"sail trial helm T"+tier);
                 yield return new WaitForSeconds(.45f);
+                if(tier==1)
+                    FleetPhoto("PG-Test-DistantFleet",new Vector3(-340,7,-348),new Vector3(-306,17,130),37,1920);
                 float previous=0;
                 foreach(float canvas in new[]{0,.25f,.5f,1})
                 {
@@ -231,7 +233,6 @@ namespace PirateGame
             }
             Verify(view.DisplayCount==18 && view.DisplayCrew==total,"display crew");
             Debug.Log("PG-Test peaceful watch "+total);
-            FleetPhoto("PG-Test-DistantFleet",new Vector3(-340,6,-330),new Vector3(-340,17,130),36);
             foreach(int i in new[]{0,1,6,7,12,13,16,17})
             {
                 var berth=PatrolRange.Displays[i];
