@@ -21,7 +21,7 @@ namespace PirateGame.Gunnery
         readonly Vector3 forward, right, carriage;
         readonly float scale;
         readonly Vector3 station;
-        readonly float barrel,azimuth,tilt;
+        readonly float barrel,azimuth,tilt,girth;
         readonly bool atBow,fleet;
         internal readonly float HeightOffset;
         internal readonly bool Pirate;
@@ -121,8 +121,18 @@ namespace PirateGame.Gunnery
             return OpenHand*open+(100-OpenHand)*wrap;
         }
 
+        internal Shipwright.MatchStroke Match(Transform deck)
+        {
+            if(!Shipwright.MatchStroke.InHand(Time)) return default;
+            var axis=Quaternion.LookRotation(PushForward)*Quaternion.Euler(-Elevation,0,0);
+            var offset=GunEffects.VentOffset(barrel/GunBattery.Reach,girth,!Pirate);
+            // Fire with the outboard hand, keeping the arm alongside the breech.
+            return new Shipwright.MatchStroke(deck,carriage,axis,offset,Time,Side>0);
+        }
+
         internal static GunLoading Jackal(GunBattery battery,int gun,GunBattery.State? display=null) =>
-            new(battery.Centre(gun),display ?? battery.Guns[gun],battery.ReloadTime,battery.Length(gun),pirate:true);
+            new(battery.Centre(gun),display ?? battery.Guns[gun],battery.ReloadTime,battery.Length(gun),
+                pirate:true,diameter:battery.Scale[gun].z);
         internal static GunLoading British(PatrolBattery battery,int gun,GunBattery.State? display=null) =>
             new(PatrolBattery.Pivot(gun),display ?? battery.Guns[gun],GunCycle.Reload,GunBattery.Reach);
 
@@ -140,7 +150,7 @@ namespace PirateGame.Gunnery
 
         internal static Vector3 Chocks(int side,float size) => new Vector3(.413f*side,-.041f,.079f)*size;
 
-        internal GunLoading(Vector3 pivot,in GunBattery.State gun,float duration,float reach,float size=1,bool bow=false,bool pirate=false,bool naval=false,int lane=0)
+        internal GunLoading(Vector3 pivot,in GunBattery.State gun,float duration,float reach,float size=1,bool bow=false,bool pirate=false,bool naval=false,int lane=0,float diameter=1)
         {
             float t=Time=Clock(gun.Remaining,duration);
             station=pivot; barrel=reach; azimuth=gun.Traverse; tilt=gun.Elevation;
@@ -148,6 +158,7 @@ namespace PirateGame.Gunnery
             float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             // Approach from the wider part of the deck, clear of the rolling wheels.
             scale=size;
+            girth=pirate ? diameter : size;
             HeightOffset=.79f*(size-1);
             Pirate=pirate;
             var mount=Bearing(pivot,out Side,bow,lane);
@@ -254,7 +265,7 @@ namespace PirateGame.Gunnery
         internal Pose Footing(Vector3 post,float seconds)
         {
             var sample=new GunBattery.State { Traverse=azimuth, Elevation=tilt, Remaining=End-seconds };
-            var at=new GunLoading(station,sample,End,barrel,scale,atBow,Pirate,fleet,Side);
+            var at=new GunLoading(station,sample,End,barrel,scale,atBow,Pirate,fleet,Side,girth);
             return new Pose(at.Feet(post),Quaternion.Slerp(
                 Quaternion.LookRotation(forward)*Quaternion.Euler(0,azimuth,0),at.Facing,at.Step));
         }

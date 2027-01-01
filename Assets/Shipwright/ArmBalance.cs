@@ -12,6 +12,7 @@ namespace PirateGame.Shipwright
             BalanceArm(sleeves[1],leftFixed);
             if(blast.Active && !rightFixed && !leftFixed && !Gear.Reaching && !Gear.DrawingBlade)
                 CannonStartle();
+            if(priming.Weight>0) PresentMatch();
             if(rightFixed) SeatEdge(sleeves[0]);
             if(leftFixed) SeatEdge(sleeves[1]);
             ShareRoll(sleeves[0]);

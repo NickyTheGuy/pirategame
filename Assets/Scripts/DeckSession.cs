@@ -1414,6 +1414,9 @@ namespace PirateGame
                         }
                         player.Figure.Show(feet,heading,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
                             player.Pose.Lowered,player.Steps.Air,player.Display);
+                        int gun=Battery.Held(pair.Key);
+                        if(gun>=0 && !player.Health.Disabled)
+                            player.Figure.Rig.Wardrobe.Prime(MatchStroke.Player(transform,Battery,gun,Battery.Guns[gun]));
                     }
                     DrawFirearm(pair.Key,player);
                     ShowCaptain(pair.Key,player);

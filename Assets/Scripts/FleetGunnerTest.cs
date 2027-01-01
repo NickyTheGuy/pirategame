@@ -210,14 +210,14 @@ namespace PirateGame
                     team[worker].Action=TaskAtSea.Gun;
                     team[worker].Gun=(sbyte)index;
                 }
-                float gap=0,press=0;
+                float gap=0,press=0,vent=0;
                 bool pushed=false;
                 Transform originalStaff=null;
                 int samples=0;
                 float duration=pirate ? Battery.ReloadTime : GunCycle.Reload;
                 // Keep the original pose numbers on the stills while recording at 24 fps.
                 var stills=new System.Collections.Generic.Dictionary<int,int>();
-                foreach(int pose in new[]{6,53,105,150,168,178,191})
+                foreach(int pose in new[]{0,1,6,53,105,150,168,178,191})
                     stills.Add(Mathf.RoundToInt(GunLoading.Elapsed(pose/24f,duration)*24),pose);
                 if(ropes || footwork) stills.Add(-1,-1);
                 int last=Mathf.CeilToInt(duration*24)+6;
@@ -235,6 +235,14 @@ namespace PirateGame
                     var model=pirate ? displayHands.Body(0) : guns.WatchModel(slot,worker);
                     Verify(model!=null,"visible loader "+code);
                     var load=pirate ? GunLoading.Jackal(Battery,index) : Range.Loading(Enemy,index);
+                    var rig=model.Wardrobe;
+                    if(k==-1 || k==0 || k==1)
+                    {
+                        Verify(rig.MatchVisible,"lit linstock at the working gun "+code);
+                        if(k>=0) vent=Mathf.Max(vent,guns.VentGap(index,rig,pirate));
+                    }
+                    if(load.Time>.6f && load.Time<7.9f)
+                        Verify(!rig.MatchVisible,"linstock put away for reloading "+code);
                     var staff=guns.RammerAt(index,pirate);
                     Verify(staff!=null && staff.Staff.gameObject.activeInHierarchy,"visible staff throughout reload "+code);
                     if(k==-16) originalStaff=staff.Staff;
@@ -282,6 +290,8 @@ namespace PirateGame
                         if(record) CrewPlaytest.Picture(view,$"Drill/Deck{frame++:0000}",Here(eye),Here(aim));
                     }
                 }
+                Debug.Log($"PG-Test gun {code} match to vent {vent*1000:F2} mm");
+                Verify(vent<.003f,"burning end contacts the touch hole "+code);
                 Debug.Log($"PG-Test gun study {code} staff {gap*1000:F2} mm across {samples} samples, push {press*1000:F2} mm");
                 Verify(gap<.015f && press<.015f && samples>0 && pushed,"hands at both tools "+code);
                 if(footwork && (pirate || code==19))

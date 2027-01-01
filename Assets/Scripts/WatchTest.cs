@@ -24,12 +24,14 @@ namespace PirateGame
                 Transform Joint(string name) => System.Array.Find(bones,b=>b.name==name);
                 var wrists=new[]{Joint("LeftHand"),Joint("RightHand")};
                 var knuckles=new[]{Joint("LeftMiddleProximal"),Joint("RightMiddleProximal")};
+                var index=Joint("RightIndexProximal");
+                var little=Joint("RightLittleProximal");
                 var ankles=new[]{Joint("LeftFoot"),Joint("RightFoot")};
                 var spine=Joint("Spine");
                 var neck=Joint("Neck");
                 float back=0,bend=0,bootError=0;
                 float clearance=float.PositiveInfinity;
-                float palmError=0;
+                float palmError=0,underhand=1;
                 float highElbow=float.NegativeInfinity,inward=float.NegativeInfinity;
                 float peak=0;
                 float when=0;
@@ -85,6 +87,10 @@ namespace PirateGame
                     if(tick==150 || tick==344) Verify(model.HandsAt(GunLoading.OpenHand),"hands open beside shaft");
                     if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown) continue;
                     Verify(model.HandsAt(100),"all digits wrapped through both tamps");
+                    // Measure the skinned palm on both rails, including when
+                    // the right hand is nearest the muzzle.
+                    var normal=Vector3.Cross(knuckles[1].position-wrists[1].position,index.position-little.position);
+                    underhand=Mathf.Min(underhand,Vector3.Dot(normal.normalized,transform.up));
                     shaft.SetPositionAndRotation(transform.TransformPoint(load.Rod),transform.rotation*load.Axis);
                     float gap=model.GripError(shaft,load.Side);
                     if(load.Drive>.4f)
@@ -110,6 +116,8 @@ namespace PirateGame
                 Debug.Log($"PG-Test minimum elbow drop {-highElbow*1000:F0} mm, peak inward reach on push {inward*1000:F0} mm");
                 Debug.Log($"PG-Test peak working lean {back:F1} degrees, wrist bend {bend:F1} degrees");
                 Debug.Log($"PG-Test worst ankle height error during tamps {bootError*1000:F1} mm");
+                Debug.Log($"PG-Test minimum right palm lift {Mathf.Asin(underhand)*Mathf.Rad2Deg:F1} degrees");
+                Verify(underhand>0,"right palm under the rammer throughout the lift, both tamps and withdrawal");
                 Verify(highElbow<0,"elbows below the shoulders through pickup, release and push");
                 Verify(inward<.09f,"elbows within one cuff width of the outside of the vest on the push");
                 Verify(bootError<.04f,"gunner keeps both boots planted during both tamps");
