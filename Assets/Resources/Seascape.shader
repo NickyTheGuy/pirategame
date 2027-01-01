@@ -572,20 +572,25 @@ Shader "PirateGame/Seascape"
                 through *= (.53+.71*sun*sun)*(.22+.78*shadow);
                 sea += float3(.013,.535,.241)*through;
                 float3 sky = lerp(haze, float3(.042,.32,.72),smoothstep(.04,.49,ray.y));
-                float4 clipMirror = mul(_MirrorVP,float4(local,1));
+                // Project the difference between this facet and level water
+                // through the retained mirror camera. Keep the reflection
+                // anchored to wet timber and limit the stretch on steep faces.
+                float3 bend = ray - float3(d.x,-d.y,d.z);
+                float bendSquared = dot(bend,bend);
+                float stretch = .154 * (1-.81*contact) * rsqrt(1+4*bendSquared);
+                float3 reflectedPoint = local + mul(bend,(float3x3)_ToSea)*(dist*stretch);
+                float4 clipMirror = mul(_MirrorVP,float4(reflectedPoint,1));
                 float2 mirrorUV = .5 + .5*clipMirror.xy/max(.01,clipMirror.w);
-                float3 ripple = mul(float3(-slope.x,0,-slope.y),(float3x3)_ToSea);
-                float2 screenSlope = mul((float3x3)UNITY_MATRIX_V,ripple).xy;
-                // The reflection is pinned at the waterline. A reflected
-                // plank can stretch farther on the next outward ripple.
-                mirrorUV += float2(-screenSlope.x,screenSlope.y)*float2(.095,.235)*(1-.74*contact);
                 float2 border = min(mirrorUV,1-mirrorUV);
-                // Filter the projected footprint. A sharp one-pixel rope or gold
-                // stripe would otherwise flicker across several moving crests.
-                float4 ship = SAMPLE_TEXTURE2D_BIAS(_Mirror,sampler_Mirror,mirrorUV,.65);
+                // Neighbouring ripples can face opposite directions. Taking
+                // derivatives across them blurs away the whole ship. Filter
+                // each facet instead, softening the roughest water most.
+                float roughness = saturate(2.6*bendSquared+.35*disturbed);
+                float mip = 1.05 + 1.28*roughness + .48*blur;
+                float4 ship = SAMPLE_TEXTURE2D_LOD(_Mirror,sampler_Mirror,mirrorUV,mip);
                 float3 subdued = lerp(ship.rgb, dot(ship.rgb,float3(.21,.72,.07))*float3(.58,.89,1),.35);
                 float visible = _Reflect * smoothstep(0,.025,min(border.x,border.y)) * step(.01,clipMirror.w)
-                              * (1-smoothstep(68,115,dist));
+                              * (1-smoothstep(68,115,dist)) * (.21+.79*openSky);
                 // Keep the turquoise body visible, even from the low gun sight.
                 // The ship replaces a little skylight near grazing incidence.
                 // With little white water, the alternating view of horizon and
@@ -602,7 +607,11 @@ Shader "PirateGame/Seascape"
                 float exposure = lerp(.21*sheen,calmSky,quiet);
                 sea *= 1-quiet*(.38+.23*smoothstep(.17,.53,facing));
                 sea = lerp(sea, sky, exposure * (1 - .32 * visible * ship.a));
-                float reflected=.098+.22*sheen+contact*(.21+.13*(1-facing))*(1-.51*comb.z);
+                // Clear gaps between crests show more of the hull and sails.
+                // The mirror clears to transparent black, so filtered RGB
+                // already includes the fraction of this facet occupied by wood.
+                float reflected=(.147+.096*(1-facing)+.136*sheen)*(1-.32*roughness)
+                               +contact*(.158+.112*(1-facing))*(1-.51*comb.z);
                 sea += (subdued - ship.a * sea) * visible * reflected;
                 // Bright points form where a small facet catches the sun.
                 float glint = saturate(dot(ray,light));

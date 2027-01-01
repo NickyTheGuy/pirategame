@@ -282,7 +282,7 @@ namespace PirateGame
             using var film=new GunnerFrames();
             var end=new WaitForEndOfFrame();
             var eye=eyes.transform;
-            for(int frame=0;frame<840;frame++)
+            for(int frame=0;frame<1200;frame++)
             {
                 if(frame==210)
                     for(int i=0;i<3;i++) OrderHelm(Order.Raise);
@@ -296,15 +296,27 @@ namespace PirateGame
                     float u=Mathf.SmoothStep(0,1,(frame-245)/490f);
                     var from=Vector3.Lerp(new Vector3(6.2f,1.38f,-4.9f),new Vector3(7.6f,2.26f,11.9f),u);
                     var target=Vector3.Lerp(new Vector3(2.62f,-1.22f,-.55f),new Vector3(1.45f,-1.02f,5.4f),u);
-                    eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from));
+                    // Finish abeam at full sail, with a level horizon.
+                    if(frame>=840)
+                    {
+                        var yaw=Quaternion.Euler(0,sailing.Ship.Heading,0);
+                        var level=Sea.Origin;
+                        level.y=Ocean.Level;
+                        float slide=Mathf.SmoothStep(0,1,(frame-840)/359f);
+                        from=Sea.ToDeck(level+yaw*new Vector3(24,4+2*slide,8-17*slide));
+                        target=Sea.ToDeck(level+Vector3.up*2.4f);
+                    }
+                    var up=frame<840 ? Vector3.up : Quaternion.Inverse(Sea.Rotation)*Vector3.up;
+                    eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from,up));
                     eyes.fieldOfView=52;
                     yield return end;
                     film.Write();
-                    if(frame is 85 or 175 or 350 or 515 or 700 or 810)
+                    if(frame is 85 or 175 or 350 or 515 or 700 or 810 or 885 or 1015 or 1160)
                     {
                         string label=$"PG-Test-Waterline-{frame:000}";
                         view.Capture(label,1920);
                         if(frame is 85 or 175 or 350 or 515 or 810) view.CaptureWaterReferences(label);
+                        if(frame is 85 or 350 or 810 || frame>=840) view.CaptureWithoutReflection(label);
                         Debug.Log($"{label} sea {Sea.Time:F3}s speed {sailing.Ship.Speed:F2} m/s");
                     }
                 }

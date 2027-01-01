@@ -24,6 +24,19 @@ namespace PirateGame
             }
         }
 
+        // Keep the camera, swell, foam and underwater view identical.
+        // Align has already refreshed the mirror before the eye was drawn.
+        internal void CaptureWithoutReflection(string name)
+        {
+            float visible=ocean.GetFloat("_Reflect");
+            try
+            {
+                ocean.SetFloat("_Reflect",0);
+                Capture(name+"-no-mirror",1920);
+            }
+            finally { ocean.SetFloat("_Reflect",visible); }
+        }
+
         // Fleet rig drill only. Render the actual ocean with the ships hidden.
         // A dry interior leaves the clear colour visible. Test both the live
         // swell and a crest raised above the rail so every station is covered.

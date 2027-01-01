@@ -76,6 +76,51 @@ namespace PirateGame
             Debug.Log($"PG-Test {plan.key} isolated recoil and runout {plan.guns.Length} guns, minimum bore {min:F2} m");
         }
 
+        // Film a neighbour from outside the crew ship. Change the eye
+        // before LateUpdate so both cameras see the same side of the hull.
+        IEnumerator MooringFilm(Vector3 at)
+        {
+            int rate=Time.captureFramerate;
+            var eye=eyes.transform;
+            var end=new WaitForEndOfFrame();
+            using var film=new GunnerFrames();
+            try
+            {
+                Time.captureFramerate=60;
+                at.y=Ocean.Level;
+                for(int frame=0;frame<360;frame++)
+                {
+                    yield return null;
+                    var saved=new UnityEngine.Pose(eye.position,eye.rotation);
+                    float fov=eyes.fieldOfView;
+                    try
+                    {
+                        float u=Mathf.SmoothStep(0,1,frame/359f);
+                        var from=Sea.ToDeck(at+new Vector3(-25,2.75f+5*u,-11));
+                        var target=Sea.ToDeck(at+Vector3.up*2.5f);
+                        eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from,
+                            Quaternion.Inverse(Sea.Rotation)*Vector3.up));
+                        eyes.fieldOfView=54;
+                        yield return end;
+                        film.Write();
+                        if(frame is 30 or 120 or 220 or 330)
+                        {
+                            string name=$"PG-Test-Mirror-{frame:000}";
+                            view.Capture(name,1920);
+                            view.CaptureWithoutReflection(name);
+                            Debug.Log($"{name} sea {Sea.Time:F3}s");
+                        }
+                    }
+                    finally
+                    {
+                        eye.SetPositionAndRotation(saved.position,saved.rotation);
+                        eyes.fieldOfView=fov;
+                    }
+                }
+            }
+            finally { Time.captureFramerate=rate; }
+        }
+
         IEnumerator FleetRigTest()
         {
             GetComponent<GunView>().HideSightForCapture();
@@ -104,6 +149,7 @@ namespace PirateGame
                 if(i==7 || i==17)
                 {
                     var at=new Vector3(berth.at.x,0,berth.at.y);
+                    if(i==7 && HasFlag("-waterlineFilm")) yield return MooringFilm(at);
                     FleetPhoto("PG-Test-Mooring"+i,at+new Vector3(-16,i==17 ? 10 : 5,-9),at+new Vector3(-2,i==17 ? 6 : 2,0),59);
                 }
             }
