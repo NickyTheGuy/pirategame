@@ -126,6 +126,122 @@ namespace PirateGame.Shipwright
                     Belay(mesh,faces,tags,1155258,1154890,new(6.923f,1.345f,9.593f));
                     break;
             }
+            // The mizzen clew on the larger warships used to lead straight
+            // through the stern badge. Reeve it over the nearest clear
+            // rail. The taller badges need a strap further along the foot
+            // of the sail. Display versions use the same measured stations.
+            switch(faces.Length/3)
+            {
+                case 608602: case 382878: // B4
+                    Lateen(mesh,faces,tags,608602,543772,328640,86,4.387f,-16.5f,
+                        new(0.33f,4.387f,-17.15f),new(0.643f,3.74f,-16.5f));
+                    break;
+                case 747670: case 470121: // B5
+                    Lateen(mesh,faces,tags,747670,621778,372894,90,4.55f,-18f,
+                        new(0.326f,4.543f,-18.31f),new(0.643f,3.74f,-18f));
+                    break;
+                case 942200: case 581312: // B6
+                    Lateen(mesh,faces,tags,942200,722828,423340,90,5.07f,-20f,
+                        new(0.322f,5.043f,-19.894f),new(2.924f,4.005f,-19.53f));
+                    break;
+                case 1067710: case 657283: // B7
+                    Lateen(mesh,faces,tags,1067710,817060,480145,82,5.8f,-22f,
+                        new(0.322f,5.76f,-21.82f),new(0.643f,3.74f,-22f));
+                    break;
+                case 1428404: case 886446: // B8
+                    Lateen(mesh,faces,tags,1428404,1040726,620077,74,6.41f,-24f,
+                        new(0.322f,6.352f,-23.748f),new(0.643f,3.74f,-24f));
+                    break;
+                case 1755104: case 1082956: // B9
+                    Lateen(mesh,faces,tags,1755104,1219460,733211,78,7.21f,-26.5f,
+                        new(0.318f,7.095f,-25.662f),new(0.643f,3.74f,-26.5f));
+                    break;
+                case 491594: case 301940: // S4
+                    Lateen(mesh,faces,tags,491594,423166,254913,84,4.387f,-16f,
+                        new(0.33f,4.387f,-16.65f),new(2.46f,4.005f,-15.72f));
+                    break;
+                case 732038: case 452256: // S5
+                    Lateen(mesh,faces,tags,732038,609114,369141,90,4.55f,-18f,
+                        new(0.326f,4.543f,-18.31f),new(2.87f,4.005f,-17.72f));
+                    break;
+                case 876560: case 533993: // S6
+                    Lateen(mesh,faces,tags,876560,707234,418447,90,5.07f,-19f,
+                        new(0.326f,5.057f,-19.293f),new(3.188f,4.005f,-18.72f));
+                    break;
+                case 1107888: case 686021: // S7
+                    Lateen(mesh,faces,tags,1107888,826798,491256,82,5.8f,-22f,
+                        new(0.33f,5.8f,-22.65f),new(4.106f,4.005f,-21.72f));
+                    break;
+                case 1416242: case 906658: // S8
+                    Lateen(mesh,faces,tags,1416242,1044448,631784,74,6.41f,-24f,
+                        new(0.33f,6.41f,-24.65f),new(4.42f,4.005f,-23.28f));
+                    break;
+                case 1988594: case 1266205: // S9
+                    Lateen(mesh,faces,tags,1988594,1209182,735826,78,7.21f,-26.5f,
+                        new(0.326f,7.172f,-26.658f),new(4.975f,4.005f,-26.22f));
+                    break;
+            }
+        }
+
+        void Lateen(Span<Vertex> mesh,Span<int> faces,Color32[] tags,int full,int first,
+            int display,int reduced,float height,float stern,Vector3 strap,Vector3 seat)
+        {
+            var tube=faces.Length==3*full ? faces.Slice(3*first,276) : faces.Slice(3*display,3*reduced);
+            // The mooring weld joins up to four corners to the sail's bolt
+            // rope. Give only this short span private vertices. The plate,
+            // flags, cloth and distant index ranges retain their bindings.
+            var a=new Vector3(.33f,height+rise,stern-.65f);
+            var b=new Vector3(.317f,3.63f+rise,stern);
+            Span<Vector3> old=stackalloc Vector3[8];
+            Span<Vector3> next=stackalloc Vector3[8];
+            for(int r=0;r<8;r++)
+            {
+                float u=r/7f;
+                float sag=.04f*Mathf.Sin(Mathf.PI*u);
+                old[r]=Vector3.Lerp(a,b,u)-Y*sag;
+                next[r]=Vector3.Lerp(strap,seat+Y*.13f,u)+Y*(rise-sag);
+            }
+            var copies=new System.Collections.Generic.Dictionary<int,int>(48);
+            var turn=Quaternion.FromToRotation(b-a,next[7]-next[0]);
+            foreach(int i in tube)
+            {
+                if(copies.ContainsKey(i)) continue;
+                var p=mesh[i];
+                if(p.colour.r!=197) return;
+                float distance=.104f*.104f;
+                int ring=-1;
+                for(int r=0;r<8;r++)
+                {
+                    float d=(p.p-old[r]).sqrMagnitude;
+                    if(d<distance) { distance=d; ring=r; }
+                }
+                if(ring<0) return;
+                copies.Add(i,ring);
+            }
+            for(int i=0;i<tube.Length;i++)
+            {
+                int original=tube[i];
+                int r=copies[original];
+                if(r<8)
+                {
+                    var p=mesh[original];
+                    p.p=next[r]+turn*(p.p-old[r]);
+                    copies[original]=mesh.Length+vertices.Count;
+                    vertices.Add(p);
+                    normals.Add(tags[original]);
+                }
+                tube[i]=copies[original];
+            }
+            SheetBlock(seat);
+        }
+
+        void SheetBlock(Vector3 foot)
+        {
+            var socket=foot+Y*.13f;
+            Round(foot-Y*.037f,foot+Y*.045f,.091f,.085f,Iron,8);
+            Round(foot+Y*.031f,socket+Y*.048f,.059f,.064f,Walnut,8);
+            Round(socket-X*.074f,socket+X*.074f,.078f,.078f,Oak,10);
+            Round(socket-X*.083f,socket+X*.083f,.025f,.025f,Brass,8);
         }
 
         void Belay(Span<Vertex> mesh,Span<int> faces,Color32[] tags,int starboard,int port,Vector3 seat)
@@ -158,10 +274,7 @@ namespace PirateGame.Shipwright
                             tags[i].a=(byte)Mathf.RoundToInt(255*j/7f);
                     }
                 }
-                Round(foot-Y*.024f,foot+Y*.045f,.091f,.085f,Iron,8);
-                Round(foot+Y*.031f,socket+Y*.048f,.059f,.064f,Walnut,8);
-                Round(socket-X*.074f,socket+X*.074f,.078f,.078f,Oak,10);
-                Round(socket-X*.083f,socket+X*.083f,.025f,.025f,Brass,8);
+                SheetBlock(foot);
             }
         }
     }

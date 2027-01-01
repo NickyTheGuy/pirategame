@@ -52,7 +52,11 @@ namespace PirateGame.Shipwright
             CarveEnds();
         }
 
-        internal DeckCarving(string classic) : this(classic[0],classic[1]-'0',0) => CarveEnds();
+        internal DeckCarving(string classic,bool exhibit=false) : this(classic[0],classic[1]-'0',0)
+        {
+            exhibitBow=exhibit;
+            CarveEnds();
+        }
 
         int headStart;
         internal int headTriangles, sternTriangles;

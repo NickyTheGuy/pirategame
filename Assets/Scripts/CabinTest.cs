@@ -12,7 +12,16 @@ namespace PirateGame
             Verify(mesh.headTriangles>0 && mesh.sternTriangles>0,key+" end carving");
             Debug.Log($"PG-Test {key} bow {mesh.headTriangles} and stern {mesh.sternTriangles} triangles");
             float clearance=mesh.FigureAir();
-            if(float.IsFinite(clearance)) Debug.Log($"PG-Test {key} bow rope separation bound {clearance:F3} m");
+            if(join==null)
+            {
+                var exhibit=new DeckCarving(key,true);
+                Debug.Log($"PG-Test {key} dock bow rope separation bound {exhibit.FigureAir():F3} m");
+            }
+            if(key!="S1") // The oared Guardacosta has no bowsprit.
+            {
+                Debug.Log($"PG-Test {key} bow rope separation bound {clearance:F3} m");
+                Verify(float.IsFinite(clearance) && clearance>0,key+" rope crosses figurehead clearance");
+            }
             var courses=HullCourses.For(join);
             if(courses!=null)
             {

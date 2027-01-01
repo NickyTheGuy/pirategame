@@ -46,7 +46,21 @@ namespace PirateGame.Shipwright
         // on the outside of the rail, clear of the catheads, head rails,
         // carving and spritsail yard. The small patrols retain their bobstay
         // eyes on the forefoot. The Spanish lateen boat has no bowsprit.
-        static BowGear BowLeads(char fleet,int tier) => (fleet,tier) switch {
+        // The quantised dock timbers stand proud at three sockets. Follow
+        // their own forefoot and outboard cheek, clear of the B1 swift.
+        static BowGear BowLeads(char fleet,int tier,bool dock=false)
+        {
+            var gear=BowTable(fleet,tier);
+            if(!dock) return gear;
+            var plate=gear.plate;
+            var eye=gear.eye;
+            if(fleet=='B' && tier<=2) plate+=new Vector3(0,.18f,.157f);
+            if(fleet=='B' && tier==1) eye=new Vector3(1.725f,1.481f,8.095f);
+            if(fleet=='S' && tier==8) plate+=new Vector3(.085f,.16f,.13f);
+            return new BowGear(gear.full,gear.dock,plate,gear.collar,eye,gear.band);
+        }
+
+        static BowGear BowTable(char fleet,int tier) => (fleet,tier) switch {
                 ('B',1) => new(default,new(292812,156214,86,74,2278),
                     new(.1775f,-1.1831f,10.1414f),new(.088f,3.372f,13.525f),new(1.24f,1.405f,8.71f),new(.115f,3.824f,14.603f)),
                 ('B',2) => new(default,new(368286,209072,92,66,2286),
@@ -106,7 +120,7 @@ namespace PirateGame.Shipwright
             var points=MemoryMarshal.Cast<byte,Vertex>(data.AsSpan(24,count*20));
             var faces=MemoryMarshal.Cast<byte,int>(data.AsSpan(24+count*20,layout.near*4));
             SheetLeads(points,faces,tags);
-            var gear=BowLeads(fleet,tier);
+            var gear=BowLeads(fleet,tier,layout.key!=null && layout.key.StartsWith("Dock/",StringComparison.Ordinal));
             if(layout.near==gear.full.total*3 && gear.full.total>0) FitShrouds(points,faces,gear.full.first);
             var span=layout.near==gear.full.total*3 ? gear.full : gear.dock;
             if(span.total!=0 && span.total*3==layout.near)
@@ -177,7 +191,16 @@ namespace PirateGame.Shipwright
             }
             for(int i=0;i<faces.Length;i++) faces[i]=mapped[ids[faces[i]]];
 
-            if(fleet=='B' && tier<4) return;
+            if(fleet=='B' && tier<4)
+            {
+                if(tier==1 && a.y>0)
+                {
+                    var pin=a-side*X*.239f-Y*.024f;
+                    Round(pin,a,.062f,.087f,Walnut);
+                    Round(a-X*.081f,a+X*.081f,.072f,.072f,Iron);
+                }
+                return;
+            }
             var outboard=X*side;
             // A short through-bolt and a turned pad outside the shell.
             Round(a-outboard*.32f,a-.073f*outboard,.082f,.09f,Iron);

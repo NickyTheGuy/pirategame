@@ -72,7 +72,7 @@ namespace PirateGame.Shipwright
         // Check all seven runs, both hands and both stays where fitted.
         internal float FigureAir()
         {
-            var gear=BowLeads(fleet,tier);
+            var gear=BowLeads(fleet,tier,exhibitBow || rise!=0);
             float gap=float.PositiveInfinity;
             if(fleet=='P' && tier==1)
             {
@@ -81,7 +81,7 @@ namespace PirateGame.Shipwright
             }
             else if(gear.plate!=default)
             {
-                bool brig=fleet=='B' && tier<=3;
+                bool brig=fleet=='B' && tier<=3 && !exhibitBow;
                 Check(gear.plate,gear.collar,.056f,brig ? .033f : .035f);
                 if(gear.eye!=default) Check(gear.eye,gear.band,.043f,brig ? .083f : .035f);
             }

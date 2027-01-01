@@ -29,3 +29,12 @@ The director wanted the sides to have the same depth as the deck fittings. Keep 
 - The Jackal and first three patrols have separate FBX parts. The visible copy replaces the outer quads, keeping the imported material slots and the working damage cuts. The original shot colliders stay in place.
 - The raised naval guns keep their round gilt rings. The galliot has two bow guns and a low breastwork. There is no row of side ports to frame there.
 - Use `-solo -dockTest -storesTest` to capture `PG-Test-<ship>-Hull.png` and `PG-Test-<ship>-Ports.png` for each ship. Compare the same tier and lens before and after a change. Check firing arcs, board through the gate and watch the bow and gun lids from a moving ship.
+
+## Bow and stern fittings
+
+The director wanted deeper figureheads, carvings and windows, increasing in grandeur by tier. The choices of animal, colour and level of ornament follow the existing fleet devices. Inspect the side view and the returning view over the stem together. The Jackal, watch lions, paired sea serpents, Castilian lion and Hispania retain their original carvings beneath the new details. On the pirate ships with replacement heads the new face range takes the place of the original at upload. Keep the original welded vertex IDs for rigging, damage and cloth.
+
+- `Tools/BakeDock.py` visits each visible evaluated mesh in order. For a new pirate bake, count the triangles before and within each `Figurehead |` object, excluding the same guns, bays and flax, and refresh `OriginalHead` in `Figureheads.cs`. Check both the index count and the location before changing a range.
+- `RigLeads.cs` uses the original triangle ranges of the bowsprit leads. The first three British exhibits have their own seats. Keep the 50 mm dock weld separate from the sea rig. Check `ClassicLeads` importer warnings on the four FBXs. After a new export, verify `SheetLeads` against the new tubes and their paired endpoints before keeping the belaying blocks.
+- Real timber supports the fighting-top corners and spans the centre of the square yards. The raised windows and split mouldings follow the original counters. The panes sit on a solid backing. Keep the existing shot surfaces and gameplay hull.
+- `-solo -dockTest -storesTest` captures Bow, Figure, Stern and Gallery for each ship. Check the rope separation log, test reefing and reload clearance, then view the crest from either quarter. This covers the inspected poses. It cannot certify every combination of moving sails, damage, oars, crew and camera angle.

@@ -114,7 +114,8 @@ namespace PirateGame.Shipwright
             {
                 var a=mast+stock*(side*seat*X+.25f*Z);
                 var b=mast+offset*Z+side*span*stock*axis;
-                Beam(a,b,.385f*stock,.425f*stock,Oak,.11f*stock);
+                // Extend the tenon into the thinner, welded dock masts too.
+                Beam(a-(b-a).normalized*(.46f*stock),b,.385f*stock,.425f*stock,Oak,.11f*stock);
                 Round(Vector3.Lerp(a,b,.46f),Vector3.Lerp(a,b,.59f),.30f*stock,.30f*stock,Iron);
             }
         }
