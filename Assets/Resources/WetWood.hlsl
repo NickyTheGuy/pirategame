@@ -22,9 +22,13 @@ float3 PlankStock(float2 plank,float profile)
 half4 TimberFibre(float2 uv,float2 offset,float footprint)
 {
     float2 dx=ddx(uv),dy=ddy(uv);
-    UNITY_BRANCH if(footprint>=.026) return 0;
-    half4 stock=SAMPLE_TEXTURE2D_GRAD(_Brightwork,sampler_Brightwork,uv+offset,dx,dy);
-    return (stock-half4(.43,.5,.5,.5))*(1-smoothstep(.006,.026,footprint));
+    half4 relief=0;
+    UNITY_BRANCH if(footprint<.026)
+    {
+        half4 stock=SAMPLE_TEXTURE2D_GRAD(_Brightwork,sampler_Brightwork,uv+offset,dx,dy);
+        relief=(stock-half4(.43,.5,.5,.5))*(1-smoothstep(.006,.026,footprint));
+    }
+    return relief;
 }
 
 half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half light)
