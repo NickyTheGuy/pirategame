@@ -16,15 +16,7 @@ Shader "PirateGame/Flintlock"
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+5" }
-        Pass
-        {
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex Vert
-            #pragma multi_compile_instancing
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-            #pragma fragment Frag
+        HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shipwright/HandSkin.hlsl"
@@ -217,6 +209,16 @@ Shader "PirateGame/Flintlock"
                 #endif
                 return o;
             }
+        ENDHLSL
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma fragment Frag
             float Scuff(float2 p)
             {
                 float2 cell=floor(p);
@@ -291,6 +293,19 @@ Shader "PirateGame/Flintlock"
                 c+=DeckSpill(world,n,paint);
                 return half4(c,1);
             }
+            ENDHLSL
+        }
+
+        // The spyglass fade must follow the posed sleeve, including the elbow.
+        Pass
+        {
+            Tags { "LightMode"="SpyglassMask" }
+            ZWrite Off ZTest Always
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Mask
+            half4 Mask(Output input):SV_Target { return 1; }
             ENDHLSL
         }
     }

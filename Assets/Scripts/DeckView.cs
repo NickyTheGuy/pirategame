@@ -699,7 +699,7 @@ namespace PirateGame
             if (blur.Strength > 0)
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
             if (session.UsingSpyglass)
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(session.Spyglass);
+                session.Spyglass.Enqueue();
         }
 
         bool InsideClosedHold()

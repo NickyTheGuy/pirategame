@@ -21,6 +21,20 @@ namespace PirateGame
             int lower=Mathf.CeilToInt(fps*SpyglassView.LowerSeconds)+1;
             var end=new WaitForEndOfFrame();
             bool Clear() => !UsingSpyglass && Mathf.Abs(eyes.fieldOfView-Options.Fov)<.01f;
+            void CheckGrip()
+            {
+                var tube=eyes.transform.Find("Spyglass");
+                var fist=tube.GetChild(0);
+                var thumb=fist.Find("Forward").position-fist.position;
+                Verify(Vector3.Dot(thumb,tube.forward)<0,"thumb toward eyepiece");
+                // Check apparent radii at mid-lift. Perspective can make a
+                // smaller eyepiece look like the wide end of the instrument.
+                var bounds=tube.GetComponent<MeshFilter>().sharedMesh.bounds;
+                float Depth(float z)=>eyes.WorldToViewportPoint(tube.TransformPoint(0,0,z)).z;
+                float near=Depth(-SpyglassModel.EyeOffset),far=Depth(bounds.max.z);
+                Verify(near>0 && near<far && SpyglassModel.LipRadius/near<bounds.extents.x/far,
+                    "wide end visibly larger and pointing away");
+            }
             Equip(0);
             yield return end;
             Verify(Clear() && InHand==Item.Spyglass,"spyglass stowed until right click");
@@ -30,10 +44,11 @@ namespace PirateGame
                 yield return end;
                 if(i==4) Verify(UsingSpyglass && Spyglass.Fade==0,"clear for the first four frames");
                 if(i==5) Verify(Spyglass.Fade>0 && !Spyglass.InFrame,"fade starts just before lift");
+                if(i==18) CheckGrip();
                 if(i==20) Verify(Spyglass.InFrame,"hand and barrel in motion");
                 if(i==33) Verify(Spyglass.InFrame && Spyglass.Fade<1,"still fading on the last frame before contact");
                 if(i==34) Verify(!Spyglass.InFrame && Spyglass.Fade==1,"black surround at eye contact");
-                if(i==4 || i==16 || i==21 || i==24 || i==28 || i==31 || i==34 || i==38)
+                if(i==4 || i==16 || i==18 || i==21 || i==24 || i==28 || i==31 || i==34 || i==38)
                     view.Capture($"SpyglassRaise{i:D2}");
             }
             Verify(UsingSpyglass && Spyglass.AtFullZoom && eyes.fieldOfView<35,"raise to eye");
@@ -88,6 +103,7 @@ namespace PirateGame
             for(int i=1;i<=lower;i++)
             {
                 yield return end;
+                if(i==lower-18) CheckGrip();
                 if(i==lower-6) Verify(UsingSpyglass && Spyglass.Fade>0 && !Spyglass.InFrame,"short fade after drop");
                 if(i==lower-5) Verify(Spyglass.Fade==0,"fade clears before release finishes");
             }
