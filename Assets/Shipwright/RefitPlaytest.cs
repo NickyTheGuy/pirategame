@@ -224,7 +224,7 @@ namespace PirateGame.Shipwright
                     var fold=view.Ship.Find(label);
                     var panel=fold.Find(label).GetComponent<MeshRenderer>();
                     Check(panel.gameObject.activeInHierarchy && fold.localScale.y>.99f &&
-                        view.JackalCloth(slot==0 ? -1 : 1)==ShipFittings.Canvas(cloth),"set "+label+" "+cloth);
+                        view.JackalCloth(slot==0 ? -1 : 1)==ShipFittings.PirateCanvas.linear,"set "+label+" "+cloth);
                     var torn=fold.Find(label+" torn").GetComponent<MeshRenderer>();
                     Check(panel.enabled!=torn.enabled,"visible cloth "+label);
                     return panel.enabled ? panel.bounds : torn.bounds;
