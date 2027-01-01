@@ -174,7 +174,9 @@ namespace PirateGame
                     tier>=5 ? 3.946f : 2.578f;
                 if(key=="B4") forward+=.861f;
                 if(key=="P8") { range+=.76f; eye-=.46f; }
-                if(key=="B9" || key=="S9") range+=1.32f;
+                // The British spritsail hangs just ahead of the lion.
+                // Stay on its inboard side. Hispania needs the wider view.
+                if(key=="S9") range+=1.32f;
                 if(key=="P9" || key=="B9" || key=="S5") eye+=.311f;
                 bool brig=!pirate && plan==null;
                 photo(key+"-Figure",Here(-range*(brig ? .87f : .54f),eye+.081f*range,forward+range*(brig ? .55f : .87f)),
