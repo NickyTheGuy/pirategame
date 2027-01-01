@@ -536,14 +536,29 @@ namespace PirateGame
                     {
                         StrikeEnemyMast(slot,j);
                         StrikeEnemyMast(slot,j);
+                        Verify(Range.Brigs[slot].SpeedScale==0,"no drive from torn sails "+id);
                     }
-                    Verify(Range.Brigs[slot].SpeedScale==0,"lost naval rig "+id);
-                    if(id==4 && view)
+                }
+                // Photograph a fresh rig with its sails still set. Keep this
+                // wait out of the wave-sensitive waterline checks above.
+                if(view)
+                {
+                    Range.Reset();
+                    Range.Deploy(4,true);
+                    int slot=PatrolRange.Berth(4);
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    for(int j=0;j<3;j++)
                     {
-                        yield return new WaitForSeconds(3.6f);
-                        yield return new WaitForEndOfFrame();
-                        SailPlaytest.Picture(this,view,"PG-Test-B4Down",new(-44,11,-7),new(0,9,0),46,null,slot);
+                        StrikeEnemyMast(slot,j);
+                        StrikeEnemyMast(slot,j);
+                        Verify(Range.SailsDown(slot)==(j==2),"independent B4 masts");
                     }
+                    yield return new WaitForEndOfFrame();
+                    float began=Sea.Time;
+                    while(Sea.Time<began+3.6f) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    SailPlaytest.Picture(this,view,"PG-Test-B4Down",new(38,12,-14),new(0,4,0),42,null,slot);
                 }
                 TestWarshipFire(14);
                 TestWarshipFire(7);

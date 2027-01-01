@@ -545,13 +545,13 @@ namespace PirateGame.Gunnery
             return rows;
         }
 
-        static void Slide(ref Vector2 position,Vector2 forward,Vector2[] sections,in PatrolBrig obstacle,float time)
+        static void Slide(ref Vector2 position,Vector2 forward,System.ReadOnlySpan<Vector2> sections,in PatrolBrig obstacle,float time)
         {
             if(time>=obstacle.FounderedAt+3) return;
             Slide(ref position,forward,sections,obstacle.Position,obstacle.Heading,Sections(obstacle));
         }
 
-        static void Slide(ref Vector2 position,Vector2 forward,Vector2[] sections,Vector2 at,float heading,
+        static void Slide(ref Vector2 position,Vector2 forward,System.ReadOnlySpan<Vector2> sections,Vector2 at,float heading,
             System.ReadOnlySpan<Vector2> otherHull)
         {
             if((position-at).sqrMagnitude>66*66) return;

@@ -94,6 +94,48 @@ namespace PirateGame
             Verify(false,$"ship {brig.Code} mast contact {index}");
         }
 
+        void CheckDisabledPatrol()
+        {
+            for(int slot=1;slot<=3;slot+=2)
+            {
+                Range.Reset();
+                ref var lead=ref Range.Brigs[1];
+                lead.Position=new Vector2(0,202);
+                lead.Heading=lead.TurnRate=0;
+                Range.LineUp();
+                var player=new Sailing.State { Position=new Vector2(0,315) };
+                ref var disabled=ref Range.Brigs[slot];
+                ref var next=ref Range.Brigs[slot+2];
+                var origin=disabled.Position;
+                for(int i=0;i<4;i++) StrikeEnemyMast(slot,i/2);
+                float clearance=float.MaxValue, passed=float.MinValue;
+                for(int tick=0;tick<2250;tick++)
+                {
+                    if(tick==80) disabled.Boarded=true;
+                    if(tick==650)
+                    {
+                        Verify(next.Speed>0,"escorts sail on during boarding");
+                        Range.ReleaseGrapple(slot);
+                    }
+                    player.Seconds+=.02f;
+                    Range.Step(ref player,.02f);
+                    var delta=next.Position-disabled.Position;
+                    passed=Mathf.Max(passed,delta.y);
+                    if(delta.sqrMagnitude>40*40) continue;
+                    var a=PatrolBrig.Forward(disabled.Heading);
+                    var b=PatrolBrig.Forward(next.Heading);
+                    foreach(var x in PatrolRange.Sections(disabled))
+                    foreach(var y in PatrolRange.Sections(next))
+                        clearance=Mathf.Min(clearance,(delta+b*y.x-a*x.x).magnitude-x.y-y.y);
+                }
+                Debug.Log($"PG-Test disabled patrol {slot}, clearance {clearance:F2} m, passed {passed:F1} m");
+                Verify(disabled.Afloat(player.Seconds) && disabled.Speed<.05f &&
+                    Vector2.Distance(disabled.Position,origin)<12,"dismasted ship left behind "+slot);
+                Verify(passed>18 && next.Speed>0,"under sail past disabled ship "+slot);
+                Verify(clearance>-.15f,"escort clears disabled hull "+slot);
+            }
+        }
+
         IEnumerator CheckMasts()
         {
             Range.Reset();
@@ -125,7 +167,7 @@ namespace PirateGame
                 {
                     yield return new WaitForSeconds(.45f);
                     yield return new WaitForEndOfFrame();
-                    FleetPhoto("PG-Test-Crack",new(-12,9,-8),new(-38,7,0),46,1920);
+                    FleetPhoto("PG-Test-Crack",new(-18,9,-26),new(-38,8,0),42,1920);
                 }
                 StrikeEnemyMast(i,0);
                 Verify(Range.Brigs[i].Supported(1) && !Range.Brigs[i].Supported(3) &&
@@ -133,12 +175,14 @@ namespace PirateGame
                     !Range.Brigs[i+1].Masts.Damaged,"independent rigs and sister ships");
                 if(view && i==0)
                 {
-                    yield return new WaitForSeconds(1.36f);
                     yield return new WaitForEndOfFrame();
-                    FleetPhoto("PG-Test-Fall",new(-12,9,-8),new(-38,7,0),46,1920);
-                    yield return new WaitForSeconds(2.3f);
+                    float began=Sea.Time;
+                    while(Sea.Time<began+1.45f) yield return null;
                     yield return new WaitForEndOfFrame();
-                    FleetPhoto("PG-Test-Loss",new(-12,9,-8),new(-38,7,0),46,1920);
+                    FleetPhoto("PG-Test-Fall",new(-18,9,-26),new(-38,8,0),42,1920);
+                    while(Sea.Time<began+3.6f) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    FleetPhoto("PG-Test-Loss",new(-18,9,-26),new(-38,8,0),42,1920);
                 }
                 StrikeEnemyMast(i,1);
                 StrikeEnemyMast(i,1);
@@ -146,6 +190,7 @@ namespace PirateGame
                 Verify(Range.SailsDown(i) && Range.Brigs[i].SpeedScale==0 && Range.Brigs[i].Health==100,
                     "dismasted boarding target without hull damage");
             }
+            CheckDisabledPatrol();
             Range.Reset();
             Verify(!Range.Brigs[0].Masts.Damaged && !Range.SailsDown(0),"fresh rig");
             Debug.Log("PG-Test mast checks passed, interrupted brace, partial drive, dismasting and reset");
@@ -304,9 +349,11 @@ namespace PirateGame
             }
             CheckFleet();
             yield return CheckMasts();
-            yield return null;
             if(view)
             {
+                // Let the restored rig and its pennant draw before counting the flags.
+                yield return null;
+                yield return new WaitForEndOfFrame();
                 yield return SailPlaytest.CheckFlags(this,view);
                 yield return new WaitForEndOfFrame();
                 view.Capture("FleetDeck");

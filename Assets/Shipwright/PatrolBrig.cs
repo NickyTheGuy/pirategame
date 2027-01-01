@@ -39,6 +39,8 @@ namespace PirateGame.Shipwright
         }
 
         internal MastState Masts;
+        internal bool Dismasted => Masts.Broken && Masts.Drive(FleetWater.Navy(this),true,false)==0 &&
+            Masts.Drive(FleetWater.Navy(this),false,false)==0;
         internal bool Supported(int panel) => !Masts.Broken || panel==5 ||
             Masts.Drive(FleetWater.Navy(this),panel<=2,false)>0;
 
@@ -56,9 +58,9 @@ namespace PirateGame.Shipwright
                 if(!Masts.Broken) return intact;
                 int slice=FleetWater.Navy(this);
                 float aft=Masts.Drive(slice,false,false), fore=Masts.Drive(slice,true,false);
-                // Formation pace is limited by the slowest vessel. Losing
-                // the final mast takes away its remaining sail drive.
-                if(Plan!=null) return .5f*(fore+aft)*intact;
+                // A shared sail group still draws on its surviving masts.
+                if(Plan!=null) return ShipTier<=3 ? .01f*aft*Aft.Health :
+                    .005f*(fore*Fore.Health+aft*Aft.Health);
                 int bow=ShipTier==3 ? Jib.Health+Fore.Health+ForeTop.Health : Fore.Health+ForeTop.Health;
                 int stern=ShipTier==3 ? Aft.Health : Aft.Health+MainTop.Health;
                 return .0025f*(fore*bow+aft*stern);
