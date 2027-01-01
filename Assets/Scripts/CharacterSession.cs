@@ -190,6 +190,15 @@ namespace PirateGame
                     var here=crossing.There(from);
                     var next=crossing.There(to);
                     if(fight.Stores.Blocks(here,next,fight.BrokenStores)) return false;
+                    // On the prize, a sideways detour can find solid wood
+                    // on another file's ramp and cut off the sailor leaving
+                    // that way. Keep the turn in the aisle. CrossFleet owns
+                    // the steps outboard of the landing.
+                    if(detour && fight.Stage==Boarding.Phase.Victory && session.gangways!=null &&
+                        id!=fight.Captain && session.advance[CrewWatch.Berth(id)]>=1 &&
+                        Mathf.Abs(here.y)<.12f && fight.Bank*(next.x-here.x)>0 &&
+                        fight.Bank*(next.x-session.gangways.Aisle(fight).x)>CharacterBody.Spacing*.5f)
+                        return false;
                     // A flank around another fighter is a same-deck step.
                     // Do not divert it down an open hatch into the hold.
                     // A deliberate change of deck uses the stair navigator.
