@@ -20,6 +20,7 @@ namespace PirateGame.Shipwright
             var cutter=new WindowCutter(openings);
             int count=BitConverter.ToInt32(data,0);
             var points=MemoryMarshal.Cast<byte,Vertex>(data.AsSpan(24,count*20));
+            RetirePaintedGlass(points);
             var faces=MemoryMarshal.Cast<byte,int>(data.AsSpan(24+count*20,layout.near*4));
             float limit=cutter.fore;
             int finish=indices.Count;
@@ -46,6 +47,29 @@ namespace PirateGame.Shipwright
                 if(!cutter.Cut(vertices[a].p,vertices[b].p,vertices[c].p)) continue;
                 indices[i+1]=indices[i+2]=a;
                 Reface(cutter.kept,vertices[a],vertices[b],vertices[c],normals[a],normals[b],normals[c]);
+            }
+        }
+
+        // The original naval galleries have baked amber or blue glass in
+        // the planking. Give the narrow strips left BETWEEN openings a wood
+        // finish. Use the hull's own palette and station, excluding lanterns.
+        void RetirePaintedGlass(Span<Vertex> points)
+        {
+            if(fleet=='P' || fleet=='B' && tier<=3 || fleet=='S' && tier==1) return;
+            int tint=fleet=='S' ? tier==2 || tier%2==1 && tier>=5 ? 0xffcb71 : 0x369ca4 :
+                tier switch {4=>0x2e798c,5=>0xed9842,6=>0x477789,7=>0x348094,8=>0x338897,_=>0xb76a32};
+            var counter=fleet=='B' ? AdmiraltyCounters[tier-1] : ArmadaCounters[tier-1];
+            float end=counter.aft+5.5f;
+            float top=rise+(fleet=='S' && tier<=3 ? 0 : 2.1f);
+            for(int i=0;i<points.Length;i++)
+            {
+                ref var p=ref points[i];
+                if(p.p.z>end || p.p.y>top || p.p.y<rise-4.6f || p.colour.a!=0) continue;
+                if(((p.colour.r<<16)|(p.colour.g<<8)|p.colour.b)==tint)
+                {
+                    p.colour=Walnut;
+                    p.uv=0x4000;
+                }
             }
         }
 

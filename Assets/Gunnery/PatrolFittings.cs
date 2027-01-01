@@ -24,6 +24,64 @@ namespace PirateGame.Gunnery
         readonly List<Material> colours=new(), paints=new();
         readonly List<int> offsets=new(), counts=new();
 
+        // The two smaller brigs board through the starboard aisle of the
+        // lower deck. Refit the few loose furnishings which spanned it before
+        // batching. Keep a single source for each pair of patrols.
+        readonly Dictionary<Mesh,Mesh> refits=new();
+        void CabinPassage(MeshFilter part)
+        {
+            var source=part.sharedMesh;
+            if(refits.TryGetValue(source,out var fitted)) { part.sharedMesh=fitted; return; }
+            var frame=part.transform.localToWorldMatrix;
+            var inverse=frame.inverse;
+            bool bench=part.name.StartsWith("Interior Shipwright");
+            bool chest=part.name.StartsWith("Interior Powder");
+            // Only the shortest patrol has the bench adjacent to the prize
+            // rack. The heavy brig carries a low chest in that position.
+            float x=frame.MultiplyPoint3x4(source.bounds.center).x;
+            if(bench ? x>2 : !chest && x<2) return;
+            var points=source.vertices;
+            fitted=Object.Instantiate(source);
+            if(chest)
+            {
+                // The false doors are two solid blocks sitting above a pair
+                // of complete copper-bound powder chests. Keep the latter.
+                for(int slot=0;slot<source.subMeshCount;slot++)
+                {
+                    var indices=source.GetTriangles(slot);
+                    int write=0;
+                    for(int i=0;i<indices.Length;i+=3)
+                    {
+                        if(frame.MultiplyPoint3x4(points[indices[i]]).y> -1.642f) continue;
+                        for(int j=0;j<3;j++) indices[write++]=indices[i+j];
+                    }
+                    fitted.SetTriangles(indices,0,write,slot,false);
+                }
+            }
+            else
+            {
+                for(int i=0;i<points.Length;i++)
+                {
+                    var p=frame.MultiplyPoint3x4(points[i]);
+                    if(bench)
+                    {
+                        // Narrow the working top and scribe its feet to the
+                        // rising planks at the turn of the bilge.
+                        p.x=2.04f+(p.x-1.526f)*.68f;
+                        if(p.y< -2.30f)
+                            p.y=Mathf.Max(p.y,-2.373f+1.23f*(p.x-2.03f)-.10f*(p.z+4.40f));
+                    }
+                    else if(p.z> -3.4f) p.x=2.055f+(p.x-1.69f)*.65f;
+                    else continue;
+                    points[i]=inverse.MultiplyPoint3x4(p);
+                }
+                fitted.vertices=points;
+            }
+            fitted.RecalculateBounds();
+            refits.Add(source,fitted);
+            part.sharedMesh=fitted;
+        }
+
         internal void Fit(Transform model,List<Renderer> details)
         {
             foreach(var part in model.GetComponentsInChildren<MeshRenderer>())
@@ -36,7 +94,11 @@ namespace PirateGame.Gunnery
                     name.StartsWith("Rudder") || name.Contains("side tackles") || name.Contains("barrel pitch") ||
                     name.Contains("carriage") || name.Contains("trucks") ||
                     PatrolCanvas.Panel(name)>=0 || PatrolCanvas.Lines(name)>=0)continue;
-                if(!part.TryGetComponent<MeshFilter>(out var filter) || !Compatible(filter.sharedMesh,part))continue;
+                if(!part.TryGetComponent<MeshFilter>(out var filter))continue;
+                if(name is "Interior Shipwright | bench, mallet, oakum and augers" or
+                    "Interior Starboard | lockers and hammocks stowed for action" or
+                    "Interior Powder room | closed, copper fastenings") CabinPassage(filter);
+                if(!Compatible(filter.sharedMesh,part))continue;
                 (details.Contains(part) ? inside : deck).Add(part);
             }
             Assemble(deck,null);
@@ -206,6 +268,8 @@ namespace PirateGame.Gunnery
         {
             foreach(var entry in built)Object.Destroy(entry.combined);
             built.Clear();
+            foreach(var mesh in refits.Values) Object.Destroy(mesh);
+            refits.Clear();
         }
     }
 }

@@ -199,10 +199,27 @@ namespace PirateGame
         void WindowPhotos(string key,Transform root,System.Action<string,Vector3,Vector3> photo)
         {
             int tier=key[1]-'0';
-            if(tier<3) return;
             Vector3 Here(Vector3 p)=>key[0]=='P' ? p : root.TransformPoint(p);
             Vector3 inside,outside,pane;
-            if(key is "P3" or "P4" or "S3")
+            if(key=="P1")
+            {
+                pane=new Vector3(1.74f,.914f,-9.23f);
+                inside=new Vector3(.46f,1.14f,-8.76f);
+                outside=new Vector3(3.46f,1.21f,-9.45f);
+            }
+            else if(tier<3)
+            {
+                pane=key switch {
+                    "P2"=>new(.64f,.764f,-10.62f),
+                    "B1"=>new(.84f,.73f,-10.56f),
+                    "B2"=>new(.71f,.26f,-13.13f),
+                    "S1"=>new(.75f,.33f,-10.98f),
+                    _=>new(.78f,.35f,-12.51f)
+                };
+                inside=pane+new Vector3(-.33f,.31f,1.91f);
+                outside=pane+new Vector3(.48f,.25f,-2.04f);
+            }
+            else if(key is "P3" or "P4" or "S3")
             {
                 // The three low cabins have side lights. Keep the camera
                 // above the wave crests and aim between the two glazing bars.
@@ -222,8 +239,8 @@ namespace PirateGame
                 // Choose a starboard bay off the rudder axis. B3's
                 // stepped cabin has its own raised floor beneath the lights.
                 var (x,y)=key switch {
-                    "P5"=>(.81f,1.462f), "P6"=>(.17f,1.462f),
-                    "P7"=>(.54f,1.462f), "P8"=>(.78f,1.462f),
+                    "P5"=>(.81f,1.462f), "P6"=>(.936f,1.322f),
+                    "P7"=>(1.154f,1.322f), "P8"=>(1.18f,1.322f),
                     "B3"=>(.89f,.297f), "B4"=>(.17f,1.132f),
                     "B5"=>(.63f,1.132f), "B6"=>(.75f,1.132f),
                     "B7"=>(.61f,1.132f), "B8"=>(.77f,1.132f), "B9"=>(.64f,1.132f),
@@ -247,6 +264,35 @@ namespace PirateGame
                 photo(key+"-LookingIn",Here(outside),Here(key=="P9" ? new Vector3(.81f,1.35f,-25.28f) : pane));
             }
             finally { eyes.fieldOfView=original; }
+        }
+
+        void MoreWindowPhotos(string key,Transform root,System.Action<string,Vector3,Vector3> photo)
+        {
+            int tier=key[1]-'0';
+            if(key[0]=='P' && tier>=2)
+            {
+                float length=PirateHull.At(tier).length;
+                float fore=.355f*length;
+                float back=-(tier==6 ? .334f : .357f)*length;
+                photo(key+"-ForwardHold",new Vector3(.16f,-.86f,fore-2.73f),new Vector3(0,-1.25f,fore));
+                photo(key+"-AftHold",new Vector3(-.22f,-.86f,back+2.73f),new Vector3(0,-1.25f,back));
+            }
+            if(key=="P9")
+            {
+                float y=PirateHull.At(9).QuarterHeight;
+                photo(key+"-Upper",new Vector3(-.21f,y+1.62f,-21.5f),new Vector3(.1f,y+1.39f,-26.2f));
+            }
+            if(key[0]=='P' || tier<6) return;
+            var plan=DeckJoinery.Get(key).Naval;
+            float stern=-.5f*plan.length;
+            void Deck(string caption,float level)
+            {
+                var eye=new Vector3(-.24f,level+1.62f,stern+4.35f);
+                var at=new Vector3(.82f,level+1.17f,stern);
+                photo(key+caption,root.TransformPoint(eye),root.TransformPoint(at));
+            }
+            Deck("-BatteryLights",-2.44f);
+            if(tier>=8) Deck("-LowerLights",-4.88f);
         }
 
         IEnumerator StoresTest()
@@ -311,6 +357,7 @@ namespace PirateGame
                 {
                     BroadsidePhotos(key,root,Photo);
                     WindowPhotos(key,root,Photo);
+                    MoreWindowPhotos(key,root,Photo);
                 }
             }
             // Return to the Jackal and refit the flagship to exercise reuse.
@@ -371,13 +418,13 @@ namespace PirateGame
                 int code = fleet * 10 + tier, slot = PatrolRange.Berth(code);
                 Range.Deploy(code, true);
                 // Keep the inspection subject within the detailed interior range.
-                if(code==3) Range.Brigs[slot].Position=sailing.Ship.Position+new Vector2(46,0);
+                if(code<=3) Range.Brigs[slot].Position=sailing.Ship.Position+new Vector2(46,0);
                 yield return null;
                 yield return new WaitForEndOfFrame();
                 string key = (fleet == 0 ? "B" : "S") + tier;
                 var root = GetComponent<GunView>().PatrolDeck(slot);
                 Check(root, key);
-                if(key=="B3") CheckBrigantineCabin(slot,root,Photo);
+                if(key is "B1" or "B2" or "B3") CheckPatrolCabin(slot,root,Photo);
                 if(tier>=4)
                 {
                     if(tier==9)

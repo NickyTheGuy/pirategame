@@ -47,6 +47,30 @@ namespace PirateGame.Shipwright
                 }
             }
 
+            // Each original gallery panel carried six solid boxes of painted
+            // glass over its backing. CutWindows opens the backing itself.
+            // Keep omissions in ascending order for its single forward scan.
+            switch(tier)
+            {
+                case 5: Panes(108582,5,156); break;
+                case 6: Panes(123842,3,156); break;
+                case 7: Panes(132634,6,156); break;
+                case 8: Panes(170842,7,156); break;
+                case 9:
+                    Panes(220914,9,156); // Lower transom
+                    Panes(232346,5,132); // Upper quarter galleries
+                    Panes(235950,5,132);
+                    Panes(523846,2,108); // Lower quarter galleries
+                    Panes(528634,2,108);
+                    Panes(582226,9,156); // Upper transom
+                    break;
+            }
+
+            void Panes(int first,int panels,int stride)
+            {
+                for(int i=0;i<panels;i++) Omit(first+i*stride,6*12);
+            }
+
             void Omit(int first,int length)
             {
                 for(int t=first;t<first+length;t++) covered.Add(t*3);

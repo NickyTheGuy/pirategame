@@ -72,6 +72,9 @@ namespace PirateGame.Shipwright
             else IndiesLights(ArmadaCounters[tier-1]);
             if((fleet=='P' && tier is 3 or 4) || (fleet=='S' && tier==3)) HoldLights();
             afterLights=indices.Count;
+            // These shells meet the corner lights. Cut them with the rest
+            // of the hull so no raised timber can blank off an aperture.
+            if(fleet=='S' && tier>=5) CladTurrets(ArmadaCounters[tier-1]);
         }
 
         Color32 Gilding=>tier>=6 ? Gold : tier>=3 ? Brass : Honey;
@@ -206,40 +209,148 @@ namespace PirateGame.Shipwright
             }
         }
 
+        // A solid field for the cast skull and cutlasses. The bracket has
+        // to reach past the old gallery mouldings to carry the trophy.
+        void TrophyPier(CounterLine s,float width)
+        {
+            var p=new Vector3(0,1.462f,s.aft-.259f);
+            Box(p,width,1.484f,.175f,Walnut,.027f);
+            Box(p-Z*.094f,width-.087f,1.417f,.048f,paint,.019f);
+            for(int sign=-1;sign<=1;sign+=2)
+            {
+                var stem=p+X*(sign*(width*.5f-.041f))-Z*.104f;
+                Round(stem-.65f*Y,stem+.65f*Y,.038f,.038f,Gilding,9);
+                Box(p+Y*(sign*.682f)-Z*.091f,width+.017f,.08f,.073f,Gilding,.018f);
+                CounterScroll(p+sign*X*.179f+Y*.493f-Z*.122f,sign*X,.156f,.023f);
+            }
+        }
+
+        // The exported pirate transom has the width of the quarterdeck.
+        // At the sole the hull is wider. Scribe a return into both corners
+        // from the last vertical board out to the sloping inner planking.
+        void CounterReturns(CounterLine s,float height)
+        {
+            float width=s.Width(0,height,true);
+            for(int sign=-1;sign<=1;sign+=2)
+            {
+                int start=vertices.Count;
+                void End(float y)
+                {
+                    var p=Y*y+Z*s.aft;
+                    var side=X*sign;
+                    float inside=width-.019f;
+                    float Skin(float z)=>Max(inside+.018f,s.Width(z,y,true)-.10f);
+                    Point(p+side*inside,Oak,0x4000);
+                    Point(p+side*Skin(0),Mahogany,0x4000);
+                    Point(p+side*Skin(.168f)+Z*.168f,Mahogany,0x4000);
+                    Point(p+side*inside+Z*.168f,Walnut,0x4000);
+                }
+                End(0);
+                End(height);
+                Strip(start,4);
+                Cap(start,4); Cap(start+4,4);
+            }
+        }
+
+        // A single continuous ledge picks up the separate inner window
+        // linings. The counter itself remains exposed above and below it.
+        void WindowSeat(Cabin room)
+        {
+            if(room.Floor<0) return;
+            bool pirate=fleet=='P';
+            var s=pirate ? FreebooterCounters[tier-1] :
+                fleet=='B' ? AdmiraltyCounters[tier-1] : ArmadaCounters[tier-1];
+            float sill=pirate ? .745f : fleet=='B' ? .476f : .397f;
+            float waist=tier>=8 ? 4.88f : tier==4 && fleet=='S' ? 0 : 2.44f;
+            float half=pirate ? s.Width(0,room.Height+.136f,true)-.033f :
+                s.Width(0,waist+sill)-.28f;
+            var p=Z*(s.aft+(fleet=='B' ? .12f : .19f));
+            void Rail(float y,float depth,float h,Color32 stain,float extra=0)
+            {
+                var a=p+Y*y+Z*(depth*.5f-.046f);
+                var span=X*(half+extra);
+                Beam(a-span,a+span,depth,h,stain,.013f);
+            }
+            Rail(sill-.043f,.176f,.068f,Honey);
+            Rail(sill-.088f,.152f,.022f,trim);
+            Rail(sill-.122f,.128f,.046f,Walnut);
+            Rail(.046f,.111f,.092f,Pitch);
+            Rail(.102f,.107f,.022f,trim);
+            float top=room.Height-.266f;
+            Rail(top,.114f,.09f,paint,-.13f);
+            Rail(top-.058f,.133f,.026f,trim,-.133f);
+            if(tier<6) return;
+            int count=2*Mathf.Max(1,Mathf.RoundToInt(half/1.21f));
+            float bay=2*half/count;
+            float h=sill-.293f;
+            Rail(.13f+.5f*h,.097f,h+.018f,Walnut);
+            for(int j=0;j<count;j++)
+            {
+                var at=p+X*(bay*(j+.5f)-half)+Y*(.13f+.5f*h)+Z*.056f;
+                if(h>.187f) Field(at,bay-.048f,h,j==count/2-1 || j==count/2);
+                else
+                {
+                    var band=at-Z*.011f;
+                    Beam(band-X*(bay*.5f-.013f),band+X*(bay*.5f-.013f),.076f,.117f,paint);
+                    Round(band+.038f*Z,band+.056f*Z,.045f,.035f,trim,12);
+                }
+            }
+        }
+
         void PirateLights(CounterLine s)
         {
-            // The Jackal's wheel station is open above the solid lower counter.
-            // Keep her light below the crossbar and the bridle clear at centre.
+            // There are only balusters behind the Jackal's wheel. Put both
+            // pairs in the solid cheeks beside the helmsman instead.
+            if(tier==1)
+            {
+                for(int sign=-1;sign<=1;sign+=2)
+                    CounterScroll(new Vector3(sign*.85f,.265f,s.aft-.028f),X*sign,.102f,.022f);
+                QuarterBadge(s,2,.742f,.594f,.914f,.362f);
+                return;
+            }
             if(tier<=4)
             {
+                // In the solid band between the wheel platform and its cap.
                 (float x,float y,float depth,float w,float h)=tier switch {
-                    1=>(.477f,.265f,.058f,.43f,.24f),
                     2=>(.635f,.763f,.122f,.465f,.238f),
                     3=>(.671f,.804f,.129f,.533f,.265f),
-                    _=>(.591f,.461f,.089f,.851f,.356f)
+                    _=>(.576f,.987f,.126f,.738f,.238f)
                 };
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     for(int i=0;i<(tier==4 ? 2 : 1);i++)
-                        SternLight(new Vector3(sign*(x+i*1.067f),y,s.aft-depth),X,w,h,.053f,.103f);
-                    var end=new Vector3(sign*(tier==4 ? 2.172f : x+w*.5f+.158f),y,s.aft-(tier==1 ? .028f : tier==4 ? .058f : .09f));
-                    CounterScroll(end,X*sign,tier==4 ? .147f : .102f,.022f);
+                        SternLight(new Vector3(sign*(x+i*.838f),y,s.aft-depth),X,w,h,.053f,.103f);
+                    var end=new Vector3(sign*(tier==4 ? 2.019f : x+w*.5f+.158f),y,s.aft-.09f);
+                    CounterScroll(end,X*sign,tier==4 ? .13f : .102f,.022f);
                 }
-                if(tier==1) QuarterBadge(s,1,.62f,.601f,.803f,.332f);
-                else if(tier==2) QuarterBadge(s,1,1.474f,.612f,.728f,.428f);
-                else if(tier==3) QuarterBadge(s,2,1.298f,.561f,.759f,.488f);
-                else QuarterBadge(s,2,1.505f,.72f,.42f,.426f);
+                if(tier==2) QuarterBadge(s,1,1.474f,.612f,.749f,.416f);
+                else if(tier==3) QuarterBadge(s,2,1.298f,.561f,.789f,.446f);
+                else QuarterBadge(s,2,1.505f,.72f,1.013f,.317f);
                 return;
             }
             (int count,float quarter)=tier switch {
                 5=>(5,2.52f),6=>(3,2.79f),7=>(6,2.51f),8=>(7,2.78f),_=>(9,2.934f)
             };
+            CounterReturns(s,quarter);
             float half=s.Width(0,quarter,true);
             float pitch=1.632f*half/(count-1);
+            bool trophy=tier is 6 or 7 or 8;
+            if(trophy) TrophyPier(s,tier==7 ? 1.212f : .924f);
             for(int i=0;i<count;i++)
             {
                 float x=(i-(count-1)*.5f)*pitch;
-                SternLight(new Vector3(x,1.462f,s.aft-.269f),X,pitch*.94f,1.394f,
+                float width=pitch*.94f;
+                if(trophy)
+                {
+                    if(Abs(x)<.55f) continue;
+                    // Fit the adjacent lights between the sword tips and
+                    // the hanging flags. Leave the outer corner views intact.
+                    if(tier==6) (x,width)=(Sign(x)*.936f,.865f);
+                    else if(tier==7 && Abs(x)<1.6f) (x,width)=(Sign(x)*1.154f,.973f);
+                    else if(tier==8 && Abs(x)<1) (x,width)=(Sign(x)*.732f,.446f);
+                    else if(tier==8 && Abs(x)<1.8f) (x,width)=(Sign(x)*1.288f,.567f);
+                }
+                SternLight(new Vector3(x,1.462f,s.aft-.269f),X,width,1.394f,
                     tier==6 ? .162f : .113f,.122f,0,tier==9 || (i+tier)%3==0,tier>=7);
             }
             for(int sign=-1;sign<=1;sign+=2)
@@ -358,24 +469,88 @@ namespace PirateGame.Shipwright
             }
         }
 
+        float TurretRadius=>tier switch { 5=>.509f,6=>.59f,7=>.705f,8=>.827f,_=>.946f };
+
+        // The round towers stand outboard of every deck. Replace their
+        // blind painted panes with fluted panels between the gilt columns.
+        void CladTurrets(CounterLine s)
+        {
+            void Casing(Vector3 p,int facets,float radius,float low,float high)
+            {
+                int count=facets*4, first=vertices.Count;
+                void Course(float y,float lift,Color32 colour)
+                {
+                    for(int i=0;i<count;i++)
+                    {
+                        float angle=i*(2*PI/count);
+                        float flute=lift*(i%4==0 ? 1 : i%2==0 ? .65f : .82f);
+                        var ray=X*Cos(angle)+Z*Sin(angle);
+                        Point(p+Y*y+ray*(radius+flute),colour,0x4000);
+                    }
+                    if(vertices.Count>first+count) Strip(vertices.Count-2*count,count);
+                }
+                Course(low-.044f,.026f,Walnut);
+                Course(low,.068f,Brass);
+                Course(low+.045f,.074f,paint);
+                Course(high-.045f,.074f,paint);
+                Course(high,.068f,Brass);
+                Course(high+.044f,.026f,Walnut);
+            }
+            float waist=tier>=8 ? 4.88f : 2.44f;
+            int rows=tier>=8 ? 3 : tier>=6 ? 2 : 1;
+            for(int sign=-1;sign<=1;sign+=2)
+            for(int j=0;j<rows;j++)
+            {
+                float floor=-2.44f*j;
+                float half=s.Width(0,waist+floor+1.2f)*1.045f;
+                var p=new Vector3(sign*half,floor,s.aft-.26f);
+                Casing(p,12,TurretRadius*.864f,.463f,1.788f);
+                // Castilla carries an extra octagonal castle above each bay.
+                if(tier==8 && j==0) Casing(p,8,.87f,2.83f,4.17f);
+            }
+        }
+
         void IndiesLights(CounterLine s)
         {
             float curve=tier switch { 1=>.056f,2=>.096f,3=>.151f,4=>.262f,
                 5=>.328f,6=>.36f,7=>.461f,8=>.569f,_=>.623f };
             if(tier<4)
             {
-                // Narrow lower lights either side of the turning stock.
+                // The lower counter ends in dead space behind the hold.
+                // Light the actual helm deck through the curved crest instead.
+                // Leave Rosario's two large gold volutes intact and carry the
+                // final pair round to the sides, between the iron bosses.
+                float span=s.beam*1.025f;
                 for(int sign=-1;sign<=1;sign+=2)
-                for(int j=0;j<tier;j++)
                 {
-                    float u=tier==1 ? .53f : .233f+.289f*j;
-                    float depth=tier==1 ? .332f : .441f+curve*(1-u*u);
-                    var p=new Vector3(sign*u*s.beam*1.025f,tier==1 ? -.318f : -.463f,s.aft-depth);
-                    SternLight(p,X,tier==1 ? .395f : .502f,tier==1 ? .374f : .504f,.081f,.164f,0,tier==2);
-                    CounterScroll(p+Y*(tier==1 ? .214f : .31f)+Z*(depth-.297f),X*sign,.086f,.023f);
+                    for(int j=0;j<Min(tier,2);j++)
+                    {
+                        float u=tier==1 ? .584f : tier==2 ? .388f+.302f*j : .275f+.488f*j;
+                        float y=tier==1 ? .329f : tier==2 ? .354f : .417f;
+                        float depth=.448f+curve*(1-u*u);
+                        var p=new Vector3(sign*u*span,y,s.aft-depth);
+                        SternLight(p,X,tier==1 ? .395f : .477f,tier==1 ? .349f : tier==2 ? .383f : .434f,
+                            .081f,.225f,0,tier==2);
+                    }
+                    if(tier==1) continue;
+                    // Cap the old painted lights below with a solid carved
+                    // fascia. Leave a channel at centre for the turning stock.
+                    float outer=span*(tier==2 ? .731f : .948f);
+                    float face=s.aft-.448f-curve;
+                    float z=s.aft-.251f;
+                    var centre=new Vector3(sign*(.189f+outer)*.5f,-.463f,face);
+                    Box(centre+Z*((z-face)*.5f),outer-.189f,.606f,z-face,paint,.029f);
+                    foreach(int edge in new[]{-1,1})
+                        Box(centre+Y*(edge*.253f),outer-.187f,.049f,.069f,Brass,.012f);
+                    for(int j=0;j<tier;j++)
+                    {
+                        var eye=centre+sign*X*((j-(tier-1)*.5f)*(outer-.19f)/tier)-Z*.014f;
+                        CounterScroll(eye,X*sign,.195f,.031f);
+                    }
                 }
-                QuarterBadge(s,1,tier==1 ? .67f : .612f,tier==1 ? .564f : .723f,
-                    tier==1 ? .455f : .627f,tier==1 ? .367f : .528f,.169f);
+                if(tier==1) QuarterBadge(s,1,.83f,.564f,.438f,.359f,.169f);
+                else if(tier==2) QuarterBadge(s,1,.612f,.723f,.627f,.528f,.169f);
+                else QuarterBadge(s,2,.674f,.782f,.796f,.497f,.201f);
                 return;
             }
 
@@ -399,8 +574,7 @@ namespace PirateGame.Shipwright
                     // growing amount. Preserve the exposed part of each bay.
                     if(tier>=5 && (i==0 || i==count-1))
                     {
-                        float radius=tier switch { 5=>.509f,6=>.59f,7=>.705f,8=>.827f,_=>.946f };
-                        float cut=Max(0,Abs(x)+width*.5f-half+radius*.84f+.039f);
+                        float cut=Max(0,Abs(x)+width*.5f-half+TurretRadius*.84f+.039f);
                         width-=cut;
                         offset=-Sign(x)*cut*.5f;
                     }
@@ -449,7 +623,7 @@ namespace PirateGame.Shipwright
                 }
                 for(int i=0;i<panes;i++)
                 {
-                    float edge=pilasters ? .136f : .086f;
+                    float edge=pilasters ? .136f : !british && floor==0 ? .123f : .086f;
                     var a=At((i+edge)/panes);
                     var b=At((i+1-edge)/panes);
                     var along=sign*(b-a).normalized;

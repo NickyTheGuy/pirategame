@@ -51,6 +51,7 @@ namespace PirateGame.Shipwright
                 Star(seal+.027f*Z,X,Y,.097f,Gold,Bone);
             }
             if(c.Prize) ChartBoard(aft-Z*.048f+Y*1.38f);
+            WindowSeat(c);
             ChartTable(c);
             Backstaff(c);
             if(c.Seat!=default) Navigator(c);

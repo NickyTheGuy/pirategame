@@ -109,24 +109,31 @@ namespace PirateGame
             }
         }
 
-        static void CheckBrigantineCabin(int slot,Transform root,System.Action<string,Vector3,Vector3> photo)
+        static void CheckPatrolCabin(int slot,Transform root,System.Action<string,Vector3,Vector3> photo)
         {
-            var order=new Boarding {Ship=slot,Commission=3,Side=1,Ahead=1,Bridged=true,Stage=Boarding.Phase.Storm};
+            byte tier=(byte)(slot/2+1);
+            var order=new Boarding {Ship=slot,Commission=tier,Side=1,Ahead=1,Bridged=true,Stage=Boarding.Phase.Storm};
             var ship=PatrolBrig.Fresh();
-            ship.Commission(slot,3);
+            ship.Commission(slot,tier);
             ship.Position=new Vector2(11,0);
             var sea=new Ocean.Frame(new Sailing.State { Motion=new Vector3(0,3,6) });
             var deck=new BoardingDeck(order,sea,ship);
             var chair=new Vector3(.56f,-1.26f,-13.15f);
-            var desk=new Vector3(-.25f,-1.26f,-13.22f);
+            var desk=tier switch {
+                1=>new Vector3(-.08f,-1.79f,-8.94f),
+                2=>new Vector3(-.25f,-1.41f,-11.32f),
+                _=>new Vector3(-.25f,-1.26f,-13.22f)
+            };
             var target=deck.Here(desk);
             Verify(!deck.Floor(target,out float before) || before>target.y+1,"cabin closed during combat");
             order.Stage=Boarding.Phase.Victory;
             deck=new BoardingDeck(order,sea,ship);
             var hold=order.Hold;
-            foreach(var p in new[]{ hold.Station,new Vector3(0,hold.Floor,-4.61f),
-                new Vector3(.85f,-1.26f,-12.3f),chair,new Vector3(0,-1.26f,-14.1f) })
-                Verify(!deck.Floor(deck.Here(p),out _),"B3 cabin obstruction "+p);
+            Verify(!deck.Floor(deck.Here(hold.Station),out _),$"B{tier} prize rack");
+            if(tier==3)
+                foreach(var p in new[]{ new Vector3(0,hold.Floor,-4.61f),
+                    new Vector3(.85f,-1.26f,-12.3f),chair,new Vector3(0,-1.26f,-14.1f) })
+                    Verify(!deck.Floor(deck.Here(p),out _),"B3 cabin obstruction "+p);
 
             var feet=deck.Here(hold.Head);
             var walk=new PirateWalk(PirateHull.At(3),feet.y){Crossing=deck};
@@ -140,7 +147,29 @@ namespace PirateGame
                     if(d.sqrMagnitude<.0001f) break;
                     walk.Step(ref feet,Vector3.ClampMagnitude(d/(DeckLayout.Speed*.02f),1),0,.02f,default);
                 }
-                Verify((goal-feet).sqrMagnitude<.003f,$"B3 cabin walk to {point:F2} stopped at {deck.There(feet):F2}");
+                Verify((goal-feet).sqrMagnitude<.003f,$"B{tier} cabin walk to {point:F2} stopped at {deck.There(feet):F2}");
+            }
+            if(tier<3)
+            {
+                // Approach from the prize stair. Return around the same end
+                // of the rack, with a rolling deck and no position resets.
+                Vector3 At(float x,float z)=>new(x,hold.Floor,z);
+                var route=tier==1 ? new Vector3[] {
+                    hold.At(-2.59f),At(1.68f,-2.59f),At(1.68f,-4.12f),At(.76f,-4.12f),
+                    At(.76f,-5.15f),hold.At(-5.15f),hold.At(-7.646f),
+                    new(0,-1.79f,-8.312f),desk
+                } : new Vector3[] {
+                    hold.At(-1.68f),At(1.68f,-1.68f),At(1.68f,-3.82f),At(1.04f,-3.82f),
+                    At(1.04f,-5.48f),At(1.21f,-5.48f),At(1.21f,-7.24f),
+                    hold.At(-7.24f),hold.At(-9.025f),new(0,-1.41f,-10.244f),desk
+                };
+                foreach(var p in route) Walk(p);
+                photo($"B{tier}-Cabin",root.TransformPoint(deck.There(feet)+Vector3.up*EyeHeight),
+                    root.TransformPoint(0,tier==1 ? -.45f : .25f,tier==1 ? -10.5f : -13));
+                for(int i=route.Length-2;i>=0;i--) Walk(route[i]);
+                Walk(hold.Head);
+                Debug.Log($"PG-Test B{tier} cabin, starboard prize aisle and return passed");
+                return;
             }
             // Descend from the waist, pass the shelf to port, climb to the
             // chart table and come back around the other end of the shelf.

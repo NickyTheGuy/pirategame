@@ -24,6 +24,7 @@ namespace PirateGame
                 Debug.Log($"PG-Test {key} bow rope separation bound {clearance:F3} m");
                 Verify(float.IsFinite(clearance) && clearance>0,key+" rope crosses figurehead clearance");
             }
+            if(join!=null) WindowAccess(key,join,mesh);
             var courses=HullCourses.For(join);
             if(courses!=null)
             {
@@ -67,6 +68,71 @@ namespace PirateGame
                     Verify(frame.x-.16f>frame.mast,"mast partners "+key);
             }
             Debug.Log($"PG-Test {key} checked {tri.Count/3} timber triangles, {curved} shaded vertices");
+        }
+
+        // Walk a fine grid from an entrance we already use in the game.
+        // Check every hull light against this connected part of its own
+        // floor. A clear patch on the deck directly above must never count.
+        static void WindowAccess(string key,DeckJoinery plan,DeckCarving carving)
+        {
+            var hull=plan.Pirate;
+            var navy=plan.Naval;
+            var room=plan.Room;
+            float level=100;
+            var floor=new System.Collections.Generic.List<Vector3>();
+            var visited=new System.Collections.Generic.HashSet<Vector2Int>();
+            float worst=0;
+            foreach(var light in carving.openings)
+            {
+                var inner=light.centre+light.through;
+                float y=hull!=null ? inner.y<0 ? PirateWalk.Hold :
+                    plan.Tier<=4 || inner.y>hull.QuarterHeight ? hull.QuarterHeight : 0 :
+                    Mathf.Floor(inner.y/2.44f)*2.44f;
+                if(!Mathf.Approximately(level,y))
+                {
+                    level=y;
+                    var walk=hull==null ? null : new PirateWalk(hull,y);
+                    Vector3 start;
+                    if(room!=null && Mathf.Approximately(room.Floor,y))
+                        start=new Vector3(0,y,room.Front);
+                    else if(hull!=null)
+                        start=new Vector3(0,y,hull.quarter-.54f);
+                    else if(y<0)
+                        start=System.Array.Find(navy.stairs,s=>Mathf.Approximately(s.bottom,y)).Foot;
+                    else
+                        start=new Vector3(0,0,navy.waist.start+3.25f);
+
+                    bool Stand(Vector3 p)=>walk!=null ?
+                        Mathf.Abs(walk.Surface(p)-y)<.02f && walk.ClearOnLevel(p.x,p.z,y) :
+                        navy.Floor(p,out float deck) && Mathf.Abs(deck-y)<.02f;
+                    floor.Clear();
+                    visited.Clear();
+                    const float step=.18f;
+                    var queue=new System.Collections.Generic.Queue<Vector2Int>();
+                    void Visit(Vector2Int cell)
+                    {
+                        if(!visited.Add(cell)) return;
+                        var at=start+new Vector3(cell.x*step,0,cell.y*step);
+                        if(at.z>start.z+2 || !Stand(at)) return;
+                        queue.Enqueue(cell);
+                        floor.Add(at);
+                    }
+                    Visit(default);
+                    while(queue.Count>0)
+                    {
+                        var at=queue.Dequeue();
+                        Visit(at+Vector2Int.left); Visit(at+Vector2Int.right);
+                        Visit(at+Vector2Int.down); Visit(at+Vector2Int.up);
+                    }
+                    Verify(floor.Count>0,$"{key} window approach from {start:F2}");
+                }
+                float nearest=float.PositiveInfinity;
+                inner.y=y;
+                foreach(var p in floor) nearest=Mathf.Min(nearest,(p-inner).sqrMagnitude);
+                worst=Mathf.Max(worst,Mathf.Sqrt(nearest));
+                Verify(nearest<2.5f*2.5f,$"{key} window at {light.centre:F2}, nearest walkable spot on {y:F2} is {Mathf.Sqrt(nearest):F2} m away");
+            }
+            Debug.Log($"PG-Test {key} connected floor within {worst:F2} m of every window");
         }
 
         // Run while each ship is fitted in the existing -dockTest -storesTest sweep.

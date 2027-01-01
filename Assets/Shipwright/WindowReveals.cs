@@ -28,7 +28,7 @@ namespace PirateGame.Shipwright
         Vector3 LightRun(Vector3 p,Vector3 outward)
         {
             bool side=Abs(outward.x)>.1f;
-            if(fleet=='P' && tier==1) return -outward*(side ? .25f : .19f);
+            if(fleet=='P' && tier==1) return -outward*.25f;
             if(fleet=='B' && tier<=3)
             {
                 float depth=side ? (tier==3 ? .58f : .36f) :
@@ -39,15 +39,15 @@ namespace PirateGame.Shipwright
                 fleet=='B' ? AdmiraltyCounters[tier-1] : ArmadaCounters[tier-1];
             if(!side)
             {
-                // Finish at the cabin side of the original counter. The little
-                // wheel step on P4 also has a second transverse timber.
-                float inside=fleet=='B' ? .121f :
-                    fleet=='P' && tier==4 ? .425f : fleet=='S' && tier==1 ? .59f : .193f;
-                var offset=Z*(shape.aft+inside-p.z);
-                // Lead the outer Rosario lights past the diagonal knees
-                // immediately behind their upper outside corners.
-                if(fleet=='S' && tier==3 && Abs(p.x)>1.8f) offset.x=-Sign(p.x)*.19f;
-                return offset;
+                if(fleet=='S' && tier<=3)
+                {
+                    // The carved crown bows out from the wheel deck. Seat
+                    // each interior bead on the back of that curved timber.
+                    float u=p.x/(shape.beam*1.025f);
+                    float curve=tier==1 ? .056f : tier==2 ? .096f : .151f;
+                    return Z*(shape.aft+.009f-curve*(1-u*u)-p.z);
+                }
+                return Z*(shape.aft+(fleet=='B' ? .121f : .193f)-p.z);
             }
             if(p.y<0 && (fleet=='P' || fleet=='S' && tier==3))
             {
@@ -58,9 +58,18 @@ namespace PirateGame.Shipwright
             // The first side panes on the frigates start behind the transom.
             // Return the entire bay slightly forward into the solid quarter.
             float forward=fleet=='B' ? .52f : fleet=='S' && tier>=7 ? .144f : 0;
+            // At the forward end of the larger galleries the captain's
+            // bulkhead is closer than the projecting bay. Fan the upper
+            // reveals gently aft to keep their mouths inside the room.
+            if(tier>=7 && p.y>0)
+            {
+                float d=p.z-shape.aft;
+                if(fleet=='B') forward-=.308f*Clamp01((d-.6f)/1.85f);
+                if(fleet=='S') forward-=.51f*Clamp01((d-.6f)/2.3f);
+            }
             float waist=fleet=='P' || (fleet=='S' && tier<=4) ? 0 : tier>=8 ? 4.88f : 2.44f;
             float beam=shape.Width(p.z-shape.aft+forward,p.y+waist,fleet=='P');
-            float lining=fleet=='P' && tier==4 ? .535f : fleet=='P' && tier<9 ? .238f : .282f;
+            float lining=fleet=='P' && tier<9 ? .238f : .282f;
             return new Vector3(Sign(p.x)*(beam-lining)-p.x,0,forward);
         }
 
