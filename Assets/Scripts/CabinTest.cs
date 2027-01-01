@@ -11,7 +11,20 @@ namespace PirateGame
             if(join==null) return;
             var mesh=new DeckCarving(join,0);
             var courses=HullCourses.For(join);
-            if(courses!=null) mesh.Planking(courses,join);
+            if(courses!=null)
+            {
+                int port=0,starboard=0,offset=0,upper=0,before=mesh.indices.Count;
+                foreach(var run in courses.runs)
+                {
+                    if(courses.edges[offset].x<0) port++; else starboard++;
+                    if(!run.moulding && courses.edges[offset].y>.20f) upper++;
+                    offset+=2*run.count;
+                }
+                Verify(port==starboard && port>0 && offset==courses.edges.Length,key+" hull station pairs");
+                Verify(upper>=4,key+" missing upper side planks");
+                mesh.Planking(courses,join);
+                Debug.Log($"PG-Test {key} {port} hull runs per side, {(mesh.indices.Count-before)/3} plank and trim triangles");
+            }
             var v=mesh.vertices;
             var tri=mesh.indices;
             Verify(mesh.normals.Count==v.Count,key+" timber direction count");

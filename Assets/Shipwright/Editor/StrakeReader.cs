@@ -72,7 +72,7 @@ namespace PirateGame.Shipwright
             return below && Abs(width-.138f)<.004f && height>.052f;
         }
 
-        internal static HullCourses Read(string key,byte[] geometry,byte[] triangles,bool[] moving,
+        internal static HullCourses Read(string key,byte[] geometry,byte[] triangles,
             BinaryReader input,int far,int size,int layers,float water)
         {
             // Keep the palette of this particular hull. Imported texture
@@ -102,7 +102,10 @@ namespace PirateGame.Shipwright
                 paint[i]=new Color32((byte)(r/n),(byte)(g/n),(byte)(b/n),0);
             }
 
-            var points=new Vector3[moving.Length];
+            // FleetRig groups the gun tackle and the stationary gun strakes
+            // into one rig span. A whole-object motion filter would remove
+            // the broadside. Only accept the measured four-sided stock.
+            var points=new Vector3[geometry.Length/20];
             for(int i=0,j=0;i<points.Length;i++,j+=20)
                 points[i]=new Vector3(BitConverter.ToSingle(geometry,j),BitConverter.ToSingle(geometry,j+4),
                     BitConverter.ToSingle(geometry,j+8));
@@ -133,7 +136,7 @@ namespace PirateGame.Shipwright
             for(int j=0;j+17<ids.Length;j+=3)
             {
                 int index=ids[j];
-                if(moving[index] || points[index].y<water-1.2f || !Quad(j,out var f) ||
+                if(points[index].y<water-1.2f || !Quad(j,out var f) ||
                     !f.Edges(out var a,out var b) || a.Thickness<.07f || a.Thickness>.27f ||
                     !Quad(j+12,out var g) || !g.Edges(out var c,out var d) || !Quad(j+6,out var side)) continue;
                 if(a.outer.y>c.outer.y) { (a,c)=(c,a); (b,d)=(d,b); }
@@ -149,6 +152,11 @@ namespace PirateGame.Shipwright
                 // The lowest pirate ribbon starts at -0.949 m. Some hold
                 // furnishings below it also use 164 mm timber.
                 if(pirate && a.outer.y<-.951f && Abs(width-.1485f)>.0004f) continue;
+                // The hold deck is 145 mm thick. Its outermost planks
+                // taper to the same breadth as a lower strake at the turn
+                // of the bilge. Exclude their cut ends on the hold datum.
+                if(!pirate && Abs(h-.145f)<.001f && Abs(c.outer.y-bottom+2.44f)<.001f)
+                    continue;
                 int at=index*20+12;
                 byte layer=geometry[at+3];
                 if(layer>layers) continue;

@@ -138,7 +138,7 @@ namespace PirateGame.Shipwright
             List<int> corners=null;
             if(fittings!=null)
             {
-                ctx.AddObjectToAsset(key,StrakeReader.Read(key,geometry,tri,moving,input,far,size,layers,water));
+                ctx.AddObjectToAsset(key,StrakeReader.Read(key,geometry,tri,input,far,size,layers,water));
                 fittings.Carve(key,out pieces,out corners);
                 for(int i=0;i<pieces.Length;i++)
                 {

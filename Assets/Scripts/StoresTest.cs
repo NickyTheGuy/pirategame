@@ -185,6 +185,20 @@ namespace PirateGame
                 Verify(!gear.GetComponent<Collider>() && gear.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
                     "visual mesh " + key);
                 Debug.Log("PG-Test deck stores " + key + " on " + root.name);
+                if(key=="P1" || key[0]=='B' && key[1]<='3')
+                {
+                    int sides=0,rails=0,ports=0;
+                    foreach(var filter in root.GetComponentsInChildren<MeshFilter>())
+                    {
+                        var shape=filter.sharedMesh;
+                        if(!shape || !shape.name.EndsWith(" moulded")) continue;
+                        if(filter.name.EndsWith("shell") || filter.name.EndsWith("strakes")) sides++;
+                        if(filter.name.EndsWith("rubbing wales") || filter.name.EndsWith("wales and gilding")) rails++;
+                        if(filter.name.EndsWith("open gunports") || filter.name.EndsWith("bulwarks")) ports++;
+                    }
+                    Debug.Log($"PG-Test {key} shaped {sides} hullsides, {rails} wales and {ports} port panels");
+                    Verify(sides>0 && rails>0 && ports>0,"moulded hull parts "+key);
+                }
                 CheckTimbers(key);
                 CheckCabin(key,root,Photo);
                 if(photographed.Add(key)) BroadsidePhotos(key,root,Photo);

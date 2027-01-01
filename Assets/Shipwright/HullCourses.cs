@@ -4,6 +4,7 @@ namespace PirateGame.Shipwright
 {
     // A run follows one original strake between openings. Each section is
     // the outer pair of arrises in deck coordinates, even on a dock display.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Shared immutable model data.
     public sealed class HullCourses : ScriptableObject
     {
         [System.Serializable]
