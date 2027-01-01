@@ -41,20 +41,26 @@ With a pistol drawn, hold **right click** to aim and use **left click** for a si
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
-![Planks and linen under Cannonballs in the Jackal’s sea chest](equipment-chest.png)
+Every ship has **105 General slots**. The first page holds 60 and the second holds 45. Use the chevrons beside **General** or the mouse wheel to change pages. To move an item between pages, click the item, turn the page and click the destination. The cargo hold adds eight spaces to the second page for **113 total**. Move excess cargo out before removing the hold.
+
+The **Armory** has two rows of nine slots. It holds all nine weapon grades, the spyglass, lantern and compass, and all four [pistol slings](pistol-straps.md) with two spaces left. Store garments, ornaments, rum and valuables in **General**. Cannonballs and repair materials keep their dedicated slots.
+
+![Planks and linen in the Jackal’s sea chest](equipment-chest.png)
 
 | Ship | Armory | Cannonballs | Repairs | General |
 | --- | ---: | ---: | ---: | ---: |
-| Red Jackal | 9 | 2 | 2 | 50 |
-| British patrol brig | 4 | 3 | 0 | 7 |
-| British heavy brig | 5 | 4 | 0 | 9 |
-| British brigantine | 6 | 5 | 0 | 11 |
+| Red Jackal | 18 | 2 | 2 | 105 |
+| British patrol brig | 18 | 3 | 0 | 105 |
+| British heavy brig | 18 | 4 | 0 | 105 |
+| British brigantine | 18 | 5 | 0 | 105 |
 
 A fresh Jackal carries **20 planks**, **20 linen** and **8 bottles of rum** in its stores. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **General** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
 
-The Jackal’s 50 general spaces are a test value. The optional cargo hold adds eight more. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+Cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement.
 
-Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for clothing fit, holster removal, storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors test removing a loaded holster, emptying it, restoring the keys and trying a locked key. They then try to patch two holes with one plank in Loot. Check that only one closes until one sailor puts the rest of the planks back.
+After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+
+Starter items are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for clothing fit, holster removal, storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors test removing a loaded holster, emptying it, restoring the keys and trying a locked key. They then try to patch two holes with one plank in **General**. Check that only one closes until one sailor puts the rest of the planks back.
 
 ## Coordinates and gameplay
 
@@ -121,7 +127,7 @@ Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of
 
 ### Rum revival
 
-Open the sea chest just forward of the stairs below deck. Move rum from **Loot** into your pack. Hold **Shift** on drop to take a single bottle. Select it in the pack and press **1** or **2** to swap it into that hotbar slot. Close the chest, then press the same number again to draw it. Replenish the supply from [rum crates](cargo.md).
+Open the sea chest just forward of the stairs below deck. Move rum from **General** into your pack. Hold **Shift** on drop to take a single bottle. Select it in the pack and press **1** or **2** to swap it into that hotbar slot. Close the chest, then press the same number again to draw it. Replenish the supply from [rum crates](cargo.md).
 
 Stand near the head of a fallen player or hired pirate, aim at them and hold **E** or **left click**. Keep still through the pour and slap. The sailor opens their eyes at five seconds and recovers **50 of 100 health** in place. One bottle leaves the drawn stack. Releasing early, looking away, moving or putting the bottle away cancels the attempt without spending rum. British sailors and stunned survivors cannot be treated.
 
@@ -139,7 +145,7 @@ The [shipboard argument](https://www.youtube.com/watch?v=uhSwCDBV_4E&t=93s), [Pi
 
 ## Damage control
 
-An ordinary hole costs **one plank** and a critical breach costs **three planks**. Restoring a sail costs **one linen**. Players and hired hands draw from the reserved stack first, then from matching stacks in **Loot**. Private packs and unopened cargo are out of reach. Stopping partway through a plank costs nothing. Completed planks stay in place. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
+An ordinary hole costs **one plank** and a critical breach costs **three planks**. Restoring a sail costs **one linen**. Players and hired hands draw from the reserved stack first, then from matching stacks on either page of **General**. Private packs and unopened cargo are out of reach. Stopping partway through a plank costs nothing. Completed planks stay in place. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
 
 To try a shortage, take all the planks into your pack and stage a hit. The zero beside the plank icon at the damaged station shows the shortage. Stow one plank and patch the hole. For more supplies, open [naval stores or break down empty containers](cargo.md) at the rack, then stow the materials in the sea chest.
 
@@ -253,7 +259,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 54 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Patrol ships send crew slices with their commission, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 55 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Patrol ships send crew slices with their commission, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 

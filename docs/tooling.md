@@ -24,7 +24,13 @@ Solo play runs the same deck simulation locally without starting a server or ope
 
 ## Shared voyages and local profiles
 
-Voyage protocol 54 separates small-arm launch and impact reports. Each reliable timber update includes critical severity and the number of seated repair planks. It carries separate ship and station snapshots, boarding morale, contacts and crew changes. The dedicated server owns all ships in one ocean. It routes inputs to a player's current ship and advances the common patrol once per tick. Human crew membership is independent of the hired watch. The director chose [server-local profiles and invitations](shared-voyages.md) for LAN play. Only social connections persist between voyages.
+Voyage messages separate small-arm launch and impact reports. Each reliable timber update includes critical severity and the number of seated repair planks. The server also sends ship and station snapshots, boarding morale, contacts and crew changes. The dedicated server owns all ships in one ocean. It routes inputs to a player's current ship and advances the common patrol once per tick. Human crew membership is independent of the hired watch. The director chose [server-local profiles and invitations](shared-voyages.md) for LAN play. Only social connections persist between voyages.
+
+## Accepted 2027-01-01 — Shared sea chest
+
+Use voyage protocol 55 on the server and every client. Each ship has 18 armory slots and 105 [general storage slots](red-jackal.md#inventory), or 113 with a cargo hold. The larger armory fits all weapon grades, tools and pistol slings. Two pages keep the general slots readable. Turning a page changes only the local view. Transfers still use the server’s slot numbers and chest revision.
+
+Expanding the chest changes slot numbers. Rebuild the server and clients together so a transfer always addresses the same slot. The separate duel drill keeps its existing revision.
 
 ## Planned experiments
 

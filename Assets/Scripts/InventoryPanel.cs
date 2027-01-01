@@ -71,14 +71,17 @@ namespace PirateGame
         bool quick, split;
         Vector2 pointer;
         string error;
-        const int FirstX=300, SecondX=948, Portrait=-8, HireTab=-10;
+        const int FirstX=300, SecondX=948, Portrait=-8, PreviousLoot=-9, NextLoot=-10, HireTab=-11;
+        const int LootPerPage=60, LootTop=421, GeneralY=399;
+        int lootPage;
+        int LootPages => (deck.Chest.Loot+LootPerPage-1)/LootPerPage;
         readonly OutfitPreview portrait=new();
         readonly Image pirate=Picture();
         bool NoHire => deck.ManagingCrew && deck.ManagedHire==null;
         Inventory Other => deck.ManagingCrew ? deck.ManagedHire?.Bag : deck.Chest;
         int Width => quick ? 14+78*(deck.Bag?.KeyCount ?? Inventory.BaseKeys) :
             deck.OpenCargo!=null ? 988 : deck.ChestOpen || deck.ManagingCrew && !NoHire ? SecondX+636 : FirstX+636;
-        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : deck.ChestOpen ? 836 : 696;
+        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : deck.ChestOpen ? 884 : 696;
         Rect Figure => new(25,108,254,Height-222);
         int Count => deck.OpenCargo!=null ? Inventory.Clothing : NoHire ? 0 :
             Inventory.Personal+(deck.ChestOpen || deck.ManagingCrew ? Other.Capacity : 0);
@@ -112,6 +115,12 @@ namespace PirateGame
                 if(id!=hover) { hover=id; Refresh(); }
                 else if(pressed>=0) { DragIcon(); Board.MarkDirtyRepaint(); }
             });
+            Board.RegisterCallback<WheelEvent>(e=>{
+                var p=e.localMousePosition;
+                if(!deck.ChestOpen || p.x<SecondX || p.y<GeneralY-20 || p.y>=Height-97 || e.delta.y==0) return;
+                ChangePage(e.delta.y>0 ? 1 : -1);
+                e.StopPropagation();
+            });
             Board.RegisterCallback<PointerLeaveEvent>(_=>{ hover=pressed=None; Refresh(); });
             Board.RegisterCallback<PointerUpEvent>(e=>{
                 int id=Hit(e.localPosition);
@@ -140,6 +149,7 @@ namespace PirateGame
         internal void Show()
         {
             quick=false;
+            lootPage=0;
             portrait.Reset();
             chosen=None;
             hover=pressed=selected=None;
@@ -179,6 +189,7 @@ namespace PirateGame
         internal void Refresh()
         {
             if(style.display.value==DisplayStyle.None || deck.Bag==null) return;
+            if(deck.ChestOpen) lootPage=Mathf.Min(lootPage,LootPages-1);
             if(quick) Layout();
             if(deck.OpenCargo!=null) SelectGood();
             if(!quick && deck.OpenCargo==null && !NoHire)
@@ -206,10 +217,29 @@ namespace PirateGame
             Refresh();
         }
 
-        bool VisibleSlot(int id) => deck.OpenCargo!=null ?
-            id<Inventory.ParcelSlots || id>=Inventory.PackStart && id<Inventory.Clothing :
-            deck.ChestOpen && id>=Inventory.Personal ||
-            SlotId(id)>=Inventory.PackStart || SlotId(id)<Owner(id).KeyCount;
+        bool VisibleSlot(int id)
+        {
+            if(deck.OpenCargo!=null)
+                return id<Inventory.ParcelSlots || id>=Inventory.PackStart && id<Inventory.Clothing;
+            if(deck.ChestOpen && id>=Inventory.Personal)
+            {
+                int index=SlotId(id)-deck.Chest.LootStart;
+                return index<0 || index/LootPerPage==lootPage;
+            }
+            return SlotId(id)>=Inventory.PackStart || SlotId(id)<Owner(id).KeyCount;
+        }
+
+        internal static Rect LootButton(int step) => new(SecondX+276+step*68,GeneralY-20,44,40);
+
+        void ChangePage(int step)
+        {
+            // Keep the selection and its real slot ID for moves between pages.
+            int next=Mathf.Clamp(lootPage+step,0,LootPages-1);
+            if(next==lootPage) return;
+            lootPage=next;
+            hover=Hit(pointer);
+            Refresh();
+        }
 
         static int KeyPitch(Inventory bag) => Mathf.Min(86,600/bag.KeyCount);
         int SlotSize(int id) => deck.ChestOpen && id>=Inventory.Personal ?
@@ -223,11 +253,11 @@ namespace PirateGame
             int cell=SlotId(id);
             if(deck.ChestOpen && id>=Inventory.Personal)
             {
-                if(cell<Inventory.JackalArms) return new Vector2(SecondX+cell*67,147);
-                if(cell<Inventory.PlankSlot) return new Vector2(SecondX+(cell-Inventory.JackalArms)*65,262);
-                if(cell<=Inventory.LinenSlot) return new Vector2(SecondX+238+(cell-Inventory.PlankSlot)*176,262);
-                int cargo=cell-deck.Chest.LootStart;
-                return new Vector2(SecondX+cargo%10*60,369+cargo/10*60);
+                if(cell<Inventory.JackalArms) return new Vector2(SecondX+cell%9*67,147+cell/9*64);
+                if(cell<Inventory.PlankSlot) return new Vector2(SecondX+(cell-Inventory.JackalArms)*65,318);
+                if(cell<=Inventory.LinenSlot) return new Vector2(SecondX+238+(cell-Inventory.PlankSlot)*176,318);
+                int cargo=cell-deck.Chest.LootStart-lootPage*LootPerPage;
+                return new Vector2(SecondX+cargo%10*60,LootTop+cargo/10*60);
             }
             int x=deck.ManagingCrew && id<Inventory.Personal ? SecondX : FirstX;
             if(cell<Inventory.PackStart) return new Vector2(x+cell*KeyPitch(Owner(id)),BarY);
@@ -262,6 +292,12 @@ namespace PirateGame
             if(new Rect(Width-68,19,48,48).Contains(point)) return Close;
             if(deck.OpenCargo!=null) return PrizeHit(point);
             if(NoHire) return None;
+            if(deck.ChestOpen && LootPages>1)
+            {
+                // A disabled arrow must not act like a click on empty space.
+                if(LootButton(-1).Contains(point)) return PreviousLoot;
+                if(LootButton(1).Contains(point)) return NextLoot;
+            }
             if(deck.ManagingCrew)
             {
                 int start=FirstHire, count=deck.Hands.Roster.Count;
@@ -289,6 +325,11 @@ namespace PirateGame
             if(id==Close) { deck.CloseInventory(); return; }
             if(deck.OpenCargo!=null) { PrizeDown(id,button,one); return; }
             if(id==Portrait && button==0) { pressed=Portrait; return; }
+            if(id is PreviousLoot or NextLoot)
+            {
+                if(button==0) ChangePage(id==PreviousLoot ? -1 : 1);
+                return;
+            }
             if(id<=HireTab) { deck.SelectHire(deck.Hands.Roster[HireTab-id]); return; }
             if(id==Action) { QuickMove(selected,one); return; }
             if(id<0 || id==selected && button==0) selected=None;
@@ -455,11 +496,26 @@ namespace PirateGame
                 c.Box(x-27,106,1,Height-232,Rim);
                 c.Text(x,46,33,"Sea chest",Paper,false,false,true);
                 Group(c,"Armory",x,121,596,deck.Chest,0,deck.Chest.Armory);
-                Group(c,"Cannonballs",x,238,190,deck.Chest,deck.Chest.Armory,deck.Chest.Cannonballs);
-                c.Text(x+238,238,20,"Repairs",Paper,true);
-                c.Text(x+305,290,18,"Planks",Muted,true);
-                c.Text(x+481,290,18,"Linen",Muted,true);
-                Group(c,"General",x,346,596,deck.Chest,deck.Chest.LootStart,deck.Chest.Loot);
+                Group(c,"Cannonballs",x,294,190,deck.Chest,deck.Chest.Armory,deck.Chest.Cannonballs);
+                c.Text(x+238,294,20,"Repairs",Paper,true);
+                c.Text(x+305,346,18,"Planks",Muted,true);
+                c.Text(x+481,346,18,"Linen",Muted,true);
+                Group(c,"General",x,GeneralY,596,deck.Chest,deck.Chest.LootStart,deck.Chest.Loot);
+                if(LootPages>1)
+                {
+                    c.Text(x+298,GeneralY,18,$"{lootPage+1} / {LootPages}",Paper,true,true);
+                    for(int d=-1;d<=1;d+=2)
+                    {
+                        var r=LootButton(d);
+                        int cx=(int)r.center.x;
+                        bool enabled=lootPage+d>=0 && lootPage+d<LootPages;
+                        bool over=enabled && hover==(d<0 ? PreviousLoot : NextLoot);
+                        c.Box((int)r.x,(int)r.y,(int)r.width,(int)r.height,over ? Rim : enabled ? Slot : Deep);
+                        int arrow=enabled ? Brass : Rim;
+                        c.Line(cx-4*d,GeneralY-8,cx+4*d,GeneralY,3,arrow);
+                        c.Line(cx+4*d,GeneralY,cx-4*d,GeneralY+8,3,arrow);
+                    }
+                }
             }
             int right=Width-44;
             c.Line(right-9,35,right+9,53,3,hover==Close ? Paper : Brass);
