@@ -219,14 +219,16 @@ namespace PirateGame.Shipwright
             var eye=head.position+sight*(new Vector3(.032f,.107f,.09128f)*root.lossyScale.y);
             var rest=root.position+root.rotation*new Vector3(.252f,1.046f,.302f);
             // Leave room for the bridge of the nose at the inner rim.
-            var point=Vector3.Lerp(rest,eye+sight*new Vector3(.002f,0,SpyglassModel.EyeOffset+.039f),lift);
+            var point=Vector3.Lerp(rest,eye+sight*new Vector3(.002f,0,SpyglassModel.EyeOffset+.023f),lift);
             point+=root.rotation*new Vector3(.046f,.03f,.087f)*(4*lift*(1-lift));
             var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(-22,-16,5),sight,lift);
             glass.SetPositionAndRotation(point,tube);
             var aim=tube*Vector3.forward;
-            var back=Quaternion.AngleAxis(Mathf.Lerp(48,-59,lift),aim)*tube;
+            // Keep the thumb next to the eye like the camera hand. Roll
+            // the wrist underneath as the supporting palm takes the weight.
+            var back=Quaternion.AngleAxis(Mathf.Lerp(107,0,lift),aim)*tube;
             var front=Quaternion.AngleAxis(Mathf.Lerp(-129,-60,lift),aim)*tube;
-            Wrap(true,point,aim,back*(-Vector3.right-Vector3.up*.9f),Ramp(0,.18f,glassLift),0,HandShape.Eyepiece);
+            Wrap(true,point,-aim,back*Vector3.up,Ramp(0,.18f,glassLift),0,HandShape.Eyepiece);
             Wrap(false,point+aim*.115f,aim,front*Vector3.up,Ramp(.195f,.717f,glassLift),0,HandShape.Objective);
         }
     }
