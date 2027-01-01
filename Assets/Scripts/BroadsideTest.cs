@@ -6,6 +6,36 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        void CheckConcentratedFire()
+        {
+            Hull = new HullDamage();
+            var low = new Vector3(2,-2.1f,0);
+            Verify(HitHull(1,low,10,impactTime:0) && Hull.Leaks==0,"single glancing hit");
+            Verify(!HitHull(1,low,10,impactTime:2),"duplicate cannot refresh volley");
+            Verify(HitHull(2,low,10,impactTime:2.6f) && Hull.Leaks==0,"volley expired");
+            Verify(HitHull(3,low+Vector3.forward*2,10,impactTime:3) &&
+                HitHull(4,low+Vector3.left*4,10,impactTime:3) && Hull.Leaks==0,"side and section isolated");
+            var second = low-Vector3.forward;
+            Verify(HitHull(5,second,10,impactTime:2.6f+HullDamage.VolleySeconds) &&
+                Hull.Leaks==1 && Hull.Cuts[3].Critical && !Hull.Cuts[0].Critical &&
+                Hull.Inflow==3.75f,"follow-up opens only the struck planks");
+            Verify(HitHull(6,second,10,impactTime:5.55f) && Hull.Leaks==1 &&
+                Hull.Inflow==3.75f,"overlap capped at one critical opening");
+            Verify(HitHull(7,Vector3.right*2,10,impactTime:6) && Hull.Leaks==2 &&
+                Hull.Inflow==3.75f,"high critical opening stays dry");
+
+            var hit = new PatrolRange.Contact { Index=0, Kind=GunCycle.Impact.Wood,
+                Mark=new PatrolBrig.Mark { Point=low, Normal=Vector3.right } };
+            Range.Apply(hit,0,10,hit.Time);
+            hit.Time=PatrolBattery.Interval;
+            hit.Mark.Point=second;
+            Range.Apply(hit,0,10,hit.Time);
+            var enemy = Range.Timber(0);
+            Verify(enemy.Leaks==1 && enemy.Cuts[1].Critical && !enemy.Cuts[0].Critical &&
+                Range.Timber(2).Leaks==0,"enemy broadside follows the same rule");
+            Debug.Log("Concentrated broadside checks passed");
+        }
+
         void CheckBroadside()
         {
             const float dt = .02f;
@@ -213,6 +243,7 @@ namespace PirateGame
             Range.Brigs[0].Position = new Vector2(23,200);
             Verify(!Range.ClearGunLane(1,muzzle,shot,0,flight),"moored ally");
             Debug.Log("Patrol ally checks passed on both sides of all three tiers");
+            CheckConcentratedFire();
             Respawn(LocalId,crew[LocalId]);
             Hull = new HullDamage();
             Range.Reset();

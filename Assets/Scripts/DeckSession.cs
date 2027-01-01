@@ -592,11 +592,12 @@ namespace PirateGame
         static bool HasFlag(string name) => System.Array.IndexOf(System.Environment.GetCommandLineArgs(),name) >= 0;
 
         // Only authoritative hit resolution can supply the point, strength and voyage-unique impact ID.
-        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0, float aboveSea = 0, Vector3 normal = default)
+        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0,
+            float aboveSea = 0, Vector3 normal = default, float? impactTime = null)
         {
             if (!solo && !(network.IsServer && network.IsListening)) return false;
             if (!Hull.Hit(impactId,localPoint.x,localPoint.z,strength,localPoint.y,normalPower,aboveSea,
-                normal.x,normal.y,normal.z)) return false;
+                normal.x,normal.y,normal.z,impactTime)) return false;
             if (Hull.Lost) EndStations();
             return true;
         }

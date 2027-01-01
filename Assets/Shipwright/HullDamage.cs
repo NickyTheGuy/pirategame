@@ -16,6 +16,9 @@ namespace PirateGame.Shipwright
         // around the actual wave. Scale both radii for three times the area.
         internal const float CriticalBand = .35f, CriticalPower = .82f;
         internal const int CriticalPlanks = 3;
+        // Six rolling guns span 2.25 seconds. Allow a little extra flight time.
+        internal const float VolleySeconds = 2.5f;
+        readonly float?[] lastBall = new float?[Count];
         static readonly float CriticalScale = (float)Math.Sqrt(CriticalPlanks);
         public const float Waterline = -1.4f, WaterlineBand = .35f;
         // Same vertical radii as the timber cutter, scaled for the repair station.
@@ -234,22 +237,32 @@ namespace PirateGame.Shipwright
 
         // The caller supplies a voyage-unique impact ID after resolving a hit on this ship.
         public bool Hit(ulong id, float x, float z, int strength, float y = -1.59f,
-            float normalPower = 0, float aboveSea = 0, float nx = 0, float ny = 0, float nz = 0)
+            float normalPower = 0, float aboveSea = 0, float nx = 0, float ny = 0, float nz = 0,
+            float? impactTime = null)
         {
             if(Ship!=null)
             {
                 if(Math.Abs(x)>Ship.beam*.6f || Math.Abs(z)>Ship.length*.55f) return false;
-                return Strike(id,Zone(x,z*19/Ship.length),x,z,strength,y,normalPower,aboveSea,nx,ny,nz);
+                return Strike(id,Zone(x,z*19/Ship.length),x,z,strength,y,normalPower,aboveSea,nx,ny,nz,impactTime);
             }
             if (!(Math.Abs(x) <= 3 && z >= -10.5f && z <= 8.5f)) return false;
-            return Strike(id,Zone(x,z),x,z,strength,y,normalPower,aboveSea,nx,ny,nz);
+            return Strike(id,Zone(x,z),x,z,strength,y,normalPower,aboveSea,nx,ny,nz,impactTime);
         }
 
         // Enemy hulls use the same sections but their own deck-space dimensions.
         internal bool Strike(ulong id, int index, float x, float z, int strength, float y,
-            float normalPower, float aboveSea, float nx, float ny, float nz)
+            float normalPower, float aboveSea, float nx, float ny, float nz, float? impactTime = null)
         {
             if (Lost || strength <= 0 || !impacts.Add(id)) return false;
+            // Only live cannon hits carry a time. In one simulation step guns
+            // may resolve out of contact order, so keep the latest impact.
+            bool volley = false;
+            if (impactTime is float time)
+            {
+                float last = lastBall[index] ?? float.NegativeInfinity;
+                volley = Math.Abs(time - last) <= VolleySeconds;
+                lastBall[index] = Math.Max(last, time);
+            }
             ref var s = ref Sections[index];
             Stop(ref s);
             int capacity = Ship?.sectionHP ?? MaxHealth;
@@ -276,10 +289,10 @@ namespace PirateGame.Shipwright
             // A repeat can enlarge this same opening, never compound the
             // multiplier. Only a hit on this cut can knock off seated boards.
             cut.Hits++;
-            if (normalPower >= CriticalPower && Math.Abs(aboveSea) <= CriticalBand)
+            if (volley || (normalPower >= CriticalPower && Math.Abs(aboveSea) <= CriticalBand))
                 cut.Critical = true;
             cut.Changed = ++Revision;
-            if (!cut.Open && (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f)))
+            if (!cut.Open && (volley || s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f)))
             {
                 Openings[index].Add(cut);
                 cut.Open = true;
