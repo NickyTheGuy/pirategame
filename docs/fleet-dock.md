@@ -20,7 +20,7 @@ For the other fleets use `-solo -patrolBoard B3 -matchBoard` or substitute B4–
 
 The shipwright chose the decoration. Crossed blades, anchors and shells distinguish the fleets. The smallest rooms fit a writing desk and rolled chart. Wider cabins add a berth, chair or telescope where there is clearance. The panes are decorative and the furniture has no interaction prompts. The room, posts and rail caps use the existing hull rendering and shot surfaces. The sea chest and prize rack keep their ordinary uses.
 
-Run `-solo -dockTest -storesTest` to check all 27 hulls and the cabin routes and save views. Use `-solo -tacticsTest -escortTest` for vaults and the naval watch. The vault uses the walkable side of the naval rail so its landing checks agree with the deck edge. Judge the room scale and trim in person, particularly below the smaller sterns.
+Run `-solo -dockTest -storesTest` to check all 27 hulls and the cabin routes and save views. Run `-solo -fleetService` for the routes from each pirate spawn to the chart table and the loader’s clearance at five gun angles. Use `-solo -tacticsTest -escortTest` for vaults and the naval watch. The vault uses the walkable side of the naval rail so its landing checks agree with the deck edge. Judge the room scale and trim in person, particularly below the smaller sterns.
 
 ## Arm and crew your ship
 

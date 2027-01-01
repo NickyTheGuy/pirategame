@@ -63,15 +63,15 @@ namespace PirateGame.Shipwright
                     Frames.Add(new Frame {x=x,z=at,floor=y-q,height=q,beam=h.HalfWidth(at,y)-.22f});
             }
             var aft=Tier switch {
-                5=>new[]{-6.10f,-10.60f}, 6=>new[]{-5.57f,-9.88f,-12.75f},
-                7=>new[]{-6.16f,-10.52f,-15.01f}, 8=>new[]{-7f,-11.1f,-16.58f},
+                5=>new[]{-6.83f,-9.98f}, 6=>new[]{-5.57f,-9.88f,-12.75f},
+                7=>new[]{-6.60f,-11.12f,-13.39f}, 8=>new[]{-7f,-10.86f,-15.47f},
                 _=>new[]{-5.19f,-9.10f,-14.05f,-18.47f}
             };
             Raised(h.quarter,q,1,-1.336f,.605f,Tier==5 ? 1.05f : 1.25f,aft);
             if(Tier>=8)
                 Raised(h.forecastle,q,-1,1.34f,.607f,1.30f,Tier==8 ?
-                    new[]{8.68f,13.15f} : new[]{6.27f,10.47f,14.67f,18.88f});
-            if(Tier==9) Raised(-h.length*.338f,2*q,1,-1.371f,.618f,1.30f,-18.03f,-21.94f);
+                    new[]{8.68f,12.49f} : new[]{6.27f,10.47f,14.67f,20.95f});
+            if(Tier==9) Raised(-h.length*.338f,2*q,1,-1.371f,.618f,1.30f,-18.55f,-21.94f);
         }
 
         internal DeckJoinery(WarshipPlan h)

@@ -63,8 +63,37 @@ namespace PirateGame
                     Verify((feet-target).sqrMagnitude<.0001f,$"{key} cabin passage {feet:F2} to {target:F2}");
                 }
             }
+            // Use a player's turn radius for the narrow aisle beside the
+            // small companionway. Crew paths allow extra space for a crate.
+            void StepTo(Vector3 goal)
+            {
+                for(int i=0;i<160;i++)
+                {
+                    var direction=goal-feet;
+                    direction.y=0;
+                    if(direction.sqrMagnitude<.00001f) break;
+                    walk.Step(ref feet,Vector3.ClampMagnitude(direction/(DeckLayout.Speed*.02f),1),0,.02f,default);
+                }
+                Verify((feet-goal).sqrMagnitude<.0001f,$"{key} hold route to {goal:F2} stopped at {feet:F2}");
+            }
+            if(room.Hold)
+            {
+                feet=new Vector3(0,0,-1.435f);
+                walk=new PirateWalk(PirateHull.At(tier),0);
+                StepTo(At(0,1.96f));
+                StepTo(At(-.82f,1.96f));
+                StepTo(At(-.82f,outside));
+                StepTo(At(0,outside));
+            }
             WalkTo(inside);
             WalkTo(outside);
+            if(room.Hold)
+            {
+                StepTo(At(-.82f,outside));
+                StepTo(At(-.82f,1.96f));
+                StepTo(At(0,1.96f));
+                StepTo(new Vector3(0,0,-1.435f));
+            }
             Debug.Log($"PG-Test {key} cabin entry, return, walls and table passed");
 
             Vector3 Here(Vector3 p)=>pirate ? p : root.TransformPoint(p);
