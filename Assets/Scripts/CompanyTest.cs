@@ -6,9 +6,9 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        IEnumerator PhotographMenu(string name)
+        IEnumerator PhotographMenu(string name,bool compact=false)
         {
-            var target=new RenderTexture(Screen.width,Screen.height,24);
+            var target=new RenderTexture(compact ? 960 : Screen.width,compact ? 540 : Screen.height,24);
             target.Create();
             Shipyard.Settings.targetTexture=target;
             Shipyard.Panel.Refresh();
@@ -174,6 +174,7 @@ namespace PirateGame
                         {
                             yield return new WaitForEndOfFrame();
                             yield return PhotographMenu("PG-Test-Ships");
+                            yield return PhotographMenu("PG-Test-Ships-Compact",true);
                         }
                         menu.Click(UpgradeMenu.CardLeft(tier-1)+100,UpgradeMenu.CardTop(tier-1)+60);
                     }
