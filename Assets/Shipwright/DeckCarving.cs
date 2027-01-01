@@ -54,10 +54,11 @@ namespace PirateGame.Shipwright
 
         internal DeckCarving(string classic) : this(classic[0],classic[1]-'0',0) => CarveEnds();
 
+        int headStart;
         internal int headTriangles, sternTriangles;
         void CarveEnds()
         {
-            int start=indices.Count;
+            int start=headStart=indices.Count;
             Figurehead();
             headTriangles=(indices.Count-start)/3;
             start=indices.Count;

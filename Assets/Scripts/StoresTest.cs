@@ -172,7 +172,12 @@ namespace PirateGame
                 float eye=pirate && tier==1 ? 1.22f : plan==null && !pirate ? 2.18f : head+.22f;
                 float range=(key=="P8" || key=="P9" || (!pirate && tier>=8)) ? 5.69f :
                     tier>=5 ? 3.946f : 2.578f;
-                photo(key+"-Figure",Here(-range*.54f,eye+.081f*range,forward+range*.87f),
+                if(key=="B4") forward+=.861f;
+                if(key=="P8") { range+=.76f; eye-=.46f; }
+                if(key=="B9" || key=="S9") range+=1.32f;
+                if(key=="P9" || key=="B9" || key=="S5") eye+=.311f;
+                bool brig=!pirate && plan==null;
+                photo(key+"-Figure",Here(-range*(brig ? .87f : .54f),eye+.081f*range,forward+range*(brig ? .55f : .87f)),
                     Here(0,eye,forward));
 
                 // Look slightly down on the transom lights. Keep the top of

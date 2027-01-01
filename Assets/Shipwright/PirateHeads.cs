@@ -122,26 +122,28 @@ namespace PirateGame.Shipwright
                     j%2==0 ? field : Russet,20);
                 // Curve the segmented tail clear of the underside of the spar.
                 Vector3 Tail(float u)=>Cubic(F(0,-.214f,.16f),F(0,-1.04f,1.544f),F(0,.782f,1.658f),F(0,.566f,.88f),u);
-                for(int j=0;j<=14;j++) Oval(Tail(j/14f),.134f,.148f,.148f,j%2==0 ? Russet : Gold,14);
+                Carve(Tail(0),F(0,-1.04f,1.544f),F(0,.782f,1.658f),Tail(1),X,
+                    .104f,.104f,Walnut,.94f,.921f,32);
+                for(int j=0;j<=18;j++) Oval(Tail(j/18f),.134f,.148f,.148f,j%2==0 ? Russet : Gold,16);
                 Carve(Tail(1),F(0,.557f,.765f),F(0,.601f,.671f),F(0,.704f,.549f),X,.074f,.111f,Bone);
                 for(int k=-1;k<=1;k+=2)
                 {
                     var s=X*k;
-                    Eye(F(k*.202f,.682f,.298f),s+Z,.075f,Gilt,Ebony);
+                    Eye(F(k*.183f,.68f,.341f),s+Z,.093f,Gilt,Ebony);
                     for(int j=0;j<4;j++)
                     {
                         var p=F(k*.197f,.44f-.173f*j,.147f);
                         Carve(p,p+s*.414f,p+s*.417f-Y*.21f-Z*(.078f*j),p+s*.26f-Y*.386f-Z*(.121f*j),
                             s,.062f,.063f,j%2==0 ? Gold : Ruby);
                     }
-                    var wrist=F(k*.621f,.773f,.248f);
+                    var wrist=F(k*.66f,.773f,.227f);
                     Carve(F(k*.239f,.277f,.183f),F(k*.486f,.294f,.12f),wrist-Z*.331f,wrist,s,
                         .097f,.089f,field,1,.95f);
                     Oval(wrist,.194f,.262f,.143f,Ruby,18);
                     for(int sign=-1;sign<=1;sign+=2)
                         Carve(wrist+s*(sign*.091f),wrist+s*(sign*.252f)+Z*.336f,
-                            wrist+s*(sign*.13f)+Z*.533f,wrist+s*(sign*.025f)+Z*(.617f-.048f*sign),
-                            Y,.092f,.112f,Gold);
+                            wrist+s*(sign*.13f)+Z*.533f,wrist+s*(sign*.054f)+Z*(.617f-.048f*sign),
+                            Y,.076f,.111f,Gold);
                 }
             }
 
@@ -205,6 +207,59 @@ namespace PirateGame.Shipwright
                 }
             }
 
+            // A swept, sloping bone rim and a stepped dark cup. The pupil
+            // is a tiny garnet set at the bottom of the socket.
+            void Orbit(Vector3 p,Vector3 side,Vector3 forward,float w,float h)
+            {
+                const int n=36;
+                void Ring(float r,float z,Color32 c,bool first=false)
+                {
+                    int start=mesh.vertices.Count;
+                    for(int i=0;i<n;i++)
+                    {
+                        float a=2*PI*i/n;
+                        float x=Cos(a),y=Sin(a);
+                        var v=side*x*w+Y*((y+.32f*x)*h);
+                        var normal=(forward+(v.normalized*(r>.91f ? .74f : -.43f))).normalized;
+                        mesh.Point(World(p+v*r+forward*(w*z)),c,Finish(c),normal);
+                    }
+                    if(!first) mesh.Strip(start-n,n);
+                }
+                Ring(1.053f,-.491f,Bone,true);
+                Ring(1.016f,.218f,Bone);
+                Ring(.936f,.39f,Cream);
+                Ring(.846f,.358f,Bone);
+                Ring(.774f,.239f,Pitch);
+                Ring(.671f,.147f,Ebony);
+                Ring(.297f,.037f,Ebony);
+                mesh.Cap(mesh.vertices.Count-n,n);
+                Oval(p+forward*(.051f*w),.164f*w,.135f*w,.188f*w,Ruby,14);
+                Oval(p+forward*(.158f*w)+Y*(.088f*w),.041f*w,.041f*w,.043f*w,Gilt,10);
+            }
+
+            internal void SternMask()
+            {
+                // Keep the original crossed swords, halo and earrings on
+                // the bolt-on trophies. Work from each casting's centre.
+                size=t switch {6=>.623f,7=>.757f,8=>.677f,_=>1.238f};
+                seat=t switch {6=>F(0,-17.851f,1.388f),7=>F(0,-20.542f,1.55f),
+                    8=>F(0,-23.31f,1.571f),_=>F(0,-26.961f,6.551f)};
+                for(int k=-1;k<=1;k+=2)
+                {
+                    var s=k*X;
+                    Orbit(F(k*.321f,-.859f,.013f),s,-Z,.291f,.221f);
+                    Carve(F(k*.028f,-.892f,.139f),F(k*.299f,-1.073f,.24f),
+                        F(k*.53f,-.937f,.503f),F(k*.647f,-.488f,.256f),s,.091f,.068f,Cream);
+                    Stroke(F(k*.572f,-.573f,-.114f),F(k*.657f,-.977f,-.258f),
+                        F(k*.263f,-.789f,-.413f),.058f,Bone);
+                    if(t>=8) for(int j=0;j<5;j++)
+                        Plume(F(k*.556f,-.408f,.136f-.073f*j),F(k*(.93f-.073f*j),.105f,.441f-.157f*j),
+                            -Z,.093f,j%2==0 ? Gold : field,Gilt,.057f);
+                }
+                for(int j=-3;j<=3;j++)
+                    Oval(F(j*.109f,-.708f+.011f*j*j,-.546f),.061f,.081f,.156f,Cream,16);
+            }
+
             void Widow()
             {
                 // A jaw with individual teeth, a heart-shaped nasal cavity,
@@ -217,8 +272,8 @@ namespace PirateGame.Shipwright
                 for(int k=-1;k<=1;k+=2)
                 {
                     var s=k*X;
-                    Oval(F(k*.357f,1.052f,.171f),.183f,.219f,.214f,Pitch,28);
-                    Oval(F(k*.387f,1.094f,.168f),.144f,.187f,.175f,Ebony,24);
+                    Orbit(F(k*.294f,1.173f,.158f),(s*.868f-Z*.497f).normalized,
+                        (s*.497f+Z*.868f).normalized,.245f,.217f);
                     Oval(F(k*.414f,.959f,-.013f),.147f,.204f,.091f,Bone,20,12);
                     Carve(F(k*.06f,1.224f,.255f),F(k*.306f,1.279f,.331f),F(k*.486f,1.158f,.491f),
                         F(k*.498f,.741f,.296f),s,.085f,.082f,Cream,.53f,.53f);

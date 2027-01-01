@@ -63,7 +63,11 @@ namespace PirateGame.Shipwright
 
         internal void SternCarving()
         {
-            if(fleet=='P') PirateLights(FreebooterCounters[tier-1]);
+            if(fleet=='P')
+            {
+                PirateLights(FreebooterCounters[tier-1]);
+                if(tier>=6) new Figure(this).SternMask();
+            }
             else if(fleet=='B') AdmiraltyLights(AdmiraltyCounters[tier-1]);
             else IndiesLights(ArmadaCounters[tier-1]);
         }

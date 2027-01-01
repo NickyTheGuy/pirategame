@@ -20,7 +20,7 @@ namespace PirateGame.Shipwright
                         {
                             seat=F(0,t==1 ? 11.718f : 17.03f,2.121f);
                             if(t==1) { size=.546f; Raptor(Gold,Bone,5); }
-                            else { size=.916f; Dolphin(); }
+                            else { size=.831f; Dolphin(); }
                             return;
                         }
                         seat=F(0,t==1 ? 11.841f : t==2 ? 14.341f : 17.191f,2.288f);
@@ -144,7 +144,7 @@ namespace PirateGame.Shipwright
                 // Build on the existing lion block. The short watch lions
                 // have the same socket but a shorter muzzle than the royals.
                 bool watch=t<=3;
-                if(watch) seat-=Z*.137f+Y*.079f;
+                if(watch) seat-=Z*(t==2 ? .146f : .192f)+Y*.079f;
                 Oval(F(0,.536f,.168f),.528f,.533f,.506f,Gold,28);
                 Oval(F(0,.826f,-.251f),.329f,.297f,.143f,Brass,22);
                 Oval(F(0,.905f,-.166f),.323f,.304f,.104f,Ebony,20);

@@ -66,6 +66,56 @@ namespace PirateGame.Shipwright
             remove=faces*3;
         }
 
+        // PG-Test checks continuous triangle faces, including between the
+        // vertex samples. A plane normal to the gap from the rope to the
+        // centre of a face gives a conservative separation for that face.
+        // Check all seven runs, both hands and both stays where fitted.
+        internal float FigureAir()
+        {
+            var gear=BowLeads(fleet,tier);
+            float gap=float.PositiveInfinity;
+            if(fleet=='P' && tier==1)
+            {
+                Check(new(1.48443f,1.073f,6.197f),new(.079f,2.958f,12.998f),.028f,.04f);
+                Check(new(.133f,-.702f,8.385f),new(.054f,2.826f,12.842f),.034f,.04f);
+            }
+            else if(gear.plate!=default)
+            {
+                bool brig=fleet=='B' && tier<=3;
+                Check(gear.plate,gear.collar,.056f,brig ? .033f : .035f);
+                if(gear.eye!=default) Check(gear.eye,gear.band,.043f,brig ? .083f : .035f);
+            }
+            return gap;
+
+            void Check(Vector3 a,Vector3 b,float radius,float sag)
+            {
+                for(int k=-1;k<=1;k+=2)
+                {
+                    var last=a;
+                    last.x*=k;
+                    for(int j=1;j<=7;j++)
+                    {
+                        float u=j/7f;
+                        var end=Vector3.Lerp(a,b,u)-Y*(sag*Mathf.Sin(Mathf.PI*u));
+                        end.x*=k;
+                        var d=end-last;
+                        float scale=1/d.sqrMagnitude;
+                        for(int i=headStart;i<headStart+3*headTriangles;i+=3)
+                        {
+                            var x=vertices[indices[i]].p-last;
+                            var y=vertices[indices[i+1]].p-last;
+                            var z=vertices[indices[i+2]].p-last;
+                            var centre=(x+y+z)/3;
+                            var n=(centre-d*Mathf.Clamp01(Vector3.Dot(centre,d)*scale)).normalized;
+                            float low=Mathf.Min(Vector3.Dot(x,n),Mathf.Min(Vector3.Dot(y,n),Vector3.Dot(z,n)));
+                            gap=Mathf.Min(gap,low-Mathf.Max(0,Vector3.Dot(d,n))-radius);
+                        }
+                        last=end;
+                    }
+                }
+            }
+        }
+
         void Figurehead()
         {
             var tool=new Figure(this);

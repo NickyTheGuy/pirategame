@@ -11,6 +11,8 @@ namespace PirateGame
             var mesh=join==null ? new DeckCarving(key) : new DeckCarving(join,0);
             Verify(mesh.headTriangles>0 && mesh.sternTriangles>0,key+" end carving");
             Debug.Log($"PG-Test {key} bow {mesh.headTriangles} and stern {mesh.sternTriangles} triangles");
+            float clearance=mesh.FigureAir();
+            if(float.IsFinite(clearance)) Debug.Log($"PG-Test {key} bow rope separation bound {clearance:F3} m");
             var courses=HullCourses.For(join);
             if(courses!=null)
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using static UnityEngine.Mathf;
 
 namespace PirateGame.Shipwright
 {
@@ -47,11 +48,11 @@ namespace PirateGame.Shipwright
         // eyes on the forefoot. The Spanish lateen boat has no bowsprit.
         static BowGear BowLeads(char fleet,int tier) => (fleet,tier) switch {
                 ('B',1) => new(default,new(292812,156214,86,74,2278),
-                    new(.1775f,-1.1831f,10.1414f),new(.088f,3.225f,13.172f),new(1.24f,1.405f,8.71f),new(.115f,3.824f,14.603f)),
+                    new(.1775f,-1.1831f,10.1414f),new(.088f,3.372f,13.525f),new(1.24f,1.405f,8.71f),new(.115f,3.824f,14.603f)),
                 ('B',2) => new(default,new(368286,209072,92,66,2286),
-                    new(.1738f,-1.3316f,12.5924f),new(.088f,3.746f,16.427f),new(1.83f,1.405f,10.6f),new(.115f,4.482f,18.137f)),
+                    new(.1738f,-1.3316f,12.5924f),new(.088f,3.927f,16.848f),new(1.83f,1.405f,10.6f),new(.115f,4.482f,18.137f)),
                 ('B',3) => new(default,new(402515,247875,86,74,2178),
-                    new(.107f,-1.242f,14.932f),new(.088f,4.506f,19.75f),new(1.822f,1.54f,12.6f),new(.115f,5.2f,21.234f)),
+                    new(.107f,-1.242f,14.932f),new(.55f,4.021f,19.821f),new(1.822f,1.54f,12.6f),new(.115f,5.2f,21.234f)),
                 ('P',2) => new(new(176350,88734,92,0),default,
                     new(1.896f,.486f,8.61f),new(.151f,3.31f,14.525f)),
                 ('P',3) => new(new(207642,97862,92,0),default,
@@ -104,7 +105,9 @@ namespace PirateGame.Shipwright
             int count=BitConverter.ToInt32(data,0);
             var points=MemoryMarshal.Cast<byte,Vertex>(data.AsSpan(24,count*20));
             var faces=MemoryMarshal.Cast<byte,int>(data.AsSpan(24+count*20,layout.near*4));
+            SheetLeads(points,faces,tags);
             var gear=BowLeads(fleet,tier);
+            if(layout.near==gear.full.total*3 && gear.full.total>0) FitShrouds(points,faces,gear.full.first);
             var span=layout.near==gear.full.total*3 ? gear.full : gear.dock;
             if(span.total!=0 && span.total*3==layout.near)
             {
@@ -189,6 +192,97 @@ namespace PirateGame.Shipwright
             float r=b.x+.021f;
             Round(at-axis*.116f,at+axis*.116f,r,r,Pitch,14);
             Round(at-axis*.038f,at+axis*.038f,r+.009f,r+.009f,Brass,14);
+        }
+        // BakeDock and Warships keep the faces of a sweep consecutive,
+        // even after the points have been sorted by paint and position.
+        // Resolve rings through the actual paired quad corners. A cap must
+        // be present on the first ring to exclude pieces of longer coils.
+        static bool Sweep(Span<int> faces,int sides,int spans)
+        {
+            int width=sides*6, end=width*spans;
+            if(faces.Length<end+6*(sides-2) || faces[2]!=faces[width-5] ||
+                faces[3]!=faces[width-6] || faces[1]!=faces[8]) return false;
+            bool capped=false;
+            for(int j=0;j<width;j+=6) capped|=faces[j+1]==faces[end];
+            if(!capped) return false;
+            for(int i=0;i<end;i+=6)
+            {
+                int prev=i%width==0 ? i+width-6 : i-6;
+                if(faces[i]!=faces[i+4] || faces[i+2]!=faces[i+5] ||
+                    faces[i+2]!=faces[prev+1] || faces[i+3]!=faces[prev] ||
+                    i>=width && faces[i+1]!=faces[i-width]) return false;
+            }
+            return true;
+        }
+
+        static Vector3 Section(Span<Vertex> mesh,Span<int> faces,int start,int sides)
+        {
+            Vector3 center=default;
+            for(int j=0;j<sides;j++) center+=mesh[faces[start+j*6]].p;
+            return center/sides;
+        }
+
+        static Vector3 OnShroud(Span<Vertex> mesh,Span<int> faces,int n,int spans,float height)
+        {
+            var lower=Section(mesh,faces,1,n);
+            for(int i=0;i<spans;i++)
+            {
+                var upper=Section(mesh,faces,i*n*6,n);
+                if(upper.y>=height && upper.y>lower.y)
+                    return Vector3.Lerp(lower,upper,(height-lower.y)/(upper.y-lower.y));
+                lower=upper;
+            }
+            return lower;
+        }
+
+        // The five-sided rungs follow their group of lower shrouds in
+        // the export. Tie both ends to the outside ropes at their actual
+        // height. Using the nearest rope would shorten the uppermost steps
+        // where several shrouds approach a common head.
+        void FitShrouds(Span<Vertex> mesh,Span<int> faces,int bow)
+        {
+            bool pirate=fleet=='P';
+            int n=pirate || tier<4 ? 6 : 7;
+            int spans=n==6 ? 7 : 1;
+            float twine=pirate ? .016f : tier<4 ? .018f : .027f;
+            float tar=pirate ? .039f : tier<4 ? .029f : .043f;
+            int start=pirate ? bow : Max(0,bow-54000);
+            int stop=pirate ? Min(faces.Length/3,bow+35000) : bow;
+            int first=-1,last=-1;
+            bool climbing=false;
+            for(int i=3*start;i<3*stop;i+=3)
+            {
+                int red=mesh[faces[i]].colour.r;
+                var tube=faces.Slice(i);
+                if(red==(pirate ? 53 : 56) && Sweep(tube,n,spans))
+                {
+                    var a=Section(mesh,tube,1,n);
+                    var b=Section(mesh,tube,(spans-1)*6*n,n);
+                    if(a.y>5.4f || b.y<a.y+4 || Abs(a.x)<1.2f || Abs(b.x)>.26f ||
+                        Abs((mesh[tube[1]].p-a).magnitude-tar)>.0048f) continue;
+                    if(climbing || first<0) first=i;
+                    last=i;
+                    climbing=false;
+                }
+                if(first==last || red!=(pirate ? 56 : 197) || !Sweep(tube,5,1)) continue;
+                var left=Section(mesh,tube,1,5);
+                var right=Section(mesh,tube,0,5);
+                if(left.y<1.54f || Abs(left.y-right.y)>.008f || right.z-left.z<.015f ||
+                    Abs((mesh[tube[1]].p-left).magnitude-twine)>.0048f) continue;
+                var a1=OnShroud(mesh,faces.Slice(first),n,spans,left.y);
+                var b1=OnShroud(mesh,faces.Slice(last),n,spans,right.y);
+                if((a1-left).sqrMagnitude>.04f || (b1-right).sqrMagnitude>.04f) continue;
+                climbing=true;
+                var turn=Quaternion.FromToRotation(right-left,b1-a1);
+                for(int j=0;j<30;j+=6)
+                {
+                    ref var low=ref mesh[tube[j+1]];
+                    ref var high=ref mesh[tube[j]];
+                    low.p=a1+turn*(low.p-left);
+                    high.p=b1+turn*(high.p-right);
+                }
+                i+=45;
+            }
         }
     }
 }
