@@ -9,6 +9,30 @@ namespace PirateGame
         internal void CaptureOpaque(string name)
         {
             var saved=shallows;
+            var depth=ocean.GetTexture("_BeforeSeaDepth") as RenderTexture;
+            Debug.Log($"PG-Test shallow light {ocean.GetFloat("_ShallowLight")} queue {ocean.renderQueue} depth {depth}");
+            if(depth)
+            {
+                var previous=RenderTexture.active;
+                var sample=new Texture2D(depth.width,depth.height,TextureFormat.RFloat,false,true);
+                try
+                {
+                    RenderTexture.active=depth;
+                    sample.ReadPixels(new Rect(0,0,depth.width,depth.height),0,0,false);
+                    var values=sample.GetPixelData<float>(0);
+                    int close=0;
+                    float low=1,high=0;
+                    foreach(var raw in values)
+                    {
+                        float d=SystemInfo.usesReversedZBuffer ? raw : 1-raw;
+                        low=Mathf.Min(d,low);
+                        high=Mathf.Max(d,high);
+                        if(d>.002f && d<.04f) close++;
+                    }
+                    Debug.Log($"PG-Test distance sample {depth.width}x{depth.height} range {low:F6} to {high:F6} near {close}");
+                }
+                finally { RenderTexture.active=previous; Destroy(sample); }
+            }
             try
             {
                 shallows=null;

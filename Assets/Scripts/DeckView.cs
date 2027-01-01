@@ -715,7 +715,7 @@ namespace PirateGame
                 ocean.renderQueue=waterQueue;
                 sky.renderQueue=waterQueue+1;
             }
-            ocean.SetFloat("_ShallowLight",0);
+            ocean.SetFloat("_ShallowLight",transmit && shallows!=null ? 1 : 0);
             var renderer=camera.GetUniversalAdditionalCameraData().scriptableRenderer;
             if(transmit && shallows!=null) renderer.EnqueuePass(shallows);
             if(atSea && crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
@@ -775,6 +775,7 @@ namespace PirateGame
                 Destroy(injury.profile);
             }
             swallowtail?.Close();
+            shallows?.Dispose();
             reflection?.Dispose();
             waves?.Dispose();
             wreckage?.Close();

@@ -6,13 +6,13 @@ using UnityEngine.Rendering.Universal;
 
 namespace PirateGame
 {
-    // The depth prepass can omit fitted hulls and gunport cuts. Take the
-    // depth of the finished opaque scene, just before drawing the waves.
-    // Colour stays in the camera target and the GPU blends into it directly.
+    // Use the completed opaque geometry, including the fitted ships that
+    // can be missed by a depth prepass. No scene colour copy or second view.
     internal sealed class ShallowWater : ScriptableRenderPass
     {
         static readonly int Bottom=Shader.PropertyToID("_BeforeSeaDepth");
         readonly Material ocean;
+        RTHandle image;
 
         internal ShallowWater(Material ocean)
         {
@@ -30,22 +30,28 @@ namespace PirateGame
         {
             var resources=context.Get<UniversalResourceData>();
             var depth=resources.activeDepthTexture;
-            if(!depth.IsValid() || resources.isActiveTargetBackBuffer) return;
-            var desc=graph.GetTextureDesc(depth);
-            if(desc.msaaSamples!=MSAASamples.None) return;
-            desc.name="Depth before waves";
-            desc.depthBufferBits=DepthBits.None;
-            desc.colorFormat=GraphicsFormat.R32_SFloat;
-            desc.clearBuffer=false;
-            var bottom=graph.CreateTexture(desc);
+            var desc=context.Get<UniversalCameraData>().cameraTargetDescriptor;
+            if(!depth.IsValid() || resources.isActiveTargetBackBuffer || desc.msaaSamples>1)
+            {
+                ocean.SetFloat("_ShallowLight",0);
+                return;
+            }
+            if(image==null || image.rt.width!=desc.width || image.rt.height!=desc.height)
+            {
+                image?.Release();
+                image=RTHandles.Alloc(desc.width,desc.height,colorFormat:GraphicsFormat.R32_SFloat,
+                    filterMode:FilterMode.Point,wrapMode:TextureWrapMode.Clamp,name:"Depth before waves");
+                ocean.SetTexture(Bottom,image.rt);
+            }
             using var pass=graph.AddRasterRenderPass<Copy>("Depth before waves",out var data);
             data.source=depth;
             pass.UseTexture(depth);
-            pass.SetRenderAttachment(bottom,0,AccessFlags.WriteAll);
-            pass.SetGlobalTextureAfterPass(bottom,Bottom);
+            pass.SetRenderAttachment(graph.ImportTexture(image),0,AccessFlags.WriteAll);
+            pass.AllowPassCulling(false);
             pass.SetRenderFunc(static (Copy d,RasterGraphContext ctx) =>
                 Blitter.BlitTexture(ctx.cmd,d.source,new Vector4(1,1,0,0),0,false));
-            ocean.SetFloat("_ShallowLight",1);
         }
+
+        internal void Dispose() => image?.Release();
     }
 }
