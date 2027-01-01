@@ -92,6 +92,35 @@ namespace PirateGame
             OrderHelm(Sailing.Order.Steer, 0);
         }
 
+        // The wind trial sails straight north in open water. Sample clear
+        // water ahead and abeam, outside the pressure ridge and old track.
+        // Only the trial reads the GPU, before the timing window begins.
+        IEnumerator CheckSeaNodes()
+        {
+            if(!SystemInfo.supportsAsyncGPUReadback || !SystemInfo.supportsComputeShaders ||
+                !SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGBHalf)) yield break;
+            var nodes=Shader.GetGlobalTexture("_SeaNodes") as RenderTexture;
+            int radius=(int)Shader.GetGlobalFloat("_SeaRadius");
+            Verify(nodes && radius>0 && nodes.width==radius*2+1,"shared sea vertices");
+            var frame=Sea;
+            var request=UnityEngine.Rendering.AsyncGPUReadback.Request(nodes,0);
+            while(!request.done) yield return null;
+            Verify(!request.hasError,"surface sample");
+            var pixels=request.GetData<ushort>();
+            float error=0;
+            for(int z=45;z<=65;z+=5)
+            for(int side=-1;side<=1;side+=2)
+            {
+                int x=side*68;
+                var offset=new Vector3(WaterView.Axis(x,radius),0,WaterView.Axis(z,radius));
+                float expected=Ocean.Level+Ocean.Rise(frame.Origin+offset,frame.Time);
+                float drawn=Mathf.HalfToFloat(pixels[4*((radius+z)*nodes.width+radius+x)]);
+                error=Mathf.Max(error,Mathf.Abs(expected-drawn));
+            }
+            Debug.Log($"PG-Test maximum sea height error {error:F4} m");
+            Verify(error<.025f,"water grid matches open sea");
+        }
+
         static void CheckSwell()
         {
             // Shifting the old crossing sea by either of these vectors
@@ -554,7 +583,11 @@ namespace PirateGame
                     view.Capture("Wind" + state);
                     if (HasFlag("-windStudy") && state == 0) CalmStudy();
                     if (HasFlag("-wakeStudy") && state == 0) yield return WakeStudy();
-                    if (HasFlag("-windFrames")) yield return MeasureView($"wind-{state}");
+                    if (HasFlag("-windFrames"))
+                    {
+                        yield return CheckSeaNodes();
+                        yield return MeasureView($"wind-{state}");
+                    }
                     if (HasFlag("-windFilm"))
                     {
                         System.IO.Directory.CreateDirectory("Builds/Wind");

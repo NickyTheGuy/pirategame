@@ -208,11 +208,15 @@ Shader "PirateGame/Seascape"
             {
                 float bank = SeaPerlin(p*.0017,0xa41172u).x;
                 float eddy = SeaPerlin(p*.009+bank,0x331bd7u).x;
-                float2 uv = p*float2(.041,.061) + eddy*.31;
-                float3 wind = SeaPerlin(uv-_Voyage.z*float2(.093,.038),0x29f21u);
-                float3 ripple = SeaPerlin(uv*4.9+.39*wind.x-_Voyage.z*float2(.24,.37),0xf34e7u);
+                // The two offshore bands travel on separate bearings,
+                // including beyond the last densely sampled ocean row.
+                float2 q=p+float2(17*eddy,-13*bank);
+                float3 wind=SeaBand(q,float2(.027,.055),.67,
+                    float2(.094,-.038)*_Voyage.z,0x29f21u);
+                float3 ripple=SeaBand(q,float2(-.119,.257),.71,
+                    .39*wind.x+float2(.37,.24)*_Voyage.z,0xf34e7u);
                 float detail = 1-smoothstep(3,17,footprint);
-                float2 slope = wind.yz*.112*detail + ripple.yz*.052*(1-smoothstep(.67,4,footprint));
+                float2 slope = wind.yz*2.12*detail + ripple.yz*.21*(1-smoothstep(.67,4,footprint));
                 slope *= max(.65,_SeaState.z);
                 float3 n = normalize(float3(-slope.x,1,-slope.y));
                 float3 ray = reflect(d,n);

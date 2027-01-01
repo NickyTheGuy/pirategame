@@ -120,13 +120,16 @@ float SeaVertex(float3 pos,float2 xz,float radius,inout float3 swell,out float3 
         swell.xy += w.xy*(w.w*c);
         swell.z += w.w*s*length(w.xy)*.48;
     }
+    // As the outer cells widen, dissolve each short displacement before
+    // the mesh can alias it into straight rows. Fine normals remain per pixel.
+    const float reachByBand[5]={113,78,56,43,36};
     // The same domain warp as Ocean.Height. Apply its chain rule
     // to the slopes so the highlights stay attached to the lips.
     float2 bend = float2(1.21,-.86);
     float3 h = 0;
     [unroll] for (int j=0; j<5; j++)
     {
-        float reach = 138 - j*25;
+        float reach = reachByBand[j];
         UNITY_BRANCH if (radius >= reach) continue;
         float4 band = _WindBands[j];
         float2 drift = float2(_Voyage.z*band.z + 3.73*j,8.13*j+.49);

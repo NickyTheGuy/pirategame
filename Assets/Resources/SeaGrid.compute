@@ -12,7 +12,7 @@ RWTexture2D<float4> _Nodes;
 [numthreads(8,8,1)]
 void BuildSea(uint3 id : SV_DispatchThreadID)
 {
-    if(any(id.xy>2*_SeaRadius)) return;
+    if(any(id.xy>(uint)(2*_SeaRadius))) return;
     float2 local=SeaAxis(float2(id.xy)-_SeaRadius);
     float3 swell=0,surface;
     float y=SeaVertex(float3(local.x,0,local.y),local+_Voyage.xy,length(local),swell,surface);
