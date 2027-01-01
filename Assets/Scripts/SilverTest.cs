@@ -39,12 +39,6 @@ namespace PirateGame
             {
                 int pay=Purse.VictoryPay(tier);
                 Verify(pay>Purse.VictoryPay(tier-1),"rising reward T"+tier);
-                foreach(int code in new[]{tier,10+tier})
-                {
-                    var target=PatrolBrig.Fresh();
-                    target.Commission(PatrolRange.Berth(code),code);
-                    Verify(Purse.VictoryPay(target.ShipTier)==pay,"pay by commission in both navies");
-                }
                 for(int players=1;players<=16;players++)
                 {
                     int sum=0;
@@ -70,6 +64,32 @@ namespace PirateGame
                 while(Range.Brigs[slot].Afloat(AuthorityFrame.Time) && Time.time<until) yield return null;
                 Verify(Range.Timber(slot).Lost,$"sunk by flooding, slot {slot}, water {Range.Timber(slot).Water}");
             }
+            // Moving patrols reuse three berths. Resolve both outcomes for every
+            // commission, including replacements that use a different hull tier.
+            for(int tier=1;tier<=9;tier++)
+            {
+                int pay=Purse.VictoryPay(tier);
+                foreach(int code in new[]{tier,10+tier})
+                {
+                    Range.Deploy(code);
+                    int slot=PatrolRange.Berth(code);
+                    yield return Sink(slot);
+                    Verify(Silver==pay && cargo.Items.Count==0,$"sinking {code} pays {pay} without cargo");
+
+                    Range.Reset();
+                    Range.Deploy(code);
+                    PrizeFixture(slot);
+                    yield return new WaitForFixedUpdate();
+                    yield return null;
+                    Verify(fight.Stage==Boarding.Phase.Victory && Silver==2*pay && cargo.Items.Count>0,
+                        $"boarding {code} adds {pay} plus cargo");
+                    CastOff();
+                    Verify(TrySpendSilver(LocalId,2*pay) && Silver==0,"spend both prizes");
+                }
+                Debug.Log($"PG-Test T{tier} both navies paid {pay} for sinking and boarding");
+            }
+            Range.Reset();
+            Range.Deploy(PatrolChoice);
             yield return Sink(0);
             Verify(Silver==100 && cargo.Items.Count==0 && Bag.Revision==revision,"naval victory without cargo");
             Range.Brigs[0].FounderedAt=AuthorityFrame.Time-PatrolBrig.ResetSeconds;

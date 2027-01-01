@@ -34,7 +34,7 @@ Codex created the [silver icon](../Assets/Resources/PieceOfEight.png) for Pirate
 
 Use matching protocol 56 builds. Run each case from a separate working folder. The solo test uses a temporary PlayerPrefs key. The server checks use temporary profiles and dedicated test ports.
 
-- Run `-solo -silverTest -patrolVoyage S9`. The test stages hull hits, water and a defeated watch. The voyage resolves sinking, replacement, boarding twice and sinking the captured ship. Inspect the two deck and two pack images in `Builds`. The total should be 2,700 before test payments.
+- Run `-solo -silverTest -patrolVoyage S9`. The test stages hull hits, water and a defeated watch. For each of 18 ships it sinks one, boards a fresh one, checks both rewards and spends the total. Then it checks replacement, boarding twice and sinking the captured ship. Inspect the two deck and two pack images in `Builds`. The total should be 2,700 before the last test payments.
 - Relaunch with the same arguments plus `-silverReload`. The test verifies 2,693 after a credit of five and payment of twelve, then clears the test key.
 - Run [two clients and a server](shared-voyages.md#repeatable-checks) with `-companyTest`. Expect 100 and 0 on separate ships, then 213 and 112 after joining and sinking a tier 2 enemy. Restart all three on the same port with `-companyTest -silverReload` to check both balances without another payout.
 - Use `-moraleTest -classicPatrol` in solo or on a fresh server and two clients. Expect 100 in solo, 50 each in co-op and physical loot in both. Repeat with `-escape` for a loss that preserves the 17 previously issued test pieces.
