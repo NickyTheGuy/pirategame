@@ -76,6 +76,40 @@ namespace PirateGame
             Debug.Log($"PG-Test {plan.key} isolated recoil and runout {plan.guns.Length} guns, minimum bore {min:F2} m");
         }
 
+        // Check the cooked surfaces as well as the helm order. Probe the
+        // actual triangles in the spar frame, including the gathered roll.
+        void CheckSailTargets(float hoist)
+        {
+            var target=Range.JackalHull;
+            for(int i=0;i<target.Panels;i++)
+            {
+                var (surface,reef)=target.Panel(i);
+                var vertices=surface.sharedMesh.vertices;
+                var triangles=surface.sharedMesh.triangles;
+                float amount=reef.Scale(hoist);
+                bool struck=false;
+                Vector3 Point(int k)
+                {
+                    var v=vertices[triangles[k]];
+                    var p=reef.Gather(reef.Rest(v),amount);
+                    Verify((p-surface.transform.TransformPoint(v)).sqrMagnitude<.000004f,"reef alignment T"+PirateTier+" panel "+i);
+                    return p;
+                }
+                for(int j=0;j<triangles.Length;j+=303)
+                {
+                    var a=Point(j); var b=Point(j+1); var c=Point(j+2);
+                    var normal=Vector3.Cross(b-a,c-a).normalized;
+                    if(normal==Vector3.zero)continue;
+                    var mid=(a+b+c)/3;
+                    if(!surface.Raycast(new Ray(mid+normal*.08f,-normal),out _,.16f))continue;
+                    struck=true;
+                    break;
+                }
+                Verify(struck,"sail impact T"+PirateTier+" panel "+i+" spread "+amount);
+            }
+            Debug.Log($"PG-Test T{PirateTier} verified {target.Panels} sail targets at {hoist:P0}");
+        }
+
         // Use the same camera and water-relative framing for stills and film.
         // Keep the horizon level so the ship's pitch and roll remain visible.
         IEnumerator CheckSailPositions(int tier,GunnerFrames film)
@@ -91,7 +125,7 @@ namespace PirateGame
                 try
                 {
                     var level=Quaternion.Inverse(Sea.Rotation)*Quaternion.Euler(0,display.Heading,0);
-                    var offset=new Vector3(1.38f,.55f,-.98f);
+                    var offset=new Vector3(tier<4 ? 1.74f : -1.78f,.54f,-.89f);
                     eye.SetPositionAndRotation(level*(offset*height+Vector3.up*(Ocean.Level-Sea.Origin.y)),
                         level*Quaternion.LookRotation(new Vector3(0,.47f,.035f)-offset));
                     eyes.fieldOfView=43;
@@ -139,6 +173,7 @@ namespace PirateGame
                     float scale=ShipFittings.Hoist(canvas);
                     Verify(sailing.Ship.Canvas==canvas && Range.JackalHull.PanelScale==scale &&
                         (OnJackal || view.FittedModel.Rig.Hoist==scale),"canvas T"+tier+" at "+canvas);
+                    CheckSailTargets(scale);
                     Broadside($"PG-Test-Sails-T{tier}-{canvas*100:000}");
                     previous=canvas;
                 }
@@ -196,6 +231,7 @@ namespace PirateGame
             }
             Verify(view.DisplayCount==18 && view.DisplayCrew==total,"display crew");
             Debug.Log("PG-Test peaceful watch "+total);
+            FleetPhoto("PG-Test-DistantFleet",new Vector3(-340,6,-330),new Vector3(-340,17,130),36);
             foreach(int i in new[]{0,1,6,7,12,13,16,17})
             {
                 var berth=PatrolRange.Displays[i];

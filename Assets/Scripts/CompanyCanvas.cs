@@ -38,7 +38,7 @@ namespace PirateGame
             PatrolCanvas.Cutter cutter;
             MaterialPropertyBlock clothBlock;
 
-            void HangJackal(Transform jackal)
+            void HangJackal(Transform jackal,ShipFinish finish)
             {
                 clothBlock=new MaterialPropertyBlock();
                 panels=new Sheet[2];
@@ -54,6 +54,7 @@ namespace PirateGame
                     };
                     panel.reef=SailReef.Jackal(panel.grid,i);
                     panel.fold=panel.reef.Mount(name+" fold",Root);
+                    panel.load.Lace(panel.reef,Root,finish.Paint("Cord"));
                     cloth.SetParent(panel.fold,true);
                     if(rope)
                     {

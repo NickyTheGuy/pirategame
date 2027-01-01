@@ -9,14 +9,20 @@ namespace PirateGame.Shipwright
     internal readonly struct SailReef
     {
         internal readonly Vector3 Anchor, Axis, Normal;
+        internal readonly Vector3 Throat,Peak;
         internal readonly Quaternion Rotation;
+        internal enum Seam { Head, Foot, Forestay, Lateen }
+        internal readonly Seam Fixed;
         internal readonly float Span,Width;
         readonly float bundle, lead;
 
-        SailReef(Vector3 a,Vector3 b,Vector3 loose,float order,float width=1)
+        SailReef(Vector3 a,Vector3 b,Vector3 loose,float order,Seam seam,float width=1,Vector3 throat=default)
         {
             Anchor=(a+b)*.5f;
             Width=width;
+            Fixed=seam;
+            Throat=throat;
+            Peak=loose;
             Axis=(b-a).normalized;
             Rotation=Quaternion.FromToRotation(Vector3.right,Axis);
             var cross=Vector3.Cross(Axis,loose-a);
@@ -56,8 +62,8 @@ namespace PirateGame.Shipwright
         }
 
         internal static SailReef Jackal(Gunnery.PatrolCanvas grid,int i) => i==0
-            ? new SailReef(grid.Sample(0,0),grid.Sample(1,0),grid.Sample(1,1),.42f)
-            : new SailReef(grid.Sample(1,0),grid.Sample(1,1),grid.Sample(0,0),-.22f);
+            ? new SailReef(grid.Sample(0,0),grid.Sample(1,0),grid.Sample(1,1),.42f,Seam.Foot,throat:grid.Sample(0,1))
+            : new SailReef(grid.Sample(1,0),grid.Sample(1,1),grid.Sample(0,0),-.22f,Seam.Forestay);
 
         // Both sides of the canvas have a UV lattice. Read just the four
         // corner pairs from the packed mesh, after the helm clearance edit.
@@ -88,19 +94,19 @@ namespace PirateGame.Shipwright
             if((peak-throat).sqrMagnitude<1)
             {
                 if(tack.z>0 && clew.z>0) // jib on a forestay
-                    return new SailReef(clew,peak,tack,-.16f);
+                    return new SailReef(clew,peak,tack,-.16f,Seam.Forestay);
                 if(clew.y-tack.y>2) // triangular topsail above a gaff
-                    return new SailReef(tack,clew,throat,-.76f);
-                return new SailReef(tack,throat,clew,.14f); // lateen
+                    return new SailReef(tack,clew,throat,-.76f,Seam.Foot);
+                return new SailReef(tack,throat,clew,.14f,Seam.Lateen); // lateen
             }
             // Drivers gather at their boom. The great settee hangs from
             // its much longer sloping yard, as do the transverse squares.
             if(peak.y-throat.y>1 && (clew-tack).sqrMagnitude>(peak-throat).sqrMagnitude)
-                return new SailReef(tack,clew,peak,.48f);
+                return new SailReef(tack,clew,peak,.48f,Seam.Foot,throat:throat);
             float order=Mathf.Lerp(.58f,-.83f,Mathf.InverseLerp(5,24,tack.y));
             // Draw the flared foot of a square inward along its yard.
             float width=Mathf.Min(1,Vector3.Distance(throat,peak)/Vector3.Distance(tack,clew));
-            return new SailReef(throat,peak,clew,order,width);
+            return new SailReef(throat,peak,clew,order,Seam.Head,width);
         }
     }
 
@@ -111,12 +117,53 @@ namespace PirateGame.Shipwright
     {
         float pressure,velocity,last;
         bool ready;
+        float lineHeight;
+        LineRenderer[] halyards;
+
+        // The fixed gaff supports a movable head. Three short lengths of
+        // hemp pay out from the spar as the sail comes down onto the boom.
+        internal void Lace(SailReef reef,Transform parent,Material hemp)
+        {
+            if(reef.Throat==Vector3.zero)return;
+            halyards=new LineRenderer[3];
+            for(int i=0;i<halyards.Length;i++)
+            {
+                var line=halyards[i]=new GameObject("Gaff halyard").AddComponent<LineRenderer>();
+                line.transform.SetParent(parent,true);
+                line.useWorldSpace=false;
+                line.sharedMaterial=hemp;
+                line.widthMultiplier=.036f;
+                line.generateLightingData=true;
+                line.textureMode=LineTextureMode.Tile;
+                line.positionCount=5;
+                line.enabled=false;
+            }
+        }
+
+        void Haul(SailReef reef,float amount,bool visible)
+        {
+            for(int i=0;i<halyards.Length;i++)
+            {
+                var line=halyards[i];
+                line.enabled=visible;
+                if(!visible)continue;
+                var end=Vector3.Lerp(reef.Throat,reef.Peak,.025f+.475f*i);
+                var top=end+Vector3.up*.14f;
+                var bottom=reef.Gather(end,amount);
+                for(int j=0;j<5;j++)
+                {
+                    float t=j*.25f;
+                    var fall=Vector3.down*(.05f*(1-amount)*4*t*(1-t));
+                    line.SetPosition(j,Vector3.Lerp(top,bottom,t)+fall);
+                }
+            }
+        }
 
         internal void Show(SailReef reef,Transform fold,Renderer intact,Renderer torn,
             MaterialPropertyBlock block,float time,Vector3 wind,float hoist,int hits,Quaternion deck)
         {
             reef.Set(fold,hoist);
-            var load=Update(reef,wind,time,hoist,hits);
+            var load=Update(reef,wind,time,hoist,fold.gameObject.activeSelf ? hits : -1);
             var n=deck*reef.Normal;
             block.SetVector("_Belly",new Vector4(n.x,n.y,n.z,load.w));
             block.SetFloat("_Spread",reef.Scale(hoist));
@@ -127,6 +174,12 @@ namespace PirateGame.Shipwright
 
         internal Vector4 Update(SailReef reef,Vector3 wind,float time,float hoist,int hits)
         {
+            if(halyards!=null)
+            {
+                float height=hits>=0 && hits<3 ? reef.Scale(hoist) : 0;
+                if(lineHeight!=height) Haul(reef,height,height>0);
+                lineHeight=height;
+            }
             float speed=Vector3.Dot(wind,reef.Normal);
             float target=speed*Mathf.Abs(speed)/(100+speed*speed)*hoist*(1-.25f*hits);
             float dt=time-last;

@@ -189,10 +189,10 @@ namespace PirateGame.Shipwright
             float quarter=pirate ? hull.QuarterHeight : 2.44f;
             int slice=pirate ? FleetWater.Player(tier) : (fleet=='S' ? 9 : 0)+tier-1;
             paint.SetVector("_HullPlan",new Vector4(slice+1,water,waist,pirate ? quarter : -quarter));
-            if(!pirate && plan==null)
+            if(!pirate)
             {
-                // The mooring export predates combat layer tags. These are
-                // the one-based flax slices in BakeDock's texture arrays.
+                // The moorings and some non-targetable studding sails have no
+                // combat tag. Both exports use the same one-based flax slices.
                 int first=fleet=='B' ? tier switch { 1=>12,2 or 3=>13,6 or 7=>15,_=>16 }
                     : tier switch { <=3=>15,5 or 6 or 7=>17,_=>18 };
                 int last=fleet=='S' && tier<=3 ? first : first+1;
@@ -207,12 +207,15 @@ namespace PirateGame.Shipwright
                 pressure=new Vector4[16];
                 loads=new SailLoad[Sails.Count];
                 var axes=new Vector4[16];
+                var seams=new float[16];
                 for(int i=0;i<Sails.Count;i++)
                 {
                     var reef=reefs[i];
+                    seams[i]=(float)reef.Fixed;
                     axes[i]=new Vector4(reef.Axis.x,reef.Axis.y,reef.Axis.z,reef.Width);
                     anchors[i]=new Vector4(reef.Anchor.x,reef.Anchor.y,reef.Anchor.z,1);
                 }
+                paint.SetFloatArray("_Seam",seams);
                 paint.SetVectorArray("_Yard",axes);
                 paint.SetVectorArray("_Reef",anchors);
                 UploadLines();
@@ -285,6 +288,12 @@ namespace PirateGame.Shipwright
             paint.SetVector(Sheets,sheets);
         }
 
+        internal void Lace(Transform root,ShipFinish finish)
+        {
+            var hemp=finish.Paint("Cord");
+            for(int i=0;i<Sails.Count;i++) loads[i].Lace(reefs[i],root,hemp);
+        }
+
         internal void SetSail(float canvas,float time,Quaternion rotation,float speed)
         {
             float height=ShipFittings.Hoist(canvas);
@@ -292,7 +301,7 @@ namespace PirateGame.Shipwright
             for(int i=0;i<Sails.Count;i++)
             {
                 anchors[i].w=reefs[i].Scale(height);
-                int hits=Mathf.Max(0,(int)sheets[Sails[i].group]);
+                int hits=(int)sheets[Sails[i].group];
                 pressure[i]=loads[i].Update(reefs[i],wind,time,height,hits);
             }
             if(height!=Hoist) paint.SetVectorArray("_Reef",anchors);

@@ -11,6 +11,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _Ports[100], _Angles[100], _Trucks[100];
     float4 _Yard[16], _Reef[16], _Fill[16];
     float4 _Pull[64];
+    float _Seam[16];
     float2 _Flax;
 CBUFFER_END
 #include "ReefLines.hlsl"
@@ -35,7 +36,19 @@ float FallTime(bool fore)
     return max(0,_CanvasWind.x-(fore ? _Sheets.w : _Sheets.z));
 }
 
-half4 RigCloth(float layer, float3 rest, float2 uv)
+// For rips alone, orient the UVs so the last strips hang from the
+// same sewn edge as the gathered panel. Keep the painted UVs untouched.
+float2 TearUV(float2 uv,int panel)
+{
+    if(panel<0 || panel>=16) return uv;
+    float edge=_Seam[panel];
+    if(edge==1) return float2(uv.x,1-uv.y);
+    if(edge==2) return uv.yx;
+    if(edge==3) return float2(uv.y,1-uv.x);
+    return uv;
+}
+
+half4 RigCloth(float layer, float3 rest, float2 uv, float part)
 {
     if(layer<63) return 1;
     bool fore=layer>=127;
@@ -45,6 +58,7 @@ half4 RigCloth(float layer, float3 rest, float2 uv)
     UNITY_BRANCH if(count<=0) return tint;
     UNITY_BRANCH if(count>3)
     {
+        uv=TearUV(uv,(int)part-150);
         float age=FallTime(fore);
         float warp=uv.x*17.2+rest.z*.052;
         float strip=floor(warp);
@@ -217,6 +231,7 @@ float3 CanvasVertex(float3 p, float3 rest, float2 uv, float layer, int panel, fl
         p+=edge*slack*hoist*((.086+.14*slap)*air+float3(.058*slap,-.095+.045*slap,.076*slap));
         UNITY_BRANCH if(count>3)
         {
+            uv=TearUV(uv,panel);
             float elapsed=FallTime(fore);
             float delay=.13*(1+sin(uv.x*14+p.z*.58));
             float age=clamp(elapsed-delay,0,1.6);

@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     {
         // Retain a small sample of each sail before its texture leaves CPU
         // memory. The shot is in deck metres, including the current hoist.
-        // A striped sail can lose a very different colour on its other side.
+        // A painted crest or stripe can have a different value on its other side.
         readonly struct Thread
         {
             internal readonly Vector3 Rest;
@@ -48,7 +48,7 @@ namespace PirateGame.Shipwright
                 float u=Mathf.HalfToFloat(BitConverter.ToUInt16(data,offset));
                 return Mathf.FloorToInt((u-Mathf.Floor(u))*width);
             }
-            // Preserve the narrow coloured hems, crests and stripes on
+            // Preserve the narrow tonal hems, crests and stripes on
             // the player's sails. Naval panels have a uniform flax weave.
             var row=new Thread[fleet=='P' ? count : (count+16)/17];
             var min=Vector3.positiveInfinity;
@@ -79,7 +79,7 @@ namespace PirateGame.Shipwright
         {
             float best=float.PositiveInfinity;
             Color ink=Color.white,dye=Color.white;
-            if(swatches==null) return ink;
+            if(swatches==null) return fleet=='P' ? ShipFittings.PirateCanvas.linear : ink;
             for(int i=0;i<swatches.Count;i++)
             {
                 var panel=swatches[i];

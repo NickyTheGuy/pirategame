@@ -56,7 +56,9 @@ namespace PirateGame.Gunnery
         GameObject jackal, fitted;
         internal Collider Skin {get;private set;}
         readonly List<(MeshCollider cloth,int group,SailReef reef)> fittedCloth=new();
-        internal int Panels=>fittedCloth.Count;
+        internal int Panels=>Outfit==null ? sails.Length : fittedCloth.Count;
+        internal (MeshCollider,SailReef) Panel(int i)=>Outfit==null
+            ? (sails[i],reefs[i]) : (fittedCloth[i].cloth,fittedCloth[i].reef);
         internal float PanelScale=>hoist;
         void ReleaseCloth()
         {

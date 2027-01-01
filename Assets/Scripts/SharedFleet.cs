@@ -202,13 +202,14 @@ namespace PirateGame
                             paints[i]=view.ShipPaint(paints[i],part);
                         renderer.sharedMaterials=paints;
                     }
-                    HangJackal(model);
+                    HangJackal(model,view.Finish);
                     Planks=new PlankDamage(Root,view.Finish);
                 }
                 else
                 {
                     Model=new DockModel(PirateHull.At(tier).title,DockModel.Unpack(DockModel.Source("P"+tier)),parent,"P"+tier);
                     Root=Model.Root;
+                    Model.Rig.Lace(Root,view.Finish);
                     fit=new FleetFit(PirateHull.At(tier));
                     Model.Cloth(fit);
                 }
@@ -316,7 +317,7 @@ namespace PirateGame
                         n.Spray.transform.SetParent(view.transform,false);
                     }
                     waves.Hull(false,new UnityEngine.Pose(frame.Origin,frame.Rotation),shape,ship.Speed,
-                        ship.Foundering,Sea,viewer,n.Spray,water.Section(slice),n.Model?.Rig);
+                        ship.Foundering,Sea,viewer,n.Spray,water.Section(slice),n.Model?.Rig,ShipFittings.PirateCanvas.linear);
                 }
                 if(ship.Foundering<=0)
                     water.Add(local,rotation,shape,slice,ship.Speed,n.Spray);

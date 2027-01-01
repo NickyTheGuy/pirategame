@@ -13,6 +13,19 @@ half3 CanvasDye(half3 fabric,half3 dye,bool pirate)
     return dye*(pirate ? .67h+.92h*tone : .72h+.28h*tone);
 }
 
+#if defined(FLEET_CANVAS)
+half3 FleetCanvas(half3 pigment,inout float3 uv,float3 rest,half part)
+{
+    if(uv.z>=63) return CanvasDye(pigment,RigCloth(uv.z,rest,uv.xy,part).rgb,_HullPlan.w>0);
+    if(_Flax.x>0 && uv.z+1>=_Flax.x && uv.z+1<=_Flax.y)
+    {
+        uv.z=63; // Use linen lighting on non-targetable white canvas too.
+        return CanvasDye(pigment,1,false);
+    }
+    return pigment;
+}
+#endif
+
 // Light shines through linen. Double cloth along each seam is less
 // translucent. Dissolve stitches smoothly when the spacing is sub-pixel.
 half3 LitCanvas(half3 dye, float3 n, float3 view, Light sun, float2 uv)

@@ -124,6 +124,7 @@ namespace PirateGame
             if (ship==null && fitted==null) return;
             var next=ship==null ? null : new DockModel(ship.title,
                 DockModel.Unpack(DockModel.Source("P"+ship.tier)),transform,"P"+ship.tier,sampleCloth:true);
+            next?.Rig.Lace(next.Root,Finish);
             fittedStores=next==null ? null : Stores.Live(next.Root,"P"+ship.tier);
             fitted?.Dispose();
             fitted=next;

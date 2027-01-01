@@ -61,7 +61,7 @@ namespace PirateGame
                 var edging=source.Find(name+" boltrope");
                 if (edging) edging.gameObject.SetActive(fitted);
                 var dye=ShipFittings.PirateCanvas;
-                if(i==0) mainCloth=dye; else jibCloth=dye;
+                if(i==0) mainCloth=dye.linear; else jibCloth=dye.linear;
                 canvas.SetVector("_BaseColor",dye.linear);
                 cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
                 if (torn[i]) torn[i].SetPropertyBlock(canvas);
@@ -342,7 +342,9 @@ namespace PirateGame
             {
                 string name = ShipFittings.Sails[i];
                 var cloth = Ship.Find(name);
-                var fold=session.Range.JackalHull.Reef(i).Mount(name,Ship);
+                var reef=session.Range.JackalHull.Reef(i);
+                var fold=reef.Mount(name,Ship);
+                loads[i].Lace(reef,Ship,Finish.Paint("Cord"));
                 cloth.SetParent(fold, true);
                 var rope = Ship.Find(name + " boltrope");
                 if (rope) rope.SetParent(fold, true);
