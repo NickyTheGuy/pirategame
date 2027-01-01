@@ -13,7 +13,7 @@ namespace PirateGame
     {
         internal const float RaiseSeconds=.72f, LowerSeconds=.64f;
         // Fractions of the full motion, then of the hand's travel.
-        const float FadeStart=.096f, LiftStart=.12f;
+        const float FadeStart=.096f, TurnStart=.12f;
         const float Aligned=.62f, AtEye=.74f;
         const float FieldOfView=27, CentreScale=.82f;
         readonly Camera eyes;
@@ -30,7 +30,7 @@ namespace PirateGame
         internal bool Active => progress>0;
         internal bool AtFullZoom => progress>=1;
         internal bool InFrame => grip.gameObject.activeSelf;
-        internal float Fade => Ease(progress,FadeStart,Mathf.Lerp(LiftStart,1,AtEye));
+        internal float Fade => Ease(progress,FadeStart,Mathf.Lerp(TurnStart,1,AtEye));
 
         internal SpyglassView(Camera camera,int face)
         {
@@ -76,43 +76,43 @@ namespace PirateGame
             return t*t*t*(10+t*(6*t-15));
         }
 
-        internal void Move(bool held,float dt,ulong attire)
+        internal void Move(bool held,float dt,float deckFov,ulong attire,in HandMotion gait)
         {
-            if(!Active)
-            {
-                if(!held || dt<=0) return;
-                Shipwright.JackalRig.DressGrip(paint,attire,ref coatStyle);
-                walkFov=eyes.fieldOfView;
-                previousColour=cameraData.requiresColorOption;
-            }
             if(held && AtFullZoom) return;
-            if(!held && dt>=progress*LowerSeconds) { Lower(); return; }
+            Shipwright.JackalRig.DressGrip(paint,attire,ref coatStyle);
+            // Carrying the glass leaves the deck camera and aim controls alone.
+            bool wasActive=Active;
+            // A station may still own the camera until LateUpdate on the frame we leave.
+            walkFov=deckFov;
             progress=Mathf.MoveTowards(progress,held ? 1 : 0,dt/(held ? RaiseSeconds : LowerSeconds));
 
             // Both directions retrace the same pose and fade on a partial release.
-            float travel=Mathf.InverseLerp(LiftStart,1,progress);
+            float travel=Mathf.InverseLerp(TurnStart,1,progress);
             // Leave enough scene outside the old 27-degree view to bend the
             // perimeter without stretching a row of pixels across the rim.
             float halfAngle=Mathf.Tan(FieldOfView*Mathf.Deg2Rad*.5f)/CentreScale;
-            eyes.fieldOfView=Mathf.Lerp(walkFov,2*Mathf.Atan(halfAngle)*Mathf.Rad2Deg,Ease(travel,.53f,.98f));
+            if(Active || wasActive)
+                eyes.fieldOfView=Mathf.Lerp(walkFov,2*Mathf.Atan(halfAngle)*Mathf.Rad2Deg,Ease(travel,.53f,.98f));
 
-            SetModel(travel>0 && travel<=AtEye);
+            SetModel(travel<=AtEye);
             // Overlap the reach with the turn. Keep the projected opening growing
             // smoothly as the full-screen lens takes over from the mesh.
             float distance=Mathf.Lerp(.36f,.26f,Ease(travel,0,.70f))-.052f*Ease(travel,.46f,.79f);
-            if(grip.gameObject.activeSelf)
+            float align=SmootherStep(travel,0,Aligned);
+            // Keep both ends in view at rest. Pull the hand in as the wrist
+            // turns so every walking FOV reaches the same eyepoint.
+            float side=Mathf.Min(1,eyes.aspect/(16f/9));
+            float carry=.12f+.21f/(side*Mathf.Tan(walkFov*.5f*Mathf.Deg2Rad));
+            distance+=(carry-.36f)*(1-align);
+            if(InFrame)
             {
-                // The hand is already rising offscreen when the wrist begins to turn.
-                float lift=SmootherStep(travel,-.21f,.57f);
-                float align=SmootherStep(travel,.13f,Aligned);
-                float side=Mathf.Min(1,eyes.aspect/1.35f);
-                // Carry the heavy objective out around the knuckles. The
-                // whole arc reverses on release and fades before alignment.
+                float lift=SmootherStep(progress,0,Mathf.Lerp(TurnStart,1,.57f));
                 float cast=4*align*(1-align);
-                var palm=new Vector3((.245f*(1-align)+.012f*cast)*side,
-                    -.55f*(1-lift)-.012f*cast,distance+.063f*cast);
-                grip.SetLocalPositionAndRotation(palm,
-                    Quaternion.Euler(-20*(1-align)+3*cast,-64*side*(1-align),Mathf.Lerp(-154,-171,align)+6*cast));
+                float sway=.55f*(1-align);
+                var palm=new Vector3(.19f*(1-align)+.012f*cast,
+                    -.14f*(1-lift)-.012f*cast,distance+.063f*cast);
+                var turn=new Vector3(-9*(1-align)+3*cast,-43*(1-align),Mathf.Lerp(-169,-171,align)+6*cast);
+                grip.SetLocalPositionAndRotation(palm+sway*gait.Offset,Quaternion.Euler(turn+sway*gait.Angle));
             }
 
             float opening=SpyglassModel.Aperture/((distance-SpyglassModel.EyeOffset)*2*Mathf.Tan(eyes.fieldOfView*.5f*Mathf.Deg2Rad));
@@ -126,14 +126,15 @@ namespace PirateGame
         {
             if(!grip || grip.gameObject.activeSelf==visible) return;
             grip.gameObject.SetActive(visible);
-            if(cameraData) cameraData.requiresColorOption=visible ? CameraOverrideOption.On : previousColour;
+            if(!cameraData) return;
+            if(visible) previousColour=cameraData.requiresColorOption;
+            cameraData.requiresColorOption=visible ? CameraOverrideOption.On : previousColour;
         }
 
         internal void Lower()
         {
-            if(!Active) return;
+            if(Active && eyes) eyes.fieldOfView=walkFov;
             progress=0;
-            if(eyes) eyes.fieldOfView=walkFov;
             SetModel(false);
         }
 
@@ -153,7 +154,7 @@ namespace PirateGame
                     eye.TransformPoint(FirearmView.CameraShoulder(1)),1,sword:true);
                 sleeve.SetPropertyBlock(arm);
             }
-            cameraData.scriptableRenderer.EnqueuePass(this);
+            if(Active) cameraData.scriptableRenderer.EnqueuePass(this);
         }
 
         sealed class MaskData

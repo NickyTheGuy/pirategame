@@ -175,11 +175,11 @@ namespace PirateGame
             }
             bool free=!StationLocked && !InMenu && !Shipyard.IsOpen;
             lantern.enabled=free && InHand==Item.Lantern;
-            if(free && Application.isFocused && InHand==Item.Spyglass && !Carrying)
+            if(free && Application.isFocused && InHand==Item.Spyglass &&
+                crew.TryGetValue(LocalId,out var player) && !HandsBusy(LocalId,player) && (RightHeld || !UsingWorkHands))
             {
-                bool held=RightHeld;
-                if(held && Spyglass==null) Spyglass=new SpyglassView(eyes,LocalFace);
-                Spyglass?.Move(held,Time.deltaTime,Bag?.Attire ?? 0);
+                Spyglass??=new SpyglassView(eyes,LocalFace);
+                Spyglass.Move(RightHeld,Time.deltaTime,Options.Fov,Bag?.Attire ?? 0,handMotion);
             }
             else LowerSpyglass();
             if(InventoryOpen) return;

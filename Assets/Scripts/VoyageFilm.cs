@@ -181,13 +181,14 @@ namespace PirateGame
                         pitch=-4;
                         yield return Shoot(312,f=>
                         {
-                            if(f==8 || f==292) Equip(0);
+                            if(f==0) Equip(0);
                             testSight=f>=32 && f<231;
                             command.Yaw=267+9*Fade(87,215,f);
                             pitch=-4+6*Fade(87,215,f);
+                            if(f==25 || f==300) Verify(Spyglass.InFrame && !UsingSpyglass,"glass in hand");
                             if(f==90) Verify(Spyglass.AtFullZoom,"spyglass focused");
                         });
-                        Verify(!UsingSpyglass,"glass lowered");
+                        Verify(!UsingSpyglass && Spyglass.InFrame,"glass lowered to the ready position");
                         break;
                     case "Edge":
                     case "Cross":
