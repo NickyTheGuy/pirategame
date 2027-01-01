@@ -247,6 +247,31 @@ namespace PirateGame
             CheckImpact(GunCycle.Impact.Canvas,"Tear");
             CheckImpact(GunCycle.Impact.Spar,"Spar");
             CheckImpact(GunCycle.Impact.Wood,"HullCrack");
+            // Cross both cues in one update, then repeat with separate updates
+            // on a powder-room reload. The slide must not replace the second hit.
+            void CheckTamp(float duration,bool together)
+            {
+                void Step(float clock,bool staffed=true) =>
+                    gun.Step(duration*(1-clock/GunCycle.Reload),duration,staffed,true,0);
+                gun.Begin(0,1,0,false);
+                Step(5.35f);
+                if(!together) Step(5.40f);
+                Step(5.44f);
+                var sources=bed.GetComponents<AudioSource>();
+                var hit=System.Array.Find(sources,s=>s.clip && s.clip.name=="Tamp");
+                var slide=System.Array.Find(sources,s=>s.clip && s.clip.name=="Withdraw");
+                Verify(hit && hit.isPlaying && Mathf.Abs(hit.pitch-1.09f)<.001f &&
+                    slide && slide.isPlaying,"second tamp overlaps withdrawal");
+                gun.Pause(true);
+                Verify(!hit.isPlaying && !slide.isPlaying,"pause both rammer sounds");
+                gun.Pause(false);
+                Verify(hit.isPlaying && slide.isPlaying,"resume both rammer sounds");
+                Step(5.45f,false);
+                Step(5.45f);
+                Verify(!hit.isPlaying && !slide.isPlaying,"stand by stops both without replay");
+            }
+            CheckTamp(8,true);
+            CheckTamp(6.4f,false);
             Destroy(bed.gameObject);
             Verify(Count("Gull1")+Count("Gull2")+Count("Gull3")+Count("Gull4")==1,"one passing seabird");
             Verify(Count("BoardingDrums")==0 && StartAudioFight(),"grapple from quiet deck");
