@@ -90,46 +90,66 @@ namespace PirateGame.Gunnery
                 return ((a ^ (a >> 13)) & 65535) / 65535f;
             }
 
-            static bool Remains(int id, PatrolBrig.Sail state, float u, float v, float noise, bool boom)
+            // Each logged impact pulls the weave in its own direction.
+            // Resolve the pattern once per recut, shared by both faces.
+            readonly struct Puncture
             {
-                int stage = state.Hits;
+                readonly float a,b,size,slant,cross,stretch,phase,warp,weft;
+
+                internal Puncture(int id,int stage,uint wound,int index)
+                {
+                    bool direct=(wound>>16)==id+1;
+                    a=direct ? ((wound>>8)&255)/255f : .24f+.52f*Noise(id*5+index);
+                    b=direct ? (wound&255)/255f : .24f+.52f*Noise(id*12+index);
+                    size=(stage==1 ? .071f : .153f)*(direct ? 1 : .8f);
+                    int seed=(int)wound+id*719+index*173;
+                    slant=.78f*(Noise(seed)-.5f);
+                    cross=.44f*(Noise(seed+1)-.5f);
+                    stretch=.87f+.26f*Noise(seed+2);
+                    phase=2*Mathf.PI*Noise(seed+3);
+                    warp=1.22f*(Noise(seed+4)-.5f);
+                    weft=.9f*(Noise(seed+5)-.5f);
+                }
+
+                internal bool Open(int id,float u,float v,float noise)
+                {
+                    // A ball through a furled bundle cuts through every wrap.
+                    if(id==5 && Mathf.Abs(u-a)<size*.72f) return true;
+                    float dx=(u-a)/size, dy=(v-b)/size;
+                    if(id==0) { dx*=Mathf.Max(.23f,1-b); dy*=1.31f; }
+                    else if(id==2 || id==4) dx*=1.36f;
+                    if(Mathf.Abs(dx)>3 || Mathf.Abs(dy)>3.4f) return false;
+                    float x=dx+dy*slant, y=dy+dx*cross;
+                    float radius=1+noise*.48f+.16f*Mathf.Sin((x+y)*6+phase);
+                    float wide=x/stretch, high=dy*stretch;
+                    return wide*wide+high*high*.64f<radius*radius ||
+                        Mathf.Abs(x)<.15f && Mathf.Abs(dy)<2.2f+noise+(dy>0 ? warp : -warp) ||
+                        Mathf.Abs(y)<.085f && Mathf.Abs(dx)<1.55f+(dx>0 ? weft : -weft);
+                }
+            }
+
+            readonly Puncture[] holes=new Puncture[3];
+
+            bool Remains(int id,int stage,float u,float v,float noise,bool boom,int seed,float strips)
+            {
                 if (stage == 0) return true;
                 // Tear away from the edge that stays on the spar or stay.
                 float depth = id == 0 ? 1-u : boom ? v : 1-v;
                 float along = id == 0 ? v : u;
                 if (stage >= 3)
                 {
-                    float strip = along * 13 + id * .71f + .14f * Mathf.Sin(depth*9 + id);
+                    float strip = along * strips + id * .71f + .14f * Mathf.Sin(depth*9 + id);
                     int n = Mathf.FloorToInt(strip);
                     float edge = Mathf.Abs(strip-n-.5f) * 2;
-                    float length = .23f + .74f * Noise(n+id*73);
-                    float taper = Mathf.Pow(edge, 3) * (.38f + .6f * Noise(n+117));
+                    float length = .23f + .74f * Noise(n+id*73) + .24f*(Noise(n+seed)-.5f);
+                    float taper = Mathf.Pow(edge, 3) * (.38f + .6f * Noise(n+117) + .24f*(Noise(n+seed+117)-.5f));
                     float end = length - taper + noise * .11f;
                     if (stage == 4 && depth >= Mathf.Max(0, end - .44f) * .35f + .012f * noise) return false;
                     if (depth > Mathf.Max(end, .12f + noise*.09f)) return false;
                 }
 
-                for (int i = 0; i < Mathf.Min(stage,3); i++)
-                {
-                    uint wound = state.Wound(i);
-                    bool direct = (wound >> 16) == id+1;
-                    // Tension also rips other cloth on this same rig, at its seams.
-                    float a = direct ? ((wound >> 8)&255)/255f : .24f + .52f * Noise(id*5 + i);
-                    float b = direct ? (wound&255)/255f : .24f + .52f * Noise(id*12 + i);
-                    float size = stage == 1 ? .071f : .153f;
-                    if (!direct) size *= .8f;
-                    // A ball through a furled bundle cuts through every wrap.
-                    if (id==5 && Mathf.Abs(u-a)<size*.72f) return false;
-                    float dx = (u-a) / size, dy = (v-b) / size;
-                    if (id == 0) { dx *= Mathf.Max(.23f,1-b); dy *= 1.31f; }
-                    else if (id == 2 || id == 4) dx *= 1.36f;
-                    dx += dy * (.19f * Mathf.Sin(i*13+id));
-                    float radius = 1 + noise*.48f + .16f * Mathf.Sin((dx+dy)*6 + id);
-                    // Ragged puncture with long, fine splits following the weave.
-                    if (dx*dx + dy*dy*.64f < radius*radius ||
-                        Mathf.Abs(dx) < .15f && Mathf.Abs(dy) < 2.2f + noise ||
-                        Mathf.Abs(dy) < .085f && Mathf.Abs(dx) < 1.55f) return false;
-                }
+                for(int i=0;i<Mathf.Min(stage,3);i++)
+                    if(holes[i].Open(id,u,v,noise)) return false;
                 return true;
             }
 
@@ -165,12 +185,17 @@ namespace PirateGame.Gunnery
             {
                 int id = sail.panel;
                 bool boom=toFold.HasValue && id==3;
+                int stage=state.Hits;
+                for(int i=0;i<Mathf.Min(stage,3);i++)
+                    holes[i]=new Puncture(id,stage,state.Wound(i),i);
+                int seed=id*871+(int)state.Wound(0);
+                float strips=12.6f+.8f*Noise(seed+47);
                 triangles.Clear();
                 for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                 {
                     int c = y*W+x;
-                    cells[c] = (byte)(Remains(id,state,(x+.5f)/W,(y+.5f)/H,Noise(c+id*871)-.5f,boom) ? 1 : 0);
+                    cells[c] = (byte)(Remains(id,stage,(x+.5f)/W,(y+.5f)/H,Noise(c+seed)-.5f,boom,seed,strips) ? 1 : 0);
                 }
                 Attached(id == 0,boom);
                 for (int y = 0; y <= H; y++)
@@ -184,7 +209,7 @@ namespace PirateGame.Gunnery
                     {
                         float depth = id == 0 ? 1-u : boom ? v : 1-v;
                         float along = id == 0 ? v : u;
-                        float fold = Mathf.Sin(82*along+id+depth*6);
+                        float fold = Mathf.Sin(2*Mathf.PI*strips*along+id+depth*6);
                         point += depth * new Vector3(.21f*fold,-.18f,.32f*fold);
                         if (id == 0) point.y -= depth*depth*(1-v)*2.8f;
                     }
@@ -196,7 +221,7 @@ namespace PirateGame.Gunnery
                         (x>0 && y<H && cells[c-1]!=2) ||
                         (x<W && y>0 && cells[c-W]!=2) ||
                         (x>0 && y>0 && cells[c-W-1]!=2));
-                    float fray = cut ? .70f+.30f*Noise(i+478) : 0;
+                    float fray = cut ? .60f+.40f*Noise(i+seed+478) : 0;
                     tex[i] = tex[i+Count] = new Vector3(u,v,fray);
                     positions[i] = positions[i+Count] = point;
                 }

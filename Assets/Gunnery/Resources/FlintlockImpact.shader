@@ -70,7 +70,8 @@ Shader "PirateGame/FlintlockImpact"
                 float grain=hash(floor(p*float2(9,1.35))+seed);
                 float fibre=hash(float2(floor(p.x*15),seed));
                 float rough=canvas ? .15 : iron ? .045 : .12;
-                float rim=r+rough*(speck+grain-1)+.055*sin(7*q.x+seed)*sin(q.y*5);
+                float skew=(iron ? .06 : .17)*sin(3.73*seed);
+                float rim=length(q*float2(1+skew,1-skew))+rough*(speck+grain-1)+.055*sin(7*q.x+seed)*sin(q.y*5);
                 float edge=iron ? 1.25 : 1.44+rough*(grain-.5)*2;
                 float pit=1-smoothstep(.91-aa,.97+aa,rim);
                 float chip=1-smoothstep(edge-aa,edge+aa,rim);
@@ -94,12 +95,14 @@ Shader "PirateGame/FlintlockImpact"
                 {
                     // Torn fibres run along the grain past the crushed rim.
                     float split=abs(p.x+.09*sin(seed+p.y*2));
-                    float sliver=abs(p.y)+1.65*split-fibre*1.57;
+                    float sliver=abs(p.y)*(1+.23*sign(p.y)*sin(seed))+
+                        1.65*split-fibre*(1.38+.43*cos(3*seed));
                     chip=max(chip,(1-smoothstep(1.33,2.19,sliver))*(1-smoothstep(.12,.91,split)));
                     float torn=saturate(.57*grain+.47*fibre+.31*light-.15);
                     lip=lerp(float3(.079,.026,.008),float3(.85,.51,.21),torn);
                     lip*=lerp(.41,1,smoothstep(.87,1.35,rim));
-                    core*=.48+speck+.34*light;
+                    core=lerp(float3(.019,.007,.003),float3(.083,.029,.009),
+                        saturate(.39*grain+.31*speck+.45*light));
                 }
                 float shade=1-smoothstep(1.1,2.22,rim);
                 float alpha=max(chip,.51*shade);

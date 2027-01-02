@@ -28,7 +28,7 @@ Voyage messages separate small-arm launch and impact reports. Each reliable timb
 
 ## Accepted 2027-01-01 — Shared sea chest
 
-Use voyage protocol 57 on the server and every client. Each ship has 18 armory slots and 106 [general storage slots](red-jackal.md#inventory), or 114 with a cargo hold. The larger armory fits all weapon grades, tools and pistol slings. Two pages keep the general slots readable. Turning a page changes only the local view. Transfers still use the server’s slot numbers and chest revision.
+Use voyage protocol 60 on the server and every client. Each ship has 18 armory slots and 106 [general storage slots](red-jackal.md#inventory), or 114 with a cargo hold. The larger armory fits all weapon grades, tools and pistol slings. Two pages keep the general slots readable. Turning a page changes only the local view. Transfers still use the server’s slot numbers and chest revision.
 
 The hammer brings the catalog to 96 entries. General keeps ten spare slots. Protocol 57 combines the new slot numbers, equipped tools and private silver balance. Rebuild the server and clients together so a transfer always addresses the same slot. The separate duel drill keeps its existing revision.
 
@@ -36,7 +36,7 @@ The hammer brings the catalog to 96 entries. General keeps ten spare slots. Prot
 
 The director chose one [prize](pieces-of-eight.md) split among the winning crew and a lasting balance for each character. Solo stores a whole number in local PlayerPrefs under `PirateGame.Solo.PiecesOfEight`. Each server adds an integer `silver` to the existing player record. Older records start at zero. A single profile write saves all shares together. Packs and ships still reset. Solo and different servers cannot transfer balances.
 
-Use matching voyage protocol 57 clients and server. A private pack update now includes four bytes for that character’s balance. The server chooses the recipient crew and amount. This keeps the existing trusted LAN identity model and avoids a central account service. Losing the profile or its local identifier can lose access to the balance.
+Use matching voyage protocol 60 clients and server. A private pack update now includes four bytes for that character’s balance. The server chooses the recipient crew and amount. This keeps the existing trusted LAN identity model and avoids a central account service. Losing the profile or its local identifier can lose access to the balance.
 
 ## Planned experiments
 

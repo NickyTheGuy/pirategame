@@ -32,7 +32,7 @@ Codex created the [silver icon](../Assets/Resources/PieceOfEight.png) for Pirate
 
 ## PG-Test
 
-Use matching protocol 57 builds. Run each case from a separate working folder. The solo test uses a temporary PlayerPrefs key. The server checks use temporary profiles and dedicated test ports.
+Use matching protocol 60 builds. Run each case from a separate working folder. The solo test uses a temporary PlayerPrefs key. The server checks use temporary profiles and dedicated test ports.
 
 - Run `-solo -silverTest -patrolVoyage S9`. The test stages hull hits, water and a defeated watch. For each of 18 ships it sinks one, boards a fresh one, checks both rewards and spends the total. Then it checks replacement, boarding twice and sinking the captured ship. Inspect the two deck and two pack images in `Builds`. The total should be 2,700 before the last test payments.
 - Relaunch with the same arguments plus `-silverReload`. The test verifies 2,693 after a credit of five and payment of twelve, then clears the test key.

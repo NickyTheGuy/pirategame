@@ -18,61 +18,6 @@ namespace PirateGame.Gunnery
             Radius=radius;
         }
 
-        // The fitted ships have deck-height cover meshes. Check their
-        // visible masts independently, without adding any physics layers.
-        // The two turned sections overlap by .886 m at each trestletree.
-        internal static bool MastGraze(int tier,Vector3 a,Vector3 b,out SparStrike strike)
-        {
-            strike=default;
-            if(tier<=1 || (a.y<2.35f && b.y<2.35f)
-                || (a.x>.5f && b.x>.5f) || (a.x<-.5f && b.x<-.5f))return false;
-            var motion=b-a;
-            if(motion.sqrMagnitude<.0000001f)return false;
-            SparStrike closest=default;
-            float first=1;
-            foreach(var mast in FleetSpars.On(FleetWater.Player(tier)))
-            {
-                var wood=mast.Head-mast.Foot;
-                float length=wood.magnitude;
-                var axis=wood/length;
-                float rise=Vector3.Dot(axis,motion);
-                float h=Vector3.Dot(a-mast.Foot,axis);
-                var begin=a-mast.Foot-h*axis;
-                var delta=motion-rise*axis;
-                float join=mast.Join/axis.y;
-                float foot=mast.Radius;
-                Taper(0,join,foot,foot*.707f);
-                Taper(join-.886f/axis.y,length,foot*.73f,.077f);
-
-                void Taper(float lo,float hi,float lower,float upper)
-                {
-                    if(Mathf.Max(h,h+rise)<lo || Mathf.Min(h,h+rise)>hi)return;
-                    // Solve |begin + t delta| = radius(h + t rise) + ball.
-                    float slope=(upper-lower)/(hi-lo);
-                    float r=lower+(h-lo)*slope+PatrolRange.Radius;
-                    float rate=rise*slope;
-                    float cc=begin.sqrMagnitude-r*r;
-                    float bb=Vector3.Dot(begin,delta)-r*rate;
-                    float aa=delta.sqrMagnitude-rate*rate;
-                    float disc=bb*bb-aa*cc;
-                    if(cc<=0 || disc<0)return;
-                    float divide=Mathf.Sqrt(disc)-bb;
-                    if(divide<=0 || cc>divide*first)return;
-                    float t=cc/divide;
-                    float along=h+rise*t;
-                    if(along<lo || along>hi)return;
-                    var radial=(begin+t*delta).normalized;
-                    float width=r+t*rate-PatrolRange.Radius;
-                    var p=mast.Foot+along*axis+width*radial;
-                    if(p.y<2.35f)return;
-                    first=t;
-                    closest=new SparStrike(-1,p,(radial-slope*axis).normalized,axis,width);
-                }
-            }
-            strike=closest;
-            return strike.Radius>0;
-        }
-
         // Compare against the loaded hull's actual rake and yard spans.
         // The same axes also drive the wash on a foundering ship.
         internal static float DistanceSquared(int slice,Vector3 p,out Vector3 grain)
@@ -148,12 +93,6 @@ namespace PirateGame.Gunnery
                 if(rig!=null)sailColour=rig.SailColour(hit.Point);
             }
             return default;
-        }
-
-        internal void Graze(Ocean.Frame sea, in SparStrike hit,Vector3 velocity)
-        {
-            Impact(sea.ToWorld(hit.Point),velocity,GunCycle.Impact.Spar,sea.Rotation*hit.Normal);
-            sparGrain=sea.Rotation*hit.Grain;
         }
 
         // Follow the loose yarn back to its parent strip. A thin facing

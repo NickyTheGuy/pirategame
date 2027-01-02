@@ -78,35 +78,38 @@ namespace PirateGame
                 var range=d.Range;
                 var home=range.JackalHull;
                 int fitted=0,down=0;
-                for(int p=0;p<2;p++)
+                for(int p=0;p<home.Panels;p++)
                 {
-                    if(!home.Fitted(p)) continue;
+                    if(!home.Fitted(p) || home.Masts.Hits(home.MastFor(p))==4) continue;
                     fitted|=1<<p;
                     if(home.State(p).Health==0) down|=1<<p;
                 }
                 int changed=homeSails.Observe(d.PirateTier,0,fitted,down,fresh && !d.Hull.Lost);
-                for(int p=0;p<2;p++)
+                for(int p=0;p<home.Panels;p++)
                     if((changed & 1<<p)!=0)
-                        SailChange((down & 1<<p)!=0,new Vector3(0,6,p==0 ? -1 : 6));
+                    {
+                        var point=home.Panel(p).Item2.Anchor;
+                        SailChange((down & 1<<p)!=0,point);
+                    }
 
                 for(int i=0;i<range.Brigs.Length;i++)
                 {
                     ref var ship=ref range.Brigs[i];
                     fitted=down=0;
-                    for(int p=0;p<5;p++)
+                    for(int p=0;p<ship.SailCount;p++)
                     {
-                        if(!range.WorkingSail(i,p)) continue;
+                        if(!range.WorkingSail(i,p) || !ship.Supported(p)) continue;
                         fitted|=1<<p;
                         if(ship.Cloth(p).Health==0) down|=1<<p;
                     }
                     changed=sails[i].Observe(ship.Code,ship.Generation,fitted,down,fresh && ship.Afloat(sea.Time));
                     if(changed==0) continue;
                     var pose=ship.At(sea.Time);
-                    for(int p=0;p<5;p++)
+                    for(int p=0;p<ship.SailCount;p++)
                     {
                         if((changed & 1<<p)==0) continue;
                         var point=ship.Plan==null ? range.Canvas(p,i).Sample(.5f,.5f) :
-                            new Vector3(0,8,p==1 ? 5 : -3);
+                            range.Ships[i].Probes[2+p].bounds.center;
                         SailChange((down & 1<<p)!=0,sea.ToDeck(pose.position+pose.rotation*point));
                     }
                 }

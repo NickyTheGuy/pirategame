@@ -8,7 +8,7 @@ To practise, launch with `-solo -boardingDrill -moraleBars`. The drill selects t
 
 From T2 onward, you can board up to one tier above your own, your own tier or any lower tier. Check the actual ship tier in either navy.
 
-Shoot down every working sail. British T1–T3 have four each. The furled bundle on the brigantine does not count. Spanish T1–T3 have one damageable group. T4–T9 in either navy have two groups, fore and main. A single sail with even one hit left prevents the order. Both boarding drills start with the opposing sails already destroyed.
+Shoot down every working sail. British T1–T3 have four each. The furled bundle on the brigantine does not count. Every fitted sail has its own health. Four direct hits on a mast bring down all sails hanging from it. A single sail with even one hit left prevents the order. Both boarding drills start with the opposing sails already destroyed.
 
 Each destroyed sail starts its own three-minute wait. After that, the enemy watch can mend one sail at a time, oldest loss first. A mend takes four seconds of work. If the first sail comes back while you are still shooting the others, you have to bring it down again. An accepted grapple pauses repairs until cast-off. The waiting clocks keep running. The player's mast repairs are unchanged.
 
@@ -49,7 +49,7 @@ The moving edge leaves a silver trail for 155 ms during cuts and bayonet thrusts
 
 **Blood and cuts** controls the melee spray and visible wounds. Cutlasses open angled cuts and bayonets leave smaller punctures. A guarded blow or stock strike makes no new wound. Bleeding is cosmetic. Marks on hires and fellow players start with the confirmed hit and clear on return to full health. Late joiners see earlier wounds on the watch only. **Directional reactions** varies the lean toward the struck side. Knockback moves the feet independently.
 
-Use matching protocol 57 builds for co-op. The server shares anchor state and three four-byte blade marks per enemy. A stock blow has its own stagger and shove. It leaves no cut and triggers no blade trail. Run `-boardingTest -meleeTest` on a server and two clients to check that the cuts remain on fallen defenders on both screens.
+Use matching protocol 60 builds for co-op. The server shares anchor state and three four-byte blade marks per enemy. A stock blow has its own stagger and shove. It leaves no cut and triggers no blade trail. Run `-boardingTest -meleeTest` on a server and two clients to check that the cuts remain on fallen defenders on both screens.
 
 The director requested 50–100 ms of hitstop and a 150 ms buffer. First tuning holds the weapon at contact for 75 ms on flesh or 55 ms on steel. The sailing clock, aim, damage and attack timings keep running. A surviving target can move up to 24 cm over 140 ms, limited by obstacles. The last valid cut, thrust or parry pressed during the final 150 ms of recovery starts when ready. Changing weapons or opening a menu clears the queue. Aimed shots and reloads never queue.
 
@@ -95,7 +95,7 @@ The director chose a tactical landing, a wounded hire withdrawing behind an ally
 
 Windows solo checks covered traffic, delayed orders, three watch sizes, a paired crossing, parry timing and three fights with normal damage. Two local clients agreed on both boarding routes and saw the cutlass guard on a headless Windows player. A late order used to leave the captain behind a gunner. The captain now chooses a side on the open stern. Use matching builds on all participants. Native server builds and internet latency are untested.
 
-The original single-plank test uses one living hire and the captain. In a voyage the Black Kite needs three hires and the captain, or four hires. The server records the captain's chosen rack so observers see the same assignments on both chains and both sides of the plank. Use matching protocol 57 clients and server. Regular voyages still start without hires. The weather deck opens when the plank lands. Victory opens the stairs to the [cargo hold](cargo.md). Players can then carry loot without help.
+The original single-plank test uses one living hire and the captain. In a voyage the Black Kite needs three hires and the captain, or four hires. The server records the captain's chosen rack so observers see the same assignments on both chains and both sides of the plank. Use matching protocol 60 clients and server. Regular voyages still start without hires. The weather deck opens when the plank lands. Victory opens the stairs to the [cargo hold](cargo.md). Players can then carry loot without help.
 
 The first deck view put the plank behind the shrouds. Moving the racks forward cleared the crossing. The director wanted a wider zone of fire and a pause to kneel and aim before the countercharge. The first volley can begin 0.55 seconds after the crossing starts. The first defenders start standing at 2.26 seconds and take 0.57 seconds to rise. The stagger and the bayonet wind-up give the captain a chance to follow the first sailor. The director can judge that window in the drill. These timings, the reach limit and using **G** again for recall are initial tuning choices.
 

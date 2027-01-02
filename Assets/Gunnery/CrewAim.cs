@@ -116,13 +116,13 @@ namespace PirateGame.Gunnery
                 if (distance * .012f >= best.Cost) continue;
                 // Check the cut mesh before committing to a shot. A torn panel can
                 // still have cloth elsewhere on the same sail.
-                for (int panel = 0; panel < 6; panel++)
+                for (int panel = 0; panel < brig.SailCount; panel++)
                 {
-                    var cloth = range.Canvas(panel,i);
-                    if (cloth == null || brig.Cloth(panel).Health == 0) continue;
+                    var cloth = brig.Plan==null ? range.Canvas(panel,i) : null;
+                    if ((cloth==null && brig.Plan==null) || !brig.Supported(panel) || brig.Cloth(panel).Health==0) continue;
                     foreach (var uv in ClothPoints)
                     {
-                        var point = cloth.Sample(uv.x, uv.y);
+                        var point = cloth!=null ? cloth.Sample(uv.x, uv.y) : range.Ships[i].Probes[2+panel].bounds.center;
                         if (!Solve(sight, brig, point, pose, travel, drop, track, i, out var angles,best.Cost-distance*.012f)) continue;
                         float cost = Mathf.Abs(angles.x - sight.Traverse) / GunCycle.TraverseRate +
                             Mathf.Abs(angles.y - sight.Elevation) / GunCycle.ElevationRate + distance * .012f;

@@ -44,6 +44,56 @@ namespace PirateGame
                 Battery.TestPlank(Range.Brigs[0].At(AuthorityFrame.Time),AuthorityFrame.Time);
         }
 
+        // Compare five separate, equal-strength first hits on the sunlit
+        // strakes, after both watches have recovered from the live shots.
+        IEnumerator CompareCannonHoles()
+        {
+            Range.Deploy(4);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            foreach(int slot in new[]{2,PatrolRange.Berth(4)})
+            {
+                var ship=Range.Brigs[slot];
+                string name="PG-Test-B"+ship.Code+"-CannonHoles";
+                var cuts=Range.Timber(slot).Cuts;
+                Verify(cuts.Count==0,"fresh planking "+name);
+                float time=AuthorityFrame.Time;
+                var pose=ship.At(time);
+                Vector3 centre=default;
+                for(int i=0;i<5;i++)
+                {
+                    var start=pose.position+pose.rotation*new Vector3(8,-.51f,(i-2)*1.18f-2.15f);
+                    var end=start+pose.rotation*Vector3.left*5;
+                    Verify(Range.Sweep(start,end,time,time,out var hit) && hit.Index==slot &&
+                        hit.Kind==GunCycle.Impact.Wood && hit.Mark.Normal.x>.8f,"outer plank "+name+" "+i);
+                    // Untimed drill shots keep the volley multiplier out of the comparison.
+                    Range.Apply(hit,strength:HullDamage.DrillDamage);
+                    Verify(cuts.Count==i+1 && cuts[i].Hits==1 && cuts[i].Open && !cuts[i].Critical,
+                        "individual bore "+name+" "+i);
+                    centre+=hit.Mark.Point;
+                }
+                centre/=5;
+                // Both the recut meshes and fitted materials update in LateUpdate.
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                pose=Range.Brigs[slot].At(Sea.Time);
+                var turn=Quaternion.Inverse(Sea.Rotation)*pose.rotation;
+                var camera=eyes.transform;
+                var save=new UnityEngine.Pose(camera.position,camera.rotation);
+                float fov=eyes.fieldOfView;
+                var offset=new Vector3(5.2f,.26f,0);
+                camera.SetPositionAndRotation(Sea.ToDeck(pose.position)+turn*(centre+offset),
+                    turn*Quaternion.LookRotation(-offset));
+                eyes.fieldOfView=30;
+                eyes.aspect=2560f/1080;
+                view.Capture(name,2560,1080);
+                eyes.ResetAspect();
+                eyes.fieldOfView=fov;
+                camera.SetPositionAndRotation(save.position,save.rotation);
+                Debug.Log($"PG-Test five separate cannon holes on {ship.Code} at {centre:F2}");
+            }
+        }
+
         IEnumerator SplinterTest()
         {
             helmTest=true;
@@ -108,6 +158,7 @@ namespace PirateGame
                 if(!brig || Sea.Time-outgoing.ImpactTime<1.66f) continue;
                 Verify(jackal && !gunner.Reaction.Timber && !a.Reaction.Timber && !b.Reaction.Timber,"both watches recovered");
                 if(clip) Time.captureFramerate=0;
+                if(solo && view && !clip) yield return CompareCannonHoles();
                 Debug.Log($"Splinter test passed, both hulls, near and far reactions, recovery. Frames {frame}");
                 Application.Quit();
                 yield break;

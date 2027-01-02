@@ -7,6 +7,9 @@ namespace PirateGame.Shipwright
     // Only the authority advances the hull. Clients use its latest sample for the ship pose.
     internal struct PatrolBrig : INetworkSerializeByMemcpy
     {
+        // Keep canvas first so we can skip its unused storage in the
+        // repeated crew packets. The remaining fields travel together.
+        FixedList512Bytes<Sail> sheets;
         internal const int Count = 6;
         internal const float SinkSeconds = 9, ResetSeconds = SinkSeconds + 4;
         internal struct Mark
@@ -38,13 +41,81 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal Sail Jib, Fore, ForeTop, Aft, MainTop, Bundle;
-        internal Sail Cloth(int panel) => panel switch {
-            0 => Jib, 1 => Fore, 2 => ForeTop, 3 => Aft, 4 => MainTop, 5 => Bundle,
-            _ => throw new System.ArgumentOutOfRangeException(nameof(panel))
-        };
-        // The bundled spritsail contributes no drive.
-        internal float SpeedScale => 1 - .046875f * (Jib.Hits + Fore.Hits + ForeTop.Hits + Aft.Hits + MainTop.Hits);
+        internal MastState Masts;
+        internal const int MaxSails=17;
+        static int CanvasBytes => Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<FixedList512Bytes<Sail>>();
+        static int HullBytes => FastBufferWriter.GetWriteSize<PatrolBrig>()-CanvasBytes;
+        internal int SnapshotBytes => HullBytes+sizeof(byte)+sheets.Length*FastBufferWriter.GetWriteSize<Sail>();
+
+        internal void WriteSnapshot(FastBufferWriter packet)
+        {
+            if(!packet.TryBeginWrite(HullBytes)) throw new System.OverflowException();
+            packet.WritePartialValue(this,HullBytes,CanvasBytes);
+            packet.WriteValueSafe((byte)sheets.Length);
+            for(int i=0;i<sheets.Length;i++) packet.WriteValueSafe(sheets[i]);
+        }
+
+        internal static bool ReadSnapshot(FastBufferReader packet,out PatrolBrig ship)
+        {
+            ship=default;
+            if(!packet.TryBeginRead(HullBytes+sizeof(byte))) return false;
+            packet.ReadPartialValue(out ship,HullBytes,CanvasBytes);
+            packet.ReadValueSafe(out byte count);
+            if(count>MaxSails || !packet.TryBeginRead(count*FastBufferWriter.GetWriteSize<Sail>())) return false;
+            for(int i=0;i<count;i++)
+            {
+                packet.ReadValueSafe(out Sail sail);
+                ship.sheets.Add(sail);
+            }
+            return true;
+        }
+
+        internal int SailCount => Plan==null ? 6 : SailPlan.On(FleetWater.Navy(this)).Count;
+        internal bool Dismasted
+        {
+            get
+            {
+                if(!Masts.Broken) return false;
+                int count=FleetSpars.On(FleetWater.Navy(this)).Length;
+                for(int i=0;i<count;i++) if(Masts.Hits(i)<4) return false;
+                return true;
+            }
+        }
+        internal bool Supported(int panel) => !Masts.Broken || (Plan==null && panel==5) ||
+            Masts.Hits(SailPlan.On(FleetWater.Navy(this)).Mast(panel))<4;
+
+        internal Sail Jib=>Cloth(0);
+        internal Sail Fore=>Cloth(1);
+        internal Sail ForeTop=>Cloth(2);
+        internal Sail Aft=>Cloth(3);
+        internal Sail MainTop=>Cloth(4);
+        internal Sail Bundle=>Cloth(5);
+        internal Sail Cloth(int panel) => panel<sheets.Length ? sheets[panel] : default;
+        internal void SetCloth(int panel,Sail cloth)
+        {
+            while(sheets.Length<=panel) sheets.Add(default);
+            sheets[panel]=cloth;
+            while(sheets.Length>0 && sheets[sheets.Length-1].Hits==0) sheets.Length--;
+        }
+        // Count actual working sails. The bundled spritsail contributes no drive.
+        internal float SpeedScale
+        {
+            get
+            {
+                if(Plan!=null)
+                {
+                    var plan=SailPlan.On(FleetWater.Navy(this));
+                    int sum=0;
+                    for(int i=0;i<plan.Count;i++)
+                        if(Masts.Hits(plan.Mast(i))<4) sum+=Cloth(i).Health;
+                    return sum/(100f*plan.Count);
+                }
+                if(!Masts.Broken) return 1-.046875f*(Jib.Hits+Fore.Hits+ForeTop.Hits+Aft.Hits+MainTop.Hits);
+                int bow=ShipTier==3 ? Jib.Health+Fore.Health+ForeTop.Health : Fore.Health+ForeTop.Health;
+                int stern=ShipTier==3 ? Aft.Health : Aft.Health+MainTop.Health;
+                return .0025f*((Masts.Hits(1)==4 ? 0 : bow)+(Masts.Hits(0)==4 ? 0 : stern));
+            }
+        }
         // The collision hull is zero-based. ShipTier is the 1–9 commission
         // that chooses the uniform and weapons, including on replacements.
         internal int HullIndex;
@@ -56,23 +127,12 @@ namespace PirateGame.Shipwright
         internal void Commission(int slot,int code)
         {
             HullIndex=slot/2;
+            Masts=default;
+            sheets.Clear();
             BrokenStores=0;
             ShipTier=(byte)(code%10);
             Spanish=code>10;
         }
-        internal void SetCloth(int panel,Sail cloth)
-        {
-            switch (panel)
-            {
-                case 0: Jib=cloth; break;
-                case 1: Fore=cloth; break;
-                case 2: ForeTop=cloth; break;
-                case 3: Aft=cloth; break;
-                case 4: MainTop=cloth; break;
-                case 5: Bundle=cloth; break;
-            }
-        }
-
         internal FixedList128Bytes<Mark> Scars;
         internal int Health, Generation;
         // Set from the grapple order through cast-off. Fresh ships start secure.
