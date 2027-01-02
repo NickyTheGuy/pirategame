@@ -20,6 +20,7 @@ namespace PirateGame.Shipwright
         int slots;
         bool visual, bump;
         float thickness;
+        Vector2 grain;
 
         internal void Read(Mesh mesh, Matrix4x4 toDeck, float depth, bool render, bool resume=false)
         {
@@ -84,6 +85,7 @@ namespace PirateGame.Shipwright
                 }
                 return;
             }
+            int shape=TimberVariation.Seed(hole.seed,hole.point);
             float phase = hole.seed * 2.4f;
             height = hole.Height;
             float radius = hole.Width;
@@ -104,6 +106,7 @@ namespace PirateGame.Shipwright
                     float grain = .075f*Mathf.Sin(4.3f*y + offset) + .045f*Mathf.Sin(10*y - offset);
                     float step = Mathf.SmoothStep(-.06f,.06f,Mathf.InverseLerp(-.14f,.14f,y+.34f*Mathf.Sin(offset)));
                     float x = span * (1 + grain + step);
+                    if(!hole.open) x*=TimberVariation.Chip(shape,y,side==0 ? -1 : 1);
                     width = Mathf.Max(width, x);
                     return x;
                 }
@@ -116,6 +119,7 @@ namespace PirateGame.Shipwright
             into = Matrix4x4.TRS(hole.point, hole.axes, Vector3.one).inverse * deck;
             back = into.inverse;
             Profile(hole);
+            if(visual) grain=TimberVariation.Grain(hole.seed,hole.point);
             depth=hole.notch.Rail ? hole.notch.Depth : hole.open ? OpenDepth : .34f;
             local.Clear();
             // Six clipping planes, one bit per plane. Reject an entire triangle
@@ -261,17 +265,24 @@ namespace PirateGame.Shipwright
             if (Mathf.Abs(facing)<.48f) return;
             float side=Mathf.Sign(facing);
             var a = local[u]; var b = local[v];
-            Vector3 Inset(Vector3 p, float fraction)
+            // Evaluate each endpoint in impact space. Adjacent triangles
+            // then meet at the same chipped lip, even on different panels.
+            float Bevel(Vector3 p,out Vector3 lip,out Vector3 recess)
             {
-                float wear = .98f + .17f*Mathf.Sin(31*p.y+7*p.x) + .11f*Mathf.Cos(52*p.y-16*p.x);
-                var inward = new Vector3(-p.x,-p.y,0).normalized;
-                return p + inward*(bite*wear*fraction) - Vector3.forward*(side*thickness*.33f*fraction);
+                float hand=p.x<0 ? grain.x : grain.y;
+                float wave=Mathf.Sin((26+17*hand)*p.y+7*p.x+6*grain.y);
+                float chip=.5f+.27f*wave+.23f*Mathf.Cos(83*p.y-16*p.x+12*hand);
+                var inward=new Vector3(-p.x,-p.y,0).normalized*(bite*(.6f+.65f*chip));
+                var normal=Vector3.back*(side*thickness);
+                lip=p+inward*(.32f+.42f*chip)+normal*(.16f-.07f*wave);
+                recess=p+inward+normal*(.27f+.14f*chip);
+                return chip;
             }
-            var depth = Vector3.back*(side*thickness*.62f);
-            var c=Inset(a,.56f); var d=Inset(b,.56f);
-            var e=Inset(a,1); var f=Inset(b,1);
-            Facet(a,b,d,1); Facet(a,d,c,1);
-            Facet(c,d,f,0); Facet(c,f,e,0);
+            var depth=Vector3.back*(side*thickness*.62f);
+            float first=Bevel(a,out var c,out var e);
+            float last=Bevel(b,out var d,out var f);
+            Facet(a,b,d,last>.22f ? 1 : 0); Facet(a,d,c,first>.22f ? 1 : 0);
+            Facet(c,d,f,last>.76f ? 1 : 0); Facet(c,f,e,first>.76f ? 1 : 0);
             Facet(e,f,b+depth,0); Facet(e,b+depth,a+depth,0);
         }
 
@@ -290,7 +301,7 @@ namespace PirateGame.Shipwright
                 points.Add(back.MultiplyPoint3x4(p));
                 local.Add(p);
                 normals.Add(normal);
-                uv.Add(new Vector2(p.x*.8f + p.z, p.y*1.7f));
+                uv.Add(grain+new Vector2(p.x*.8f+p.z,p.y*1.7f));
                 if (bump) tangents.Add(new Vector4(tangent.x,tangent.y,tangent.z,1));
             }
             Corner(a); Corner(b); Corner(c);

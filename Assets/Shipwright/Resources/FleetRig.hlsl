@@ -42,12 +42,26 @@ float3 TimberNormal(float3 world,half3 curve)
 
 // Keep the shape in unreefed coordinates. The same edge is used by the
 // colour and depth passes, the shadow caster and TornCanvas.Clear.
-float ClothRim(float3 d,float4 cut)
+float3 ClothThread(float3 p)
 {
-    float s=d.x+.79*d.z+.17*d.y;
-    float4 seam=float4(s*1.73+cut.y,s*5.37+cut.z,s*16.8,d.y*3.9+cut.x);
+    // Exact binary fractions of the sixteenth-metre impact coordinates.
+    return frac((373*p+215*p.yzx+111*p.zxy)/64);
+}
+
+float4 ClothRim(float3 d,float4 cut)
+{
+    float3 key=ClothThread(cut.xyz);
+    float across=d.x+.79*d.z;
+    float u=across+(.84*key.x-.25)*d.y;
+    float v=d.y+(.46*key.y-.23)*across;
+    float4 seam=float4(u*(1.36+.74*key.z)+key.y,u*5.37+key.z,u*16.8+key.x,v*3.9+key.x);
     float split=dot(abs(frac(seam)-.5)*4-1,float4(.22,.115,.062,.11));
-    return dot(d,d)-.24*d.y*d.y+.12*abs(d.y*s)-split-cut.w;
+    float run=max(saturate(1-7*abs(u)-1.6*abs(d.z-.79*d.x))*saturate(.36+v*(key.y-.5)),
+        saturate(1-9*abs(v))*saturate(.31+u*(key.z-.5)));
+    float pull=.26*(key.z-.5)*(dot(d,d)-2*d.y*d.y)+.22*(key.x-.5)*d.y+.18*(key.y-.5)*across;
+    float edge=dot(d,d)-.24*d.y*d.y+.12*abs(d.y*u)-split+
+        (pull+.015-.85*run)*saturate((cut.w*2.4-dot(d,d))*1.6);
+    return float4(edge-cut.w,u,v,key.z);
 }
 
 float4 _CanvasWind; // voyage seconds, strength, direction in sea space
@@ -85,9 +99,10 @@ half4 RigCloth(float layer, float3 rest, float2 uv, float part)
     {
         uv=TearUV(uv,(int)part-150);
         float age=FallTime(sheet);
-        float warp=uv.x*17.2+rest.z*.052;
+        float3 parting=ClothThread(_SheetCuts[sheet*4+3].xyz);
+        float warp=uv.x*(15.7+3*parting.x)+rest.z*.052+parting.y;
         float strip=floor(warp);
-        float seed=frac(strip*.732+frac(strip*.279)*3.41);
+        float seed=frac(strip*.732+frac(strip*.279)*3.41+parting.z);
         float taper=abs(frac(warp)-.5)*2;
         float fray=abs(frac(warp*4.9+rest.y*.27)-.5);
         float fringe=.012+seed*seed*.145-.067*taper*taper+.032*fray;
@@ -104,22 +119,26 @@ half4 RigCloth(float layer, float3 rest, float2 uv, float part)
         }
         tint.rgb*=1-.46*saturate(1-abs(shear)*95);
     }
-    float closest=1;
+    float4 rim=float4(1,0,0,0);
     [unroll] for(int i=0;i<4;i++)
     {
         float4 cut=_SheetCuts[sheet*4+i];
         float3 d=rest-cut.xyz;
         UNITY_BRANCH if(cut.w>0 && dot(d,d)<cut.w*2.4)
-            closest=min(closest,ClothRim(d,cut));
+        {
+            float4 tear=ClothRim(d,cut);
+            if(tear.x<rim.x) rim=tear;
+        }
     }
+    float closest=rim.x;
     clip(closest);
     if(closest<.68)
     {
-        float crossing=rest.x+.79*rest.z+.17*rest.y;
-        float fibre=abs(frac(crossing*43)*2-1);
-        float thread=abs(frac(rest.y*56)*2-1);
+        // Fray follows the nearest cut's own warp, including in overlaps.
+        float fibre=abs(frac(rim.y*(38+10*rim.w))*2-1);
+        float thread=abs(frac(rim.z*(62-12*rim.w))*2-1);
         float soot=saturate(1-closest*(1.97+1.51*fibre+.85*thread));
-        tint.rgb *= 1-half3(.73h,.85h,.93h)*soot;
+        tint.rgb *= 1-half3(.73h,.85h,.93h)*soot*(.81+.19*rim.w);
         tint.rgb += half3(.73h,.57h,.31h)*saturate(1-closest*12)*smoothstep(.38,.9,fibre);
         tint.rgb *= 1-.31*saturate(1-closest*3)*smoothstep(.84,1,thread);
     }
@@ -135,6 +154,7 @@ float4 CutTex(int index)
     return LOAD_TEXTURE2D(_TimberCuts, int2(index&63,index>>6));
 }
 
+#include "HullGrain.hlsl"
 half3 StrikeWood(half3 wood,float3 p,bool shade)
 {
     int station=clamp((int)floor(p.z*.5)+16,0,31);
@@ -143,9 +163,9 @@ half3 StrikeWood(half3 wood,float3 p,bool shade)
     int link=(int)CutTex(cell).x;
     UNITY_LOOP while(link!=0)
     {
-        int2 refCut=(int2)CutTex(link).xy;
-        link=refCut.y;
-        int i=refCut.x;
+        float4 refCut=CutTex(link);
+        link=(int)refCut.y;
+        int i=(int)refCut.x;
         float4 hit=CutTex(i);
         float3 d=p-hit.xyz;
         if(dot(d,d)>4.8) continue;
@@ -165,16 +185,16 @@ half3 StrikeWood(half3 wood,float3 p,bool shade)
         if(hit.w>=2 && y>0 && y<16 && depth<through) clip(outside);
         if(!shade || end>.33 || edge>.58) continue;
 
-        float ash=sin(137*d.y+1.7*along)*sin(89*d.y-7*along);
-        float fibre=sin(211*d.y+9*along+5*i)+.61*sin(133*d.y-11*along);
+        float2 grain=refCut.zw;
+        float ash=sin(137*d.y+1.7*along+6*grain.x)*sin(89*d.y-7*along-6*grain.y);
         float grey=1-smoothstep(.025,.51,edge+.07*ash);
         if(hit.w<0)
         {
             wood*=1-.38*grey;
             continue;
         }
-        float split=abs(d.y+.019*sin(along*6+4*i)+.009*ash)+.087*abs(along);
-        float tear=min(edge+.053*fibre,split+.07*abs(along));
+        float fibre=sin((162+71*grain.x)*d.y+9*along+6*grain.y)+.61*sin(133*d.y-11*along);
+        float tear=edge+(.033+.047*grain.y)*fibre;
         float coal=(1-smoothstep(-.02,.17,tear))*(1-smoothstep(.47,.68,depth));
         float saw=(1-smoothstep(.004,.112,tear+.026*ash))*(1-smoothstep(.65,1.21,abs(along)));
         float raw=saturate(.43+.31*fibre+.19*ash);
@@ -184,6 +204,10 @@ half3 StrikeWood(half3 wood,float3 p,bool shade)
         float lip=(1-smoothstep(.046,.149,tear+.024*ash))*smoothstep(-.03,.035,edge);
         float fresh=hit.w>2 ? saw : max(saw,.86*lip);
         wood=lerp(wood*(1-.36*grey-.55*coal),oak,fresh);
+        float radius=hit.w>2 ? .59 : 10.8/axis.w;
+        float2 split=HullSplit(float2(along,d.y),radius,grain,ash);
+        split*=smoothstep(-.02,.042,edge)*(1-smoothstep(.47,.68,depth));
+        wood=lerp(wood,half3(.91,.49,.179),split.y)*(1-.87*split.x);
         if(hit.w<2)
         {
             float cavity=1-smoothstep(-.015,.039,edge+.018*ash);

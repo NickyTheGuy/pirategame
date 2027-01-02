@@ -106,10 +106,15 @@ namespace PirateGame.Gunnery
             float w=1-Mathf.Abs(j-Ridges/2f+.5f)*.14f;
             float scatter=Mathf.Sin(seed*.69f)*Mathf.Cos(seed*2.83f);
             float r=Mathf.Sin(seed+1.7f*scatter);
+            // One side of a yard hit often runs well past the other.
+            // Keep that bias consistent across the whole bundle of fibres.
+            float run=Mathf.Sin(hit.seed*1.37f);
             float uvTop=.72f+.18f*scatter;
             float high=(.22f+.15f*r+.11f*Mathf.Sin(5*seed))*w+.143f;
             float low=(.26f+.2f*Mathf.Cos(2.4f*seed))*w+.14f;
-            float core=.041f+.067f*w+.014f*r;
+            high*=1+.35f*run;
+            low*=1-.35f*run;
+            float core=(.041f+.067f*w+.014f*r)*(1+.14f*Mathf.Sin(hit.seed+j*.41f));
             float nick=core*w*(.73f+.26f*scatter);
             // The shot crushes an irregular bowl. Adjacent fibres part
             // at different heights, a few still attached to the rim.

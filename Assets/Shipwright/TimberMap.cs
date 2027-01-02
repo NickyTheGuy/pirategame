@@ -56,6 +56,7 @@ namespace PirateGame.Shipwright
             foreach(var cut in cuts)
             {
                 var p=cut.Point;
+                var grain=TimberVariation.Grain(cut.Seed,p);
                 int start=head;
                 float code=cut.Patched ? -1 : cut.Rail ? 3 : cut.Through ? 2 : cut.Open ? 1 : .6f;
                 data[head++]=new Vector4(p.x,p.y,p.z,code);
@@ -75,7 +76,7 @@ namespace PirateGame.Shipwright
                     for(int z=Station(p.z-span);z<=endZ;z++)
                     {
                         int bucket=(side*Heights+y)*Stations+z;
-                        data[head]=new Vector4(start,data[bucket].x,0,0);
+                        data[head]=new Vector4(start,data[bucket].x,grain.x,grain.y);
                         data[bucket].x=head++;
                     }
                 }
