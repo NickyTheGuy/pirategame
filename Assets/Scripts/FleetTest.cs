@@ -77,10 +77,13 @@ namespace PirateGame
             var spar=FleetSpars.On(slice)[index];
             float time=AuthorityFrame.Time;
             var pose=brig.At(time);
-            for(float y=spar.Snap+1.05f;y<9;y+=.33f)
+            float Axis(float y) => slice<3 ? MastState.ClassicZ(slice,index,y) :
+                Mathf.Lerp(spar.Foot.z,spar.Head.z,y/spar.Head.y);
+            // A raised deck can leave the only exposed shaft below the
+            // fracture. Hit that timber, then probe both sides of the cut.
+            for(float y=3.4f;y<9;y+=.33f)
             {
-                float z=slice<3 ? MastState.ClassicZ(slice,index,y) : Mathf.Lerp(spar.Foot.z,spar.Head.z,y/spar.Head.y);
-                var b=pose.position+pose.rotation*new Vector3(-.25f,y,z);
+                var b=pose.position+pose.rotation*new Vector3(-.25f,y,Axis(y));
                 var a=b+pose.rotation*Vector3.right*1.6f;
                 if(!Range.Sweep(a,b,time,time,out var hit) || hit.Index!=slot ||
                     hit.Kind!=GunCycle.Impact.Spar || MastState.Shaft(slice,hit.Mark.Point)!=index) continue;
@@ -89,11 +92,13 @@ namespace PirateGame
                 Verify(Range.Brigs[slot].Masts.Hits(index)==before+1,"exactly one hit on mast");
                 if(before==3)
                 {
+                    float above=Mathf.Max(y,spar.Snap+.8f);
+                    b=pose.position+pose.rotation*new Vector3(-.25f,above,Axis(above));
+                    a=b+pose.rotation*Vector3.right*1.6f;
                     Verify(!Range.Sweep(a,b,time,time,out var next) || next.Kind!=GunCycle.Impact.Spar ||
                         MastState.Shaft(slice,next.Mark.Point)!=index,"clear shot above fracture "+brig.Code);
                     float h=spar.Snap-.8f;
-                    float foot=slice<3 ? MastState.ClassicZ(slice,index,h) : Mathf.Lerp(spar.Foot.z,spar.Head.z,h/spar.Head.y);
-                    Verify(Range.SparSurface(slot,new Vector3(.55f,h,foot),Vector3.left,out var stump) &&
+                    Verify(Range.SparSurface(slot,new Vector3(.55f,h,Axis(h)),Vector3.left,out var stump) &&
                         MastState.Shaft(slice,stump.point)==index,"solid stump "+brig.Code+" mast "+index);
                 }
                 return;
