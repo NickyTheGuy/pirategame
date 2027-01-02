@@ -508,7 +508,17 @@ namespace PirateGame
             if(!solo)
             {
                 float deadline=Time.time+50;
-                while(Time.time<deadline && (crew.Count<2 || System.Array.Exists(Range.Brigs,b=>b.Fore.Hits==0)))
+                // Distant ships send one watch slice per update. A torn sail
+                // can arrive before the seeded hit on the last rifleman.
+                bool AwaitingSnapshots()
+                {
+                    if(crew.Count<2) return true;
+                    for(int i=0;i<PatrolBrig.Count;i++)
+                        if(Range.Brigs[i].Fore.Hits==0 || Range.Watch[i][^1].Health.HP==CharacterHealth.Maximum)
+                            return true;
+                    return false;
+                }
+                while(Time.time<deadline && AwaitingSnapshots())
                     yield return null;
                 for(int i=0;i<6;i++)
                 {
