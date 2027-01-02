@@ -7,6 +7,9 @@ namespace PirateGame.Shipwright
     // Only the authority advances the hull. Clients use its latest sample for the ship pose.
     internal struct PatrolBrig : INetworkSerializeByMemcpy
     {
+        // Keep canvas first so we can skip its unused storage in the
+        // repeated crew packets. The remaining fields travel together.
+        FixedList512Bytes<Sail> sheets;
         internal const int Count = 6;
         internal const float SinkSeconds = 9, ResetSeconds = SinkSeconds + 4;
         internal struct Mark
@@ -40,7 +43,33 @@ namespace PirateGame.Shipwright
 
         internal MastState Masts;
         internal const int MaxSails=17;
-        FixedList512Bytes<Sail> sheets;
+        static int CanvasBytes => Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<FixedList512Bytes<Sail>>();
+        static int HullBytes => FastBufferWriter.GetWriteSize<PatrolBrig>()-CanvasBytes;
+        internal int SnapshotBytes => HullBytes+sizeof(byte)+sheets.Length*FastBufferWriter.GetWriteSize<Sail>();
+
+        internal void WriteSnapshot(FastBufferWriter packet)
+        {
+            if(!packet.TryBeginWrite(HullBytes)) throw new System.OverflowException();
+            packet.WritePartialValue(this,HullBytes,CanvasBytes);
+            packet.WriteValueSafe((byte)sheets.Length);
+            for(int i=0;i<sheets.Length;i++) packet.WriteValueSafe(sheets[i]);
+        }
+
+        internal static bool ReadSnapshot(FastBufferReader packet,out PatrolBrig ship)
+        {
+            ship=default;
+            if(!packet.TryBeginRead(HullBytes+sizeof(byte))) return false;
+            packet.ReadPartialValue(out ship,HullBytes,CanvasBytes);
+            packet.ReadValueSafe(out byte count);
+            if(count>MaxSails || !packet.TryBeginRead(count*FastBufferWriter.GetWriteSize<Sail>())) return false;
+            for(int i=0;i<count;i++)
+            {
+                packet.ReadValueSafe(out Sail sail);
+                ship.sheets.Add(sail);
+            }
+            return true;
+        }
+
         internal int SailCount => Plan==null ? 6 : SailPlan.On(FleetWater.Navy(this)).Count;
         internal bool Dismasted
         {
@@ -66,6 +95,7 @@ namespace PirateGame.Shipwright
         {
             while(sheets.Length<=panel) sheets.Add(default);
             sheets[panel]=cloth;
+            while(sheets.Length>0 && sheets[sheets.Length-1].Hits==0) sheets.Length--;
         }
         // Count actual working sails. The bundled spritsail contributes no drive.
         internal float SpeedScale

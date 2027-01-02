@@ -121,7 +121,7 @@ namespace PirateGame.Gunnery
             var state=Masts;
             if(!state.Strike(index)) return;
             Masts=state;
-            Progress=0;
+            if(job==index+1 || job<0 && MastFor(-job-1)==index) Progress=0;
         }
         internal uint BrokenStores
         {
@@ -147,6 +147,7 @@ namespace PirateGame.Gunnery
             }
             Skin=null;
             Outfit=fit;
+            job=0;
             Progress=0;
             jackal.SetActive(fit==null);
             if(fit!=null)
@@ -227,7 +228,7 @@ namespace PirateGame.Gunnery
             {
                 if(Outfit!=null) return Outfit.Drive;
                 float speed=.005f*(Health(0)+Health(1))*Masts.Power(0);
-                return speed==0 && (Fitted(0) || Fitted(1)) ? FleetFit.EmergencyDrive : speed;
+                return Fitted(0) || Fitted(1) ? Mathf.Max(FleetFit.EmergencyDrive,speed) : 0;
             }
         }
         internal float Progress;
@@ -265,7 +266,7 @@ namespace PirateGame.Gunnery
         {
             for(int i=0;i<Panels;i++)
             {
-                if(MastFor(i)!=mast || !Fitted(i)) continue;
+                if(MastFor(i)!=mast) continue;
                 var sail=State(i);
                 while(sail.Hits<4)
                     if(Outfit==null) sail.Tear(i==0 ? 3 : 0,new Vector2(.5f,.5f));
@@ -340,6 +341,7 @@ namespace PirateGame.Gunnery
 
         internal void Reset()
         {
+            job=0;
             Progress=0;
             if(Outfit!=null) Change(null,null);
             jackalStores=0;

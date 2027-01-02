@@ -205,6 +205,21 @@ namespace PirateGame
                     Verify(!target.Damaged && Mathf.Approximately(target.Drive,baseline) &&
                         stores.SupplyCount(Item.Linen)==20-fallen,"repaired T"+n);
                 }
+                // A single topsail on a large rig can draw less than the
+                // emergency crawl. Repairing it must never reduce speed.
+                var rig=Range.JackalHull;
+                for(int p=0;p<rig.Panels;p++)
+                    for(int hit=0;hit<4;hit++) rig.Tear(new PatrolRange.Contact {Panel=p});
+                float prior=rig.Drive;
+                Verify(prior==FleetFit.EmergencyDrive,"fitted crawl T"+n);
+                var linenStores=Inventory.Ship(0);
+                for(int p=0;p<rig.Panels;p++)
+                {
+                    rig.Repair(linenStores,true,4);
+                    Verify(rig.Drive>=prior && rig.Health(p)==100,"independent sail recovery T"+n+" panel "+p);
+                    prior=rig.Drive;
+                }
+                Verify(!rig.Damaged && Mathf.Approximately(prior,baseline),"all sails restored T"+n);
                 Debug.Log($"PG-Test T{n} {last+1} working stations, {Hands.Limit} berths, gun, sails, room, return fire, repair");
             }
 

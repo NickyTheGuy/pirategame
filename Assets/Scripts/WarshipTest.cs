@@ -425,6 +425,18 @@ namespace PirateGame
             Debug.Log("PG-Test live broadside "+Range.Brigs[slot].Plan.key+(dismasted ? " without masts" : ""));
         }
 
+        static void CheckRigPacket(PatrolBrig ship)
+        {
+            using var writer=new Unity.Netcode.FastBufferWriter(ship.SnapshotBytes,Unity.Collections.Allocator.Temp);
+            ship.WriteSnapshot(writer);
+            using var reader=new Unity.Netcode.FastBufferReader(writer,Unity.Collections.Allocator.Temp);
+            Verify(PatrolBrig.ReadSnapshot(reader,out var copy) && writer.Length==ship.SnapshotBytes &&
+                reader.Position==writer.Length && copy.Code==ship.Code && copy.Masts.Matches(ship.Masts) &&
+                copy.Position==ship.Position,"fleet snapshot "+ship.Code);
+            for(int i=0;i<ship.SailCount;i++)
+                Verify(copy.Cloth(i).Matches(ship.Cloth(i)),"fleet snapshot sail "+i);
+        }
+
         IEnumerator WarshipTest()
         {
             helmTest=true;
@@ -472,6 +484,7 @@ namespace PirateGame
                     int id=10*f+tier,slot=PatrolRange.Berth(id);
                     Range.Deploy(id,true);
                     CheckCommission(slot);
+                    CheckRigPacket(Range.Brigs[slot]);
                     CheckPlunge(slot);
                     CheckGunMotion(slot);
                     TestTimber(slot);
@@ -485,6 +498,7 @@ namespace PirateGame
                         for(int p=0;p<sails;p++) TestSheet(slot,p);
                     }
                     StrikeSails(slot);
+                    CheckRigPacket(Range.Brigs[slot]);
                     bool allowed=Boarding.Find(sailing.Ship,Range,out var test);
                     Verify(allowed==(tier<=2) && (!allowed || test.Ship==slot),"Jackal tier limit "+id);
                     if(!allowed)
