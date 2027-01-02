@@ -69,7 +69,7 @@ namespace PirateGame.Gunnery
         // Authority only. The resulting cloth already travels with the hull.
         const float RepairDelaySeconds=180;
         struct SailRepair { internal float ReadyAt, Work; }
-        readonly SailRepair[,] repairs=new SailRepair[PatrolBrig.Count,5];
+        readonly SailRepair[,] repairs=new SailRepair[PatrolBrig.Count,PatrolBrig.MaxSails];
         readonly HashSet<Collider> hull = new();
         readonly List<Mesh> solids = new();
         readonly Dictionary<Collider,int> panels = new();
@@ -289,8 +289,14 @@ namespace PirateGame.Gunnery
         {
             if(Brigs[index].Plan!=null)
             {
-                for(int p=1;p<=3;p+=2)
-                    if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0 && Brigs[index].Supported(p);
+                ref var ship=ref Brigs[index];
+                for(int p=0;p<ship.SailCount;p++)
+                {
+                    var sheet=warshipCloth[index,p];
+                    if(!sheet) continue;
+                    bool live=ship.Supported(p) && ship.Cloth(p).Health>0;
+                    if(sheet.enabled!=live) sheet.enabled=live;
+                }
                 return;
             }
             planks[index].Sync(Brigs[index],Timber(index));
@@ -406,8 +412,8 @@ namespace PirateGame.Gunnery
                 int mast=MastState.Shaft(FleetWater.Navy(brig),hit.Mark.Point);
                 if(mast<0 || !brig.Masts.Strike(mast)) return;
                 Hear(hit.Index,hit.Mark.Point,hit.Mark.Point,CrewReaction.Sound.Splinters);
-                if(brig.Masts.Hits(mast)<2) return;
-                for(int p=0;p<5;p++)
+                if(brig.Masts.Hits(mast)<4) return;
+                for(int p=0;p<brig.SailCount;p++)
                     if(!brig.Supported(p)) repairs[hit.Index,p]=default;
                 Sync(hit.Index);
                 return;
@@ -454,14 +460,15 @@ namespace PirateGame.Gunnery
         }
 
         // Count the installed cannon targets, even when their colliders are
-        // disabled. Spanish T1–T3 only have main canvas. Panel 5 is stowed.
-        internal bool WorkingSail(int index,int panel) => panel<5 && (Brigs[index].Plan==null
-            ? Canvas(panel,index)!=null : panel is 1 or 3 && warshipCloth[index,panel]!=null);
+        // disabled. Only the classic brigs reserve panel 5 for a stowed sail.
+        internal bool WorkingSail(int index,int panel) => Brigs[index].Plan==null
+            ? panel<5 && Canvas(panel,index)!=null
+            : panel<Brigs[index].SailCount && warshipCloth[index,panel]!=null;
 
         internal bool SailsDown(int index)
         {
             bool fitted=false;
-            for(int p=0;p<5;p++)
+            for(int p=0;p<Brigs[index].SailCount;p++)
             {
                 if(!WorkingSail(index,p)) continue;
                 if(Brigs[index].Supported(p) && Brigs[index].Cloth(p).Health>0) return false;
@@ -492,7 +499,7 @@ namespace PirateGame.Gunnery
             ref var ship=ref Brigs[index];
             if(ship.Boarded || !ship.Afloat(now)) return;
             int next=-1;
-            for(int p=0;p<5;p++)
+            for(int p=0;p<ship.SailCount;p++)
             {
                 float ready=repairs[index,p].ReadyAt;
                 if(ready>0 && ready<now && (next<0 || ready<repairs[index,next].ReadyAt)) next=p;

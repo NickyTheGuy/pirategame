@@ -2,14 +2,14 @@
 // flag simulations supply the transforms. Colour and fabric UVs stay intact.
 CBUFFER_START(UnityPerMaterial)
     float _Distant;
-    float _MastDamage;
+    float _MastDamage, _MastHinge;
     float4 _MastLines[3], _MastBends[3];
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     #define BERTH_LIGHTS
     float4 _Riders, _BerthLights[36];
     float4 _MainCloth, _ForeCloth;
-    float4 _MainCuts[4], _ForeCuts[4];
-    float4 _Sheets; // hit counts and release times in voyage seconds
+    float4 _SheetCuts[80]; // four impacts in rest coordinates per panel
+    float4 _Sheets[20]; // x hit count, y release time in voyage seconds
     float _StrikeCount;
     float4 _Streamers[585];
     float4 _Ports[100], _Angles[100], _Trucks[100];
@@ -53,9 +53,9 @@ float4 _CanvasWind; // voyage seconds, strength, direction in sea space
 
 // A final blow parts the head seam. Long panels tear away at slightly
 // different times, leaving short loose ends tied to the yard.
-float FallTime(bool fore)
+float FallTime(int sheet)
 {
-    return max(0,_CanvasWind.x-(fore ? _Sheets.w : _Sheets.z));
+    return max(0,_CanvasWind.x-_Sheets[sheet].y);
 }
 
 // For rips alone, orient the UVs so the last strips hang from the
@@ -76,12 +76,14 @@ half4 RigCloth(float layer, float3 rest, float2 uv, float part)
     bool fore=layer>=127;
     half4 tint=fore ? _ForeCloth : _MainCloth;
     clip(tint.a-.5);
-    float count=fore ? _Sheets.y : _Sheets.x;
+    int id=(int)round(part);
+    int sheet=clamp(id>=150 ? id-150 : id-110,0,19);
+    float count=_Sheets[sheet].x;
     UNITY_BRANCH if(count<=0) return tint;
     UNITY_BRANCH if(count>3)
     {
         uv=TearUV(uv,(int)part-150);
-        float age=FallTime(fore);
+        float age=FallTime(sheet);
         float warp=uv.x*17.2+rest.z*.052;
         float strip=floor(warp);
         float seed=frac(strip*.732+frac(strip*.279)*3.41);
@@ -104,7 +106,7 @@ half4 RigCloth(float layer, float3 rest, float2 uv, float part)
     float closest=1;
     [unroll] for(int i=0;i<4;i++)
     {
-        float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
+        float4 cut=_SheetCuts[sheet*4+i];
         float3 d=rest-cut.xyz;
         UNITY_BRANCH if(cut.w>0 && dot(d,d)<cut.w*2.4)
             closest=min(closest,ClothRim(d,cut));
@@ -224,10 +226,9 @@ void TurnedIron(float3 world, int index, inout float3 n, inout half3 colour)
     colour+=half3(.058,.047,.029)*(1-smoothstep(.037,.058,ring))*flank;
 }
 
-float3 CanvasVertex(float3 p, float3 rest, float2 uv, float layer, int panel, float hoist)
+float3 CanvasVertex(float3 p, float3 rest, float2 uv, int sheet, int panel, float hoist)
 {
-    bool fore=layer>=127;
-    float count=fore ? _Sheets.y : _Sheets.x;
+    float count=_Sheets[sheet].x;
 
     float2 inside=saturate(uv*(1-uv)*4);
     float gust=_CanvasWind.x*(1.64+_CanvasWind.y*1.3);
@@ -244,7 +245,7 @@ float3 CanvasVertex(float3 p, float3 rest, float2 uv, float layer, int panel, fl
         float slack=0;
         [unroll] for(int i=0;i<4;i++)
         {
-            float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
+            float4 cut=_SheetCuts[sheet*4+i];
             float3 d=rest-cut.xyz;
             if(cut.w>0) slack=max(slack,saturate(1-.154*dot(d,d)));
         }
@@ -254,7 +255,7 @@ float3 CanvasVertex(float3 p, float3 rest, float2 uv, float layer, int panel, fl
         UNITY_BRANCH if(count>3)
         {
             uv=TearUV(uv,panel);
-            float elapsed=FallTime(fore);
+            float elapsed=FallTime(sheet);
             float delay=.13*(1+sin(uv.x*14+p.z*.58));
             float age=clamp(elapsed-delay,0,1.6);
             float depth=1-uv.y;
@@ -282,10 +283,10 @@ float3 WorkRig(float3 p, float4 tag, float2 uv, float layer)
         float4 yard=_Yard[i], reef=_Reef[i];
         float3 linePoint=reef.xyz+yard.xyz*(yard.w*dot(p-reef.xyz,yard.xyz));
         float3 gathered=lerp(linePoint,p,reef.w);
-        if(layer<63) return ReefLine(p,tag,gathered,reef.w);
-        return CanvasVertex(gathered,p,uv,layer,i,reef.w);
+        if(layer<63) return ReefLine(p,tag,gathered,reef.w,_Sheets[i].x);
+        return CanvasVertex(gathered,p,uv,i,i,reef.w);
     }
-    if(layer>=63 && part<150) return CanvasVertex(p,p,uv,layer,-1,1);
+    if(layer>=63 && part<150) return CanvasVertex(p,p,uv,clamp(part-110,0,19),-1,1);
     if (part >= 200)
     {
         float2 flagUV = tag.zw * float2(12,4);
@@ -363,23 +364,29 @@ float3 WorkRig(float3 p, float4 tag, float2 uv, float layer)
     return linePos;
 }
 
-// Shade the split in the original grain so it follows the damaged mast.
-// A crown of torn fibres stays visible around the dark core of the crack.
+// Shade the split in the original grain so it follows a leaning mast.
+// The darker heart opens first, then longer torn fibres and a second fork.
 void MastSplit(inout half3 ink,float3 p)
 {
-    UNITY_BRANCH if(_MastDamage==0 || p.y<1.55 || p.y>3.6 || abs(p.x)>.48) return;
+    UNITY_BRANCH if(_MastDamage==0 || p.y<.8 || p.y>4.5 || abs(p.x)>.5) return;
     [unroll] for(int i=0;i<3;i++)
     {
         float4 pole=_MastLines[i];
         float2 d=p.xz-float2(0,pole.x+p.y*pole.y);
         if(pole.w<=0 || dot(d,d)>pole.z*pole.z*1.16) continue;
+        float wear=saturate((pole.w-1)*.5);
         float grain=dot(d,float2(43,61));
-        float seam=p.y-2.35+.10*sin(grain*.36)+.048*sin(grain*2.7);
-        float fibres=pow(abs(sin(grain)),8);
-        float edge=abs(seam)-(.012+.055*fibres)*pole.w;
+        float y=p.y-_MastHinge;
+        float fibre=abs(sin(grain));
+        float jag=.10*sin(grain*.36)+.048*sin(grain*2.7);
+        float seam=abs(y+jag)-(.012+.055*pow(fibre,8))*(1+3.5*wear);
+        float fork=abs(y*.73-.39-jag)-.03*wear;
+        float edge=min(seam,fork+.24*(1-wear));
+        float tear=abs(frac(grain*.104+.036*sin(y*9))-.5);
+        float ripped=(1-smoothstep(.012,.044,tear))*(1-smoothstep(.13,.3+1.2*wear,abs(y)));
         half3 oak=half3(.82,.46,.20)*(.62+.30*sin(4*grain));
-        ink=lerp(ink,oak,1-smoothstep(.035,.1,edge));
-        ink*=.12+.88*smoothstep(-.008,.025,edge);
+        ink=lerp(ink,oak,max(.81*ripped,1-smoothstep(.035,.12+.14*wear,edge)));
+        ink*=.08+.92*smoothstep(-.008,.025+.025*wear,edge);
     }
 }
 
@@ -387,7 +394,7 @@ float3 RigVertex(float3 rest,float4 tag,float2 uv,float layer)
 {
     int part=(int)round(tag.x*255);
     int owner=0;
-    if(part==0 && tag.z==0) owner=(int)round(tag.w*255);
+    if((part==0 && tag.z==0) || (part>=110 && part<130)) owner=(int)round(tag.w*255);
     else if(part>=200) owner=(int)round(tag.y*255);
     else if(part>=150)
     {
@@ -410,8 +417,17 @@ float3 RigVertex(float3 rest,float4 tag,float2 uv,float layer)
     if(owner==0) return p;
     float4 turn=_MastBends[owner-1];
     if(turn.w<0) return 0;
-    float rise=p.y-2.35;
+    float hinge=_MastHinge;
+    float4 shaft=_MastLines[owner-1];
+    if(shaft.w==4 && p.y<hinge && abs(p.x)<.55 && abs(p.z-shaft.x-shaft.y*p.y)<.8)
+    {
+        // The original keel-to-top tube has only two rings. Its lower
+        // end releases at the hinge, leaving the separate stump behind.
+        p.z+=(hinge-p.y)*shaft.y;
+        p.y=hinge;
+    }
+    float rise=p.y-hinge;
     p.xy=float2(turn.x*p.x+turn.y*rise,turn.x*rise-turn.y*p.x);
-    p.xy+=float2(turn.z,2.35-turn.w);
+    p.xy+=float2(turn.z,hinge-turn.w);
     return p;
 }

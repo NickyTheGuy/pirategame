@@ -184,8 +184,26 @@ namespace PirateGame
                     StrikeHomeMast(m);
                     StrikeHomeMast(m);
                     Verify(target.Masts.Hits(m)==2 && target.Drive>0 && target.Drive<baseline,"partly drawing T"+n);
-                    target.Repair(Inventory.Ship(0),true,4.1f,1<<m);
-                    Verify(!target.Masts.Damaged && Mathf.Approximately(target.Drive,baseline),"repaired T"+n);
+                    StrikeHomeMast(m);
+                    StrikeHomeMast(m);
+                    var stores=Inventory.Ship(0);
+                    int fallen=0;
+                    for(int p=0;p<target.Panels;p++)
+                    {
+                        bool lost=target.MastFor(p)==m;
+                        Verify(target.Health(p)==(lost ? 0 : 100),"loss limited to mast "+m+" T"+n);
+                        if(lost) fallen++;
+                    }
+                    Verify(fallen>0 && target.Masts.Hits(m)==4,"fallen mast T"+n);
+                    target.Repair(stores,true,7,7^(1<<m));
+                    Verify(target.Masts.Stage(m)==0,"cannot rebuild elsewhere");
+                    for(int stage=0;stage<3;stage++) target.Repair(stores,true,6,1<<m);
+                    Verify(!target.Masts.Damaged && stores.SupplyCount(Item.Planks)==14,"bare mast T"+n);
+                    target.Repair(stores,true,4,7^(1<<m));
+                    Verify(stores.SupplyCount(Item.Linen)==20,"cannot repair cloth elsewhere");
+                    for(int p=0;p<fallen;p++) target.Repair(stores,true,4,1<<m);
+                    Verify(!target.Damaged && Mathf.Approximately(target.Drive,baseline) &&
+                        stores.SupplyCount(Item.Linen)==20-fallen,"repaired T"+n);
                 }
                 Debug.Log($"PG-Test T{n} {last+1} working stations, {Hands.Limit} berths, gun, sails, room, return fire, repair");
             }

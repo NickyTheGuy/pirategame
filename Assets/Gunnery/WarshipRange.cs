@@ -26,7 +26,7 @@ namespace PirateGame.Gunnery
             return other!=null && other.Possible(a,b);
         }
         readonly GameObject[] probes=new GameObject[PatrolBrig.Count];
-        readonly MeshCollider[,] warshipCloth=new MeshCollider[PatrolBrig.Count,4];
+        readonly MeshCollider[,] warshipCloth=new MeshCollider[PatrolBrig.Count,PatrolBrig.MaxSails];
         int waitingForHook=-1;
         bool deployed;
         internal int Orders(int slot,int generation)
@@ -58,7 +58,6 @@ namespace PirateGame.Gunnery
                 }
                 ChartGuns(WarshipPlan.Get(id));
                 Brigs[i].Commission(i,id);
-                for(int p=0;p<6;p++) Brigs[i].SetCloth(p,default);
                 Muster(i);
                 Sync(i);
             }
@@ -91,7 +90,15 @@ namespace PirateGame.Gunnery
         bool ICanvasGaps.OpenSheet(int i,Collider face,Vector3 p,float radius)
         {
             ref var ship=ref Brigs[i];
-            bool canvas=panels.TryGetValue(face,out int panel);
+            if(panels.TryGetValue(face,out int panel))
+            {
+                if(!ship.Supported(panel)) return true;
+                if(ship.Plan==null) return false;
+                var sail=ship.Cloth(panel);
+                for(int k=0;k<sail.Hits;k++)
+                    if(TornCanvas.Clear(p,TornCanvas.Point(sail.Wound(k)),TornCanvas.Naval,radius)) return true;
+                return false;
+            }
             // One baked surface can carry multiple masts. Filter the actual
             // ship's lost spars, never disable its sister's shared mesh.
             if(ship.Masts.Broken && !hull.Contains(face))
@@ -99,18 +106,17 @@ namespace PirateGame.Gunnery
                 int slice=FleetWater.Navy(ship);
                 if(ship.Plan==null)
                 {
-                    if(canvas) return !ship.Supported(panel);
                     string part=face.name;
                     if(!part.Contains("lower mast") && !part.Contains("yard, lifts") &&
                         !part.Contains("gaff, boom")) return false;
                     int side=part.StartsWith("Fore") ? 1 : part.StartsWith("Main") ? 0 : MastState.Nearest(slice,p);
-                    return ship.Masts.Hits(side)==2;
+                    return ship.Masts.Hits(side)==4;
                 }
-                if(!canvas && MastState.Bowsprit(slice,p)) return false;
-                if(!canvas && p.y<=MastState.Hinge)
+                if(MastState.Bowsprit(slice,p)) return false;
+                if(p.y<=MastState.Hinge)
                 {
                     int shaft=MastState.Shaft(slice,p);
-                    return shaft>=0 && ship.Masts.Hits(shaft)==2;
+                    return shaft>=0 && ship.Masts.Hits(shaft)==4;
                 }
                 var station=p;
                 if(ship.ShipTier>=4)
@@ -118,12 +124,8 @@ namespace PirateGame.Gunnery
                     float yaw=ship.ShipTier switch {4=>.407f,5=>.417f,6=>.45f,7=>.49f,8=>.432f,_=>.5f};
                     station.z+=p.x*Mathf.Tan(yaw);
                 }
-                if(ship.Masts.Hits(MastState.Nearest(slice,station))==2) return true;
+                if(ship.Masts.Hits(MastState.Nearest(slice,station))==4) return true;
             }
-            if(ship.Plan==null || !canvas || ship.Aft.Hits+ship.Fore.Hits==0) return false;
-            var sail=ship.Cloth(panel);
-            for(int k=0;k<sail.Hits;k++)
-                if(TornCanvas.Clear(p,TornCanvas.Point(sail.Wound(k)),TornCanvas.Naval,radius)) return true;
             return false;
         }
 
@@ -221,7 +223,7 @@ namespace PirateGame.Gunnery
                 Object.Destroy(probes[i]);
                 probes[i]=null;
                 timberSurface[i]=null;
-                warshipCloth[i,1]=warshipCloth[i,3]=null;
+                for(int p=0;p<PatrolBrig.MaxSails;p++) warshipCloth[i,p]=null;
             }
             masks[i]?.Dispose();
             Ships[i]?.Dispose();
@@ -243,7 +245,7 @@ namespace PirateGame.Gunnery
             masks[i]=new ShotMask(m.Probes);
             var root=probes[i]=new GameObject(p.title+" firing surfaces"){layer=5+i/2};
             SceneManager.MoveGameObjectToScene(root,scene);
-            for(int k=0;k<4;k++)
+            for(int k=0;k<m.Probes.Length;k++)
             {
                 if(!m.Probes[k]) continue;
                 var surface=root.AddComponent<MeshCollider>();
@@ -251,7 +253,7 @@ namespace PirateGame.Gunnery
                 if(k==0) { hull.Add(surface); timberSurface[i]=surface; }
                 if(k>=2)
                 {
-                    int panel=k==3 ? 1 : 3;
+                    int panel=k-2;
                     panels.Add(surface,panel);
                     warshipCloth[i,panel]=surface;
                 }

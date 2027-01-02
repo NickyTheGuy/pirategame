@@ -204,7 +204,7 @@ namespace PirateGame.Gunnery
         {
             lastStrike[index]=null;
             paid[index]=false;
-            for(int p=0;p<5;p++) repairs[index,p]=default;
+            for(int p=0;p<PatrolBrig.MaxSails;p++) repairs[index,p]=default;
             int tier = index/2;
             Bind(index);
             Stores[index]=Inventory.Ship(Brigs[index].ShipTier);

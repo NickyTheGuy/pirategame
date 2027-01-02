@@ -20,11 +20,12 @@ namespace PirateGame.Shipwright
         internal readonly Mesh[] Probes;
         internal void Cloth(FleetFit outfit)
         {
-            for(int i=0;i<2;i++)
+            for(int i=0;i<outfit.Plan.Count;i++)
             {
+                int group=outfit.Plan.Group(i);
                 var tint=ShipFittings.PirateCanvas;
-                tint.a=outfit.Sail(i)!=Part.Empty ? 1 : 0;
-                Rig.ShowSheet(i,outfit.Damage[i],tint,outfit.Tears);
+                tint.a=outfit.Sail(group)!=Part.Empty ? 1 : 0;
+                Rig.ShowSheet(i,group,outfit.Damage[i],tint,true);
             }
         }
         readonly Material paint;

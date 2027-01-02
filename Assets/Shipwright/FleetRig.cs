@@ -161,6 +161,7 @@ namespace PirateGame.Shipwright
         void BindMasts(byte[] data,int count)
         {
             int slice=(fleet=='P' ? 18 : fleet=='S' ? 9 : 0)+tier-1;
+            var plan=SailPlan.On(slice);
             var masts=FleetSpars.On(slice);
             var points=MemoryMarshal.Cast<byte,DeckCarving.Vertex>(data.AsSpan(24,count*20));
             var triangles=MemoryMarshal.Cast<byte,int>(data.AsSpan(24+count*20,BitConverter.ToInt32(data,4)*4));
@@ -197,13 +198,28 @@ namespace PirateGame.Shipwright
                         forward[top]=Mathf.Max(forward[top],points[i].p.z);
                     }
                 }
+                // The two naval probes retain ascending vertex order within
+                // each cloth group. The same order identifies its visible
+                // panels in the full and distant mesh. Tags 110–129 are
+                // fixed sails, and 150–165 are the pirate's reefable sails.
+                int course=0,fore=0;
+                while(fore<plan.Count && plan.Group(fore)==0) fore++;
+                int span=tier<=3 ? 2146 : 1950;
+                int ahead=fore*span;
                 for(int i=0;i<count;i++)
                 {
                     ref var tag=ref tags[i];
+                    if(fleet!='P' && points[i].colour.a>=64)
+                    {
+                        int panel=(points[i].colour.a>=128 ? ahead++ : course++)/span;
+                        tag=new Color32((byte)(110+panel),0,0,(byte)(plan.Mast(panel)+1));
+                        continue;
+                    }
                     if(tag.r>0 && tag.r<150) continue;
                     var top=points[Root(i)];
                     var high=top.p;
                     bool cloth=points[i].colour.a>=64 || tag.r>=150 && tag.r<200;
+                    float z=high.z+high.x*sweep;
                     if(!cloth)
                     {
                         // The low ratlines and the jib hem are separate tubes
@@ -213,12 +229,15 @@ namespace PirateGame.Shipwright
                         bool cord=ink.r==197 && ink.g==137 && ink.b==74;
                         if(MastState.Bowsprit(slice,high) && (!cord || high.z<2.2f*masts[^1].Foot.z))
                             continue;
-                        if(high.z<masts[0].Head.z-1 && high.y<masts[0].Head.y*.48f) continue;
+                        // The pirate fleet uses dark hemp for the rungs.
+                        bool rung=(cord || fleet=='P' && ink.r==56 && ink.g==37 && ink.b==25) &&
+                            high.y>1.4f && Mathf.Abs(high.x)>1.2f;
+                        if(rung && high.y<6) z=high.z;
+                        if(!rung && high.z<masts[0].Head.z-1 && high.y<masts[0].Head.y*.48f) continue;
                         // Retain deck furniture, but take the mast rings.
-                        if(high.y<(tier<4 ? 3.5f : 5f) && !(cord && high.y>1.4f) &&
+                        if(high.y<(tier<4 ? 3.5f : 5f) && !rung && !(cord && high.y>1.4f) &&
                             (high.y<1.4f || MastState.Shaft(slice,high)<0)) continue;
                     }
-                    float z=high.z+high.x*sweep;
                     if(forward!=null && Mathf.Abs(high.x)<2)
                         z=.5f*(high.z+forward[Root(i)])+.3f*high.x;
                     int support=0;
@@ -233,58 +252,81 @@ namespace PirateGame.Shipwright
                     // for the distant strand bit. Flags need both UV bytes.
                     if(tag.r==0) tag.a=(byte)(support+1);
                     else if(tag.r>=200) tag.g=(byte)(support+1);
-                    else tag.g+=(byte)(2*(MastState.Nearest(slice,reefs[tag.r-150].Anchor)+1));
+                    else tag.g+=(byte)(2*(plan.Mast(tag.r-150)+1));
                 }
             }
             finally { System.Buffers.ArrayPool<int>.Shared.Return(parent); }
         }
 
         readonly Vector4[] poles=new Vector4[3], bends=new Vector4[3];
-        readonly float[] changedAt=new float[3];
+        readonly float[] changedAt=new float[3], releaseAngle=new float[3];
         int lastMasts=-1;
         bool moving;
+        Transform pirateDeck;
+        Transform[] halyards;
+        MastTimber[] timber;
 
         internal void ShowMasts(int slice,MastState state,bool friendly,float seaTime)
         {
             var masts=FleetSpars.On(slice);
+            // A change in bracing must update the model
+            // without restarting the fall of this mast or its neighbours.
             int mask=0;
-            for(int i=0;i<masts.Length;i++) mask|=state.Hits(i)<<(2*i);
+            for(int i=0;i<masts.Length;i++)
+                mask|=(state.Hits(i) | state.Stage(i)<<3)<<(5*i);
             if(mask==lastMasts && !moving) return;
+            if(mask==0 && lastMasts<0) { lastMasts=0; return; }
             moving=false;
-            if(mask==0)
-            {
-                if(lastMasts>0) paint.SetFloat("_MastDamage",0);
-                lastMasts=0;
-                return;
-            }
             for(int i=0;i<masts.Length;i++)
             {
                 int hits=state.Hits(i);
                 var spar=masts[i];
                 float slope=(spar.Head.z-spar.Foot.z)/spar.Head.y;
-                poles[i]=new Vector4(spar.Foot.z,slope,spar.Radius>0 ? spar.Radius : .4f,hits);
+                poles[i]=new Vector4(spar.Foot.z,slope,spar.Radius>0 ? spar.Radius : .44f,hits);
                 if(lastMasts<0) changedAt[i]=seaTime-4; // Already broken on arrival.
-                else if(((lastMasts>>(2*i))&3)!=hits) changedAt[i]=seaTime;
-                float angle=friendly ? state.Lean(i)*Mathf.Deg2Rad : 0;
-                float slide=0,drop=0;
-                if(!friendly && hits==2)
+                else if(((lastMasts>>(5*i))&7)!=hits)
                 {
-                    // Pivot under gravity before the heel breaks free. Then
-                    // let the stock slide outboard and sink through the sea.
+                    changedAt[i]=seaTime;
+                    releaseAngle[i]=Mathf.Atan2(bends[i].y,bends[i].x);
+                }
+
+                float lean=friendly && hits<4 ? state.Lean(i) : 0;
+                float angle=lean*Mathf.Deg2Rad;
+                float slide=0,drop=0;
+                if(hits==4)
+                {
+                    // Carry the original lean into the break. Both fleets
+                    // reach the horizontal together with the splash at 1.8s.
                     float age=Mathf.Max(0,seaTime-changedAt[i]);
                     moving|=age<3.2f;
                     float fall=Mathf.Min(age/1.8f,1.18f);
-                    angle=1.57f*fall*fall;
+                    angle=Mathf.LerpUnclamped(releaseAngle[i],.5f*Mathf.PI,fall*fall);
                     float free=Mathf.Max(0,age-1.28f);
                     slide=free*5.8f;
                     drop=age<3.2f ? free*free*6.5f : -1;
                 }
                 bends[i]=new Vector4(Mathf.Cos(angle),Mathf.Sin(angle),slide,drop);
+                if(!friendly || !pirateDeck) continue;
+                if(mask!=lastMasts)
+                {
+                    if(hits>0) timber[i]??=new MastTimber(pirateDeck,slice,i);
+                    timber[i]?.Show(hits,state.Stage(i),lean);
+                }
+                // The moving gaff lines are separate LineRenderers. Take
+                // their deck-local frame with the same spar as the canvas.
+                if(!halyards[i]) continue;
+                var lines=halyards[i];
+                bool show=drop>=0;
+                if(lines.gameObject.activeSelf!=show) lines.gameObject.SetActive(show);
+                if(!show) continue;
+                var rotation=Quaternion.AngleAxis(angle*Mathf.Rad2Deg,Vector3.back);
+                var hinge=Vector3.up*MastState.Hinge;
+                lines.SetLocalPositionAndRotation(hinge-rotation*hinge+new Vector3(slide,-drop,0),rotation);
             }
             lastMasts=mask;
             paint.SetVectorArray("_MastLines",poles);
             paint.SetVectorArray("_MastBends",bends);
-            paint.SetFloat("_MastDamage",masts.Length);
+            paint.SetFloat("_MastDamage",mask==0 ? 0 : masts.Length);
         }
 
         void BindTrucks(WarshipPlan plan,byte[] data)
@@ -313,6 +355,7 @@ namespace PirateGame.Shipwright
         internal ShipMesh Bind(Material material,byte[] data,WarshipPlan plan,bool background,GateLining gate=null)
         {
             paint=material;
+            paint.SetFloat("_MastHinge",MastState.Hinge);
             // Dock hulls keep their original keel origin. Ambient contact was
             // baked at the combat waist, so shift sampling by the same amount.
             float water=BitConverter.ToSingle(data,20);
@@ -394,38 +437,66 @@ namespace PirateGame.Shipwright
             splits.Show(damage,plan,skin);
         }
 
-        internal void Close()=>splits?.Close();
+        internal void Close()
+        {
+            splits?.Close();
+            if(timber!=null) foreach(var stump in timber) stump?.Close();
+        }
 
         static readonly int[] CanvasColour={Shader.PropertyToID("_MainCloth"),Shader.PropertyToID("_ForeCloth")};
-        static readonly int[] CanvasCuts={Shader.PropertyToID("_MainCuts"),Shader.PropertyToID("_ForeCuts")};
+        static readonly int CanvasCuts=Shader.PropertyToID("_SheetCuts");
         static readonly int Sheets=Shader.PropertyToID("_Sheets"), Wind=Shader.PropertyToID("_CanvasWind");
-        readonly Vector4[] holes=new Vector4[4];
-        Vector4 sheets=new Vector4(-1,-1,-100,-100);
+        // Separate tear and release history even for cloth with the same dye.
+        // The largest rig carries seventeen individual sails.
+        const int MaxPanels=20;
+        readonly Vector4[] holes=new Vector4[4*MaxPanels], sheets=new Vector4[MaxPanels];
+        readonly PatrolBrig.Sail[] displayed=new PatrolBrig.Sail[MaxPanels];
 
-        internal void ShowSheet(int group,PatrolBrig.Sail sail,Color tint,Vector3[,] tears=null)
+        internal void ShowSheet(int panel,int group,PatrolBrig.Sail sail,Color tint,bool pirate)
         {
             int count=tint.a==0 ? -1 : sail.Hits;
-            // Only a live loss releases the sail. A late arrival sees the
-            // ragged head seam immediately, without replaying the volley.
-            if(count==4 && sheets[group]!=4)
-                sheets[group+2]=sheets[group]>=0 ? Shader.GetGlobalVector(Wind).x : -100;
-            sheets[group]=count;
+            ref var sheet=ref sheets[panel];
+            if(sheet.z>0 && sheet.x==count && displayed[panel].Matches(sail) &&
+                (group==0 ? mainDye : foreDye)==tint) return;
+            // A late arrival sees the ragged seam immediately. It must
+            // not replay an old loss while watching a neighbouring sail.
+            if(count==4 && sheet.x!=4)
+                sheet.y=sheet.z>0 && sheet.x>=0 ? Shader.GetGlobalVector(Wind).x : -100;
+            sheet.x=count;
+            sheet.z=1;
+            displayed[panel]=sail;
             for(int i=0;i<4;i++)
             {
-                if(i>=count) { holes[i]=default; continue; }
-                holes[i]=tears==null ? TornCanvas.Point(sail.Wound(i)) : tears[group,i];
-                holes[i].w=tears==null ? TornCanvas.Naval : TornCanvas.Pirate;
+                ref var hole=ref holes[panel*4+i];
+                if(i>=count) { hole=default; continue; }
+                hole=TornCanvas.Point(sail.Wound(i));
+                hole.w=pirate ? TornCanvas.Pirate : TornCanvas.Naval;
             }
-            paint.SetVectorArray(CanvasCuts[group],holes);
+            paint.SetVectorArray(CanvasCuts,holes);
             paint.SetVector(CanvasColour[group],tint.linear);
             if(group==0)mainDye=tint;else foreDye=tint;
-            paint.SetVector(Sheets,sheets);
+            paint.SetVectorArray(Sheets,sheets);
         }
 
         internal void Lace(Transform root,ShipFinish finish)
         {
+            pirateDeck=root;
+            int slice=FleetWater.Player(tier);
+            int n=FleetSpars.On(slice).Length;
+            timber=new MastTimber[n];
+            halyards=new Transform[n];
             var hemp=finish.Paint("Cord");
-            for(int i=0;i<Sails.Count;i++) loads[i].Lace(reefs[i],root,hemp);
+            for(int i=0;i<Sails.Count;i++)
+            {
+                if(reefs[i].Throat==Vector3.zero) continue;
+                int mast=SailPlan.On(slice).Mast(i);
+                if(!halyards[mast])
+                {
+                    halyards[mast]=new GameObject("Gaff lines").transform;
+                    halyards[mast].SetParent(root,false);
+                }
+                loads[i].Lace(reefs[i],halyards[mast],hemp);
+            }
         }
 
         internal void SetSail(float canvas,float time,Quaternion rotation,float speed)
@@ -435,7 +506,7 @@ namespace PirateGame.Shipwright
             for(int i=0;i<Sails.Count;i++)
             {
                 anchors[i].w=reefs[i].Scale(height);
-                int hits=(int)sheets[Sails[i].group];
+                int hits=(int)sheets[i].x;
                 pressure[i]=loads[i].Update(reefs[i],wind,time,height,hits);
             }
             if(height!=Hoist) paint.SetVectorArray("_Reef",anchors);
