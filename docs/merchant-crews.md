@@ -2,7 +2,7 @@
 
 ## Try it in PG-Test
 
-Use matching protocol 62 builds. Pick **B → A → 1** in PG-Test.cmd for the English sugar freighter. Bring the trader close off starboard and wait for a hail. Aimed guns and high shots leave her in peace. Put a ball close alongside, hit the crew, rig or hull, or send boarders onto a disabled vessel. The master calls for more sail if the ship can still escape. The crew fire back when their weapons bear. The pilot keeps steering away, even while the naval escorts turn toward the fight.
+Use matching protocol 62 builds. Pick **B → A → 1** in PG-Test.cmd for the English sugar freighter. The picker brings just the chosen trader past your starboard side. The naval ships start on their usual distant patrol. Wait for a hail. Aimed guns and high shots leave her in peace. Put a ball close alongside, hit the crew, rig or hull, or send boarders onto a disabled vessel. The master calls for more sail if the ship can still escape. The crew fire back when their weapons bear. The pilot keeps steering away, even while the naval escorts turn toward the fight.
 
 Try **8 → A → 1** for a Spanish aviso, **6 → A → 1** for a French barque, and **9 → A → 1** for a Dutch galliot. Choose **2** as the last key for an alongside start. The ship's sails are already down. Press **G** to board, then take cargo with **E** after surrender. The player commands their own pirate ship. The normal voyage and the drills share combat and cargo rules.
 

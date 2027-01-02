@@ -40,14 +40,13 @@ namespace PirateGame.Gunnery
 
         internal void PassingMerchant(int code)
         {
-            // Place the selected intact ship on the first pass, then let
-            // the ordinary patrol pilot and crew take the wheel.
-            ref var lead=ref Brigs[1];
+            // Stage only this trader. Bringing the entire naval patrol
+            // alongside would put the player in cannon range during a hail.
+            ref var trader=ref Brigs[Berth(code)];
             waitingForHook=-1;
-            lead.Position=new Vector2(47,Formation.Gap*(Berth(code)/2)-19);
-            lead.Heading=lead.TurnRate=0;
-            lead.Speed=4;
-            LineUp();
+            trader.Position=new Vector2(47,-19);
+            trader.Heading=trader.TurnRate=0;
+            trader.Speed=4;
         }
 
         internal static int Berth(int code)=>code>=WarshipPlan.FirstMerchant ?
@@ -85,11 +84,18 @@ namespace PirateGame.Gunnery
             var plan=b.Plan;
             float beam=plan?.Rail ?? (chosen==1 ? 3.06f : chosen==3 ? 3.84f : 4.29f);
             float across=beam+Boarding.Rail+(plan?.Span ?? 2.2f)+1.6f;
+            var station=new Vector2(across,Boarding.Lane-(plan?.gate ?? Gate(chosen/2)));
+            waitingForHook=chosen;
+            if(b.MerchantCode!=0)
+            {
+                b.Position=station;
+                b.Heading=b.Speed=b.TurnRate=0;
+                return;
+            }
             ref var lead=ref Brigs[1];
-            lead.Position=new Vector2(across,Boarding.Lane-(plan?.gate ?? Gate(chosen/2))+Formation.Gap*(chosen/2));
+            lead.Position=station+Vector2.up*(Formation.Gap*(chosen/2));
             lead.Heading=lead.Speed=lead.TurnRate=0;
             LineUp();
-            waitingForHook=chosen;
         }
 
         internal static System.ReadOnlySpan<Vector2> Sections(in PatrolBrig b) =>

@@ -77,7 +77,7 @@ namespace PirateGame
                 ship.Step(.02f,0);
                 Range.Step(ref ship.Ship,.02f,defence);
             }
-            Verify(b.Peaceful && !Range.EngagedAt(slot) && Vector2.Distance(start,b.Position)>1,"friendly passing ship "+code);
+            Verify(b.Peaceful && !Range.Engaged && !Range.EngagedAt(slot) && Vector2.Distance(start,b.Position)>1,"friendly passing ship "+code);
             var pose=b.At(ship.Ship.Seconds);
             Vector3 Near(float x,float y,float z)=>pose.position+pose.rotation*new Vector3(x,y,z);
             float side=b.Plan.beam*.5f;
