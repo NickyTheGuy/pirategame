@@ -47,7 +47,8 @@ namespace PirateGame.Shipwright
                         if(Plan.Group(p)==i) canvas+=Damage[p].Health*Masts.Power(Plan.Mast(p));
                     speed+=canvas*.005f/groupSize[i]*(1+(Refit.Info(Sail(i)).Speed-20)*.01f);
                 }
-                return installed && speed==0 ? EmergencyDrive : speed;
+                // Mending a small topsail must never slow the ship down.
+                return installed ? Mathf.Max(EmergencyDrive,speed) : 0;
             }
         }
         internal float Handling

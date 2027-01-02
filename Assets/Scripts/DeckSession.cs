@@ -1085,7 +1085,7 @@ namespace PirateGame
             {
                 int i=(first+k)%PatrolBrig.Count;
                 var line=Range.Watch[i];
-                int header=12+FastBufferWriter.GetWriteSize<PatrolBrig>();
+                int header=12+Range.Brigs[i].SnapshotBytes;
                 int size=FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
                 int capacity=(1200-header)/size;
                 bool distant=(!fight.Active || i!=first) &&
@@ -1096,7 +1096,7 @@ namespace PirateGame
                     int n=Mathf.Min(capacity,line.Length-start);
                     using var ship=new FastBufferWriter(header+n*size,Allocator.Temp);
                     ship.WriteValueSafe(i);
-                    ship.WriteValueSafe(Range.Brigs[i]);
+                    Range.Brigs[i].WriteSnapshot(ship);
                     ship.WriteValueSafe(start);
                     ship.WriteValueSafe(n);
                     for(int j=start;j<start+n;j++) ship.WriteValueSafe(line[j]);
@@ -1123,7 +1123,8 @@ namespace PirateGame
             reader.ReadValueSafe(out int i);
             if ((uint)i>=PatrolBrig.Count) return;
             int previous=Range.Brigs[i].Code,life=Range.Brigs[i].Generation;
-            reader.ReadValueSafe(out Range.Brigs[i]);
+            if(!PatrolBrig.ReadSnapshot(reader,out var sample)) return;
+            Range.Brigs[i]=sample;
             if(Range.Brigs[i].Code!=previous || life!=Range.Brigs[i].Generation) Range.Muster(i);
             reader.ReadValueSafe(out int start);
             reader.ReadValueSafe(out int n);
