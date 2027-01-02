@@ -24,7 +24,7 @@ Leaving saves each completed stage. An unfinished stage costs nothing and starts
 
 ## PG-Test
 
-Use matching voyage protocol 60 builds. The server stores the height and side of up to four hits on each mast. Those positions travel with the ship snapshot, so arrivals during a fight see the same damage. The separate duel is unchanged.
+Use matching voyage protocol 62 builds. The server stores the height and side of up to four hits on each mast. Those positions travel with the ship snapshot, so arrivals during a fight see the same damage. The separate duel is unchanged.
 
 * `-solo -fleetTest` checks four impacts, interrupted work, supply shortages, bare rig drive, individual sails, escort movement and replacement. The graphical run captures the same view at each hit, then the fall, splash, stump and rebuild.
 * Run a private server and two clients with `-fleetTest` to check shared damage, rebuild stages and costs.

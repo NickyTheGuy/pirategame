@@ -19,7 +19,7 @@ After updates, run `./Tools/Mac.command build` in Terminal and reopen `Builds/Ma
 
 Use matching builds on a trusted local network. Replace `192.168.1.42` with the host’s local IPv4 address. Keep UDP port `7777` off the public internet.
 
-One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 60 builds.
+One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 62 builds.
 
 | Action | Command |
 | --- | --- |
@@ -32,7 +32,7 @@ Each player starts with their own T1 in the same ocean. In **B → Friends**, sh
 
 ## Gameplay
 
-Choose **Single Player**. Look left for practice targets or sail straight ahead to meet the patrol.
+Choose **Single Player**. Look left for practice targets or sail ahead to meet the patrol and [merchant ships](docs/merchant-voyages.md).
 
 - Move with **WASD**. Press **E** to take or leave a station.
 - At the wheel, adjust sail with **W/S** and steer with **A/D**.
