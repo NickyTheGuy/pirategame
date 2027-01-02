@@ -101,11 +101,98 @@ namespace PirateGame
             }
         }
 
+        // Merchant prizes can fill both sides of a long hold. Follow the
+        // boarding graph back up the same flight with a physical load.
+        bool WalkTrade(int i,Vector3 here,Vector3 goal,float dt)
+        {
+            ref var p=ref Watch.Poses[i];
+            ref var work=ref trips[i];
+            int route=~i; // Positive slots are reserved for the surgeon.
+            var next=passage.RescueStep(route,here,goal,dt*2.54f);
+            var dest=crossing.Here(next);
+            if(Blocked(CrewWatch.Id(i),p.Feet,dest))
+            {
+                if(work.Stalled==0)
+                {
+                    bool Clear(Vector3 a,Vector3 b)=>!Blocked(CrewWatch.Id(i),crossing.Here(a),crossing.Here(b));
+                    passage.DivertRescue(route,here,goal,Clear);
+                }
+                work.Stalled+=dt;
+                return work.Stalled<5;
+            }
+            work.Stalled=0;
+            p.Facing=Bearing(dest-p.Feet);
+            p.Feet=dest;
+            p.Action=TaskAtSea.Walk;
+            return true;
+        }
+
+        void HaulTrade(int i,float dt,Parcel box)
+        {
+            ref var trip=ref trips[i];
+            ref var pose=ref Watch.Poses[i];
+            var here=crossing.There(pose.Feet);
+            var entry=gangways?.Entry(fight,PathFor(i)) ?? fight.Entry;
+            if(!trip.Returning)
+            {
+                var parcel=cargo.Find(trip.Prize);
+                if(parcel==null || parcel.Data.Place!=Stowage.Enemy || cargo.Space()<0)
+                {
+                    parcel=null;
+                    if(!fight.Recalling && cargo.Space()>=0)
+                    foreach(var candidate in cargo.Items)
+                    {
+                        if(candidate.Data.Place!=Stowage.Enemy || candidate.Deferred)continue;
+                        bool claimed=false;
+                        for(int j=0;j<trips.Length;j++)
+                            if(i!=j && trips[j].Prize==candidate.Data.Id && !Watch.Poses[j].Health.Disabled)
+                                {claimed=true;break;}
+                        if(claimed || !passage.Berth(entry,candidate.Data.Feet,fight.Hold.Floor,out trip.PickupPost))continue;
+                        parcel=candidate;
+                        break;
+                    }
+                    passage.EndRescue(~i);
+                    trip.Prize=parcel?.Data.Id ?? 0;
+                    trip.Settle=trip.Stalled=trip.BestDistance=0;
+                }
+                if(parcel!=null)
+                {
+                    if(!Reachable(parcel,pose.Feet,crossing) || (here-trip.PickupPost).sqrMagnitude>.23f)
+                    {
+                        if(WalkTrade(i,here,trip.PickupPost,dt))return;
+                        parcel.Deferred=true;
+                    }
+                    else
+                    {
+                        if(FaceCargo(ref pose,crossing.Here(parcel.Data.Feet),ref trip,dt))return;
+                        if(cargo.Take(parcel,CrewWatch.Id(i),Landing(i),Outward(parcel,pose.Facing))) trip.Pause=.68f;
+                    }
+                }
+                passage.EndRescue(~i);
+                trip.Returning=true;
+                trip.Prize=0;
+                return;
+            }
+            if((here-entry).sqrMagnitude>.18f)
+            {
+                if(!WalkTrade(i,here,entry,box!=null ? dt*.79f : dt))
+                {
+                    passage.EndRescue(~i);
+                    trip.Stalled=0;
+                }
+            }
+            else
+            {
+                passage.EndRescue(~i);
+                trip.Goal=Stop.Board;
+            }
+        }
+
         Parcel WaitingCargo()
         {
             if(fight.Recalling || cargo.Space()<0 || cargo.DeckLoad()!=null) return null;
             foreach(var box in cargo.Items)
-                if(box.Data.Place==Stowage.Enemy || box.Data.Place==Stowage.Foreign &&
+                if(box.Data.Place==Stowage.Enemy && !box.Deferred || box.Data.Place==Stowage.Foreign &&
                     Reachable(box,crossing.Here(fight.Hold.Landing),crossing)) return box;
             return null;
         }
@@ -119,6 +206,15 @@ namespace PirateGame
             foreach(var b in cargo.Items)
                 if(b.Data.Place==Stowage.Enemy || b.Data.Place==Stowage.Foreign) spots++;
             if(spots==0) return true;
+            if(fight.Plan?.Merchant==true)
+            {
+                // Merchant hatches have one narrow flight. Wait on the
+                // home deck while a carrier climbs back out with a crate.
+                spots=1;
+                if(advance[slot]==0)
+                    for(int j=0;j<trips.Length;j++)
+                        if(j!=slot && advance[j]>0 && !Watch.Poses[j].Health.Disabled) return true;
+            }
             for(int j=0;j<trips.Length;j++)
             {
                 if(j==slot || Watch.Poses[j].Recruit==0 || Watch.Poses[j].Health.Disabled ||
@@ -384,6 +480,7 @@ namespace PirateGame
         {
             ref var trip=ref trips[i];
             if(trip.Returning || advance[i]==0) return;
+            if(fight.Plan?.Merchant==true) passage?.EndRescue(~i);
             trip.Pause=0;
             trip.Returning=true;
             if(advance[i]<1) trip.Goal=Stop.Board;
@@ -649,6 +746,11 @@ namespace PirateGame
                 ChooseExit(i,dt);
                 ReturnToRamp(i,dt,false);
                 if(advance[i]==0) RejoinBoarding(i);
+                return;
+            }
+            if(fight.Plan?.Merchant==true && passage!=null && advance[i]>=1 && trip.Goal>=Stop.Entry)
+            {
+                HaulTrade(i,dt,box);
                 return;
             }
             if(WaitForLanding(i,dt)) return;

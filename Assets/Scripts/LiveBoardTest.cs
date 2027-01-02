@@ -97,18 +97,27 @@ namespace PirateGame
             Watch.Sync(Hands,Battery,Hull);
         }
 
+        // Leave the narrow stair down to the cargo rack clear for a laden
+        // hand, even when a captain stands still during a solo or co-op trial.
+        Vector3 MerchantLookout()
+        {
+            var path=gangways.Paths[gangways.Paths.Length/2];
+            return gangways.Tier==2 ? path.Base(-1) : path.Base(1)-Vector3.right*.89f;
+        }
+
         // Reuse the existing patrol drill. This variant starts the player
         // alongside the selected commission in a fully hired matching hull.
         void MatchBoardingDrill()
         {
             if(crowdTest) Hands=new Crew(1710);
             // The starter has no player boarding order, even against T1.
-            int tier=Mathf.Max(2,PatrolChoice%10);
+            int tier=Mathf.Max(2,PatrolOutfit);
             Shipyard.Toggle();
             Verify(BoardPirate(tier),"select matching pirate ship");
             Shipyard.Menu.ChangeShip();
-            AlignDrill(PatrolChoice);
-            crew[LocalId].Pose.Feet=gangways.Paths[gangways.Paths.Length/2].Base(1);
+            if(!PassingDrill) AlignDrill(PatrolChoice);
+            crew[LocalId].Pose.Feet=PatrolChoice>=WarshipPlan.FirstMerchant ?
+                MerchantLookout() : gangways.Paths[gangways.Paths.Length/2].Base(1);
             deckWalk=new PirateWalk(Vessel,0,Outfit);
             HireBoarders(Hands.Limit);
             command.Yaw=90;

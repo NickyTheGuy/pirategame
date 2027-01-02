@@ -217,6 +217,30 @@ namespace PirateGame
             return false;
         }
 
+        // Choose a reachable stance by the inboard face of a trade rack.
+        // In a well both banks can share a single central carrying lane.
+        internal bool Berth(Vector3 entry,Vector3 crate,float floor,out Vector3 stance)
+        {
+            stance=default;
+            int start=Nearest(entry);
+            if(start<0) return false;
+            MapTo(start);
+            float best=float.PositiveInfinity;
+            var face=new Vector3(crate.x-Mathf.Sign(crate.x)*.85f,floor,crate.z);
+            for(int i=0;i<places.Count;i++)
+            {
+                if(toward[i]<0 || Mathf.Abs(places[i].y-floor)>.01f)continue;
+                var p=places[i];
+                float x=p.x-crate.x,z=p.z-crate.z;
+                if(x*x+z*z>1.66f*1.66f)continue;
+                float score=(p-face).sqrMagnitude;
+                if(score>=best)continue;
+                best=score;
+                stance=p;
+            }
+            return best<float.PositiveInfinity;
+        }
+
         public Vector3 Next(Vector3 from,Vector3 goal)
         {
             int end=Nearest(goal),start=Nearest(from);

@@ -85,7 +85,7 @@ namespace PirateGame.Shipwright
 
         internal const float BodyScale=.93f;
         internal PirateModel(int type,Transform parent,int recruit=0,bool armsOnly=false,
-            PatrolRange.WatchRole? duty=null,int shipTier=1,string fleet="British")
+            PatrolRange.WatchRole? duty=null,int shipTier=1,string fleet="British",int trade=0)
         {
             role=type;
             Recruit=recruit;
@@ -181,6 +181,11 @@ namespace PirateGame.Shipwright
                 body.enabled=false;
                 pirate=JackalRig.Create(body,Root,duty.HasValue,type!=Player);
                 if(duty.HasValue) FitWatch(duty.Value,shipTier,fleet);
+                if(trade!=0)
+                {
+                    Civilian=MerchantCrew.Dress(pirate,trade,recruit%16);
+                    Root.name=(recruit%16<5 ? Civilian.Name : "Merchant hand "+(recruit%16))+" · "+MerchantCrew.Nation(trade);
+                }
                 if(VoyageMotion.Available)
                 {
                     pirate.Motion=pirate.gameObject.AddComponent<VoyageMotion>();

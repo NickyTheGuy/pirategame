@@ -101,6 +101,7 @@ namespace PirateGame
                     if(v==chatter) chatter=null;
                     v.outputAudioMixerGroup=vocal ? VoyageMix.Crew : VoyageMix.World;
                     if(v==guardCall) guardCall=null;
+                    if(v==traderVoice) traderVoice=null;
                     v.transform.position=at;
                     v.spatialBlend=local ? 0 : 1;
                     v.maxDistance=range;

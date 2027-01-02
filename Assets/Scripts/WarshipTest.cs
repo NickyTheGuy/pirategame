@@ -10,6 +10,8 @@ namespace PirateGame
     {
         static readonly bool PatrolBoard=HasFlag("-patrolBoard");
         static readonly bool networkTrial=HasFlag("-warshipTest");
+        static bool PassingDrill=>!PatrolBoard && HasFlag("-matchBoard") && PatrolChoice>=WarshipPlan.FirstMerchant;
+        static int PatrolOutfit=>WarshipPlan.Get(PatrolChoice)?.Outfit ?? PatrolChoice%10;
         static int PatrolChoice
         {
             get
@@ -18,6 +20,8 @@ namespace PirateGame
                 int pos=Array.IndexOf(args,PatrolBoard ? "-patrolBoard" : "-patrolVoyage");
                 if(pos<0) return 0;
                 var id=pos+1<args.Length ? args[pos+1].ToUpperInvariant() : "";
+                int merchant=WarshipPlan.MerchantCode(id);
+                if(merchant!=0) return merchant;
                 return id.Length==2 && (id[0]=='S'||id[0]=='B') && id[1]>='1' && id[1]<='9'
                     ? (id[0]=='S' ? 10 : 0)+(id[1]-'0') : 14;
             }
@@ -42,7 +46,7 @@ namespace PirateGame
                 Verify(h.Weapon==PatrolRange.Firearm(h.Rifle,grade),"issued gun");
                 Verify(!h.Rifle || h.InHand(true)==h.InHand(false),"fixed bayonet");
             }
-            Verify(count[0]==1 && count[1]>0 && count[2]>0 && count[3]>0,"all stations");
+            Verify(count[0]==1 && count[1]>0 && (count[2]>0 || plan?.Merchant==true && plan.guns.Length==0) && count[3]>0,"all stations");
             if(plan!=null)
             {
                 Verify(line.Length==plan.posts.Length && Range.Ships[slot].Probes[0],"watch and timber");
@@ -55,6 +59,7 @@ namespace PirateGame
                     for(uint turn=0;turn<plan.guns.Length;turn++)
                         if(Range.NavalPort(g,out int port,turn)) ports.Add(port);
                 Verify(ports.Count==plan.guns.Length,"every gun in rotation");
+                if(plan.Merchant) return;
                 var paths=new BoardingPassage(plan);
                 foreach(var s in plan.stairs)
                 {
@@ -234,9 +239,11 @@ namespace PirateGame
             // When a whole row meets gun ports or fittings at this roll,
             // probe the adjacent boards within the same critical band.
             foreach(float height in new[]{.09f,-.23f,.27f})
-            for(int j=0;j<28;j++)
+            for(int j=0;j<(ship.Plan.Merchant ? 64 : 28);j++)
             {
-                var start=World(new Vector3(ship.Plan.beam*.5f+1.4f,ship.Plan.water,j*.25f-3.25f));
+                // A full row of dunnage can back the entire central bay.
+                float z=ship.Plan.Merchant ? (j-31.5f)*ship.Plan.length*.011f : j*.25f-3.25f;
+                var start=World(new Vector3(ship.Plan.beam*.5f+1.4f,ship.Plan.water,z));
                 start.y=Ocean.Level+Ocean.Rise(start+inward*1.4f,time)+height;
                 if(!Range.Sweep(start,start+inward*4,time,time,out var hit) ||
                     hit.Index!=slot || hit.Kind!=GunCycle.Impact.Wood) continue;
@@ -378,7 +385,7 @@ namespace PirateGame
                     for(int n=1;n<4;n++) Range.Apply(contact);
                     var ship=Range.Brigs[slot];
                     Verify(ship.Cloth(panel).Health==0 && !Hit(out _),"no invisible "+label);
-                    Verify(!Range.SailsDown(slot) && Mathf.Approximately(ship.SpeedScale,1-1f/ship.SailCount),
+                    Verify(Range.SailsDown(slot)==(ship.SailCount==1) && Mathf.Approximately(ship.SpeedScale,1-1f/ship.SailCount),
                         "lost only "+label);
                     for(int p=0;p<ship.SailCount;p++)
                         if(p!=panel) Verify(ship.Cloth(p).Health==100,"independent "+label+" and "+p);
@@ -401,9 +408,13 @@ namespace PirateGame
             Enemy=new PatrolBattery();
             Hull=new HullDamage();
             ref var brig=ref Range.Brigs[1];
-            brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2));
+            // A merchant is already moving when surprised. Let it cross
+            // the beam while the ordinary port gun crew runs out its piece.
+            float run=code>=WarshipPlan.FirstMerchant ? 11 : 0;
+            brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2)-run);
             brig.Heading=0;
             Range.LineUp();
+            if(code>=WarshipPlan.FirstMerchant) Range.AlarmTrader(slot,ship.Ship.Seconds);
             if(dismasted)
             {
                 for(int j=0;j<3;j++)
@@ -432,7 +443,7 @@ namespace PirateGame
             using var reader=new Unity.Netcode.FastBufferReader(writer,Unity.Collections.Allocator.Temp);
             Verify(PatrolBrig.ReadSnapshot(reader,out var copy) && writer.Length==ship.SnapshotBytes &&
                 reader.Position==writer.Length && copy.Code==ship.Code && copy.Masts.Matches(ship.Masts) &&
-                copy.Position==ship.Position,"fleet snapshot "+ship.Code);
+                copy.Fleeing==ship.Fleeing && copy.Position==ship.Position,"fleet snapshot "+ship.Code);
             for(int i=0;i<ship.SailCount;i++)
                 Verify(copy.Cloth(i).Matches(ship.Cloth(i)),"fleet snapshot sail "+i);
         }
@@ -441,6 +452,12 @@ namespace PirateGame
         {
             helmTest=true;
             yield return new WaitForSeconds(1);
+            if(solo && HasFlag("-merchantTest"))
+            {
+                yield return MerchantTrial();
+                Application.Quit();
+                yield break;
+            }
             if(!solo)
             {
                 float until=Time.realtimeSinceStartup+60;

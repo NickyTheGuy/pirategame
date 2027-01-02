@@ -519,7 +519,8 @@ namespace PirateGame.Gunnery
         {
             var role=plan.posts[index].role;
             var actor=new PirateModel(PirateModel.British(role),transform,slot*16+index,
-                duty:role,shipTier:plan.code%10,fleet:plan.code>10 ? "Spanish" : "British");
+                duty:role,shipTier:plan.Outfit,fleet:plan.Merchant ? MerchantCrew.Nation(plan.code)==Registry.Spanish ? "Spanish" : "British" :
+                    plan.code>10 ? "Spanish" : "British",trade:plan.Merchant ? plan.code : 0);
             actor.Root.gameObject.SetActive(false);
             actor.Root.SetParent(b.ship,false);
             return actor;
@@ -586,11 +587,11 @@ namespace PirateGame.Gunnery
                 if(b.commission!=state.Code || b.fitted!=fitted || b.hands.Length!=session.Range.Watch[i].Length)
                 {
                     b.commission=state.Code;
-                    b.ship.name=state.Fleet+" T"+state.ShipTier;
+                    b.ship.name=state.MerchantCode!=0 ? state.Plan.title : state.Fleet+" T"+state.ShipTier;
                     b.classic.gameObject.SetActive(fitted==null);
                     if (b.fitted != fitted)
                     {
-                        b.stores = fitted == null ? null : deckStores.Live(fitted.Root, state.Plan.key);
+                        b.stores = fitted == null || state.Plan.Merchant ? null : deckStores.Live(fitted.Root, state.Plan.key);
                         b.racks=null;
                         if(fitted!=null)
                         {
@@ -634,6 +635,7 @@ namespace PirateGame.Gunnery
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 float distance = Vector3.Distance(cameraPosition,pos);
                 float detailRange = distance * scale;
+                if(state.MerchantCode!=0) fitted?.Cargo(state,session.ShowingPrize(i),detailRange);
                 fitted?.Draw(state,detailRange,session.Range.Timber(i),session.Range.Skin(i));
                 fitted?.Rig.ShowMasts(FleetWater.Navy(state),state.Masts,fitted.Root,sea.Time);
                 if(fitted==null || detailRange<240)
@@ -660,7 +662,7 @@ namespace PirateGame.Gunnery
                 }
                 bool fittings=detailRange < (b.near ? 110 : 100);
                 if (b.stores) b.stores.Renderer.forceRenderingOff = !fittings;
-                if(fittings && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores,i);
+                if(fittings && state.MerchantCode==0 && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores,i);
                 if (b.near!=fittings)
                 {
                     foreach (var part in b.details) part.forceRenderingOff=!fittings;
@@ -683,7 +685,7 @@ namespace PirateGame.Gunnery
                     if(model==null)
                     {
                         model=b.hands[j]=new PirateModel(PirateModel.British(hand.Role),b.ship,i*16+j,
-                            duty:hand.Role,shipTier:state.ShipTier,fleet:state.Fleet);
+                            duty:hand.Role,shipTier:state.ShipTier,fleet:state.Fleet,trade:state.MerchantCode);
                         model.Root.localPosition=hand.Feet;
                         model.Root.localRotation=Quaternion.Euler(0,hand.Facing,0);
                     }
@@ -734,7 +736,7 @@ namespace PirateGame.Gunnery
                     bool gunner=hand.Role==PatrolRange.WatchRole.Gunner;
                     long before=gunner && (session.crowdTest || session.gunnerTest && i==0 && j==2)
                         ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                    var weapon=hand.InHand(state.Boarded);
+                    var weapon=state.Peaceful ? Item.Empty : hand.InHand(state.Boarded);
                     model.HomeDeck=session;
                     if(!(gunner && !session.GunnerBaseline && model.TryCutlass(target,weapon,hand.BladeSpace,session.SailingSnapshot.Seconds,dt,returning)) &&
                         model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,weapon,
@@ -1027,6 +1029,13 @@ namespace PirateGame.Gunnery
                     enemy.turn!=incoming.Turn || enemy.traverse!=incoming.Traverse ||
                     enemy.elevation!=incoming.Elevation;
                 float reach=GunBattery.Reach;
+                if(plan!=null && plan.guns.Length==0)
+                {
+                    // Unarmed merchant. Finish splashes and smoke from the
+                    // last commission without binding a nonexistent port.
+                    DrawShot(enemy,incoming,GunCycle.Reload,reach,i,true);
+                    continue;
+                }
                 if(plan!=null) reach*=plan.guns[incoming.Turn%plan.guns.Length].scale;
                 if(move)
                 {

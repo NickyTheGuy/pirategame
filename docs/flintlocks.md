@@ -14,7 +14,7 @@ Every player starts with one pistol slot and a [holster](red-jackal.md#inventory
 
 The server spends the loaded round and reports the muzzle once. On each physics step it checks the distance the ball actually travelled against cover and sailors. Only the first contact can wound. Changing weapons during flight leaves the round in play. The opening volleys and boarding guard use the same flight model with their own accuracy, damage and range.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 60 builds on the server and all clients.
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 62 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.

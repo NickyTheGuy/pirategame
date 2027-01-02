@@ -87,6 +87,9 @@ namespace PirateGame.Shipwright
         const float Strip=2;
         readonly Footprint[][] nearby;
         readonly float low,high,stern;
+        // Merchant deck loads and dunnage are part of the fitted model.
+        static readonly StorePlan fitted=new();
+        StorePlan() { Items=System.Array.Empty<Item>(); }
         StorePlan(BinaryReader file)
         {
             Items=new Item[file.ReadInt32()];
@@ -147,8 +150,8 @@ namespace PirateGame.Shipwright
                 plans[Index(new string(file.ReadChars(2)))]=new StorePlan(file);
         }
         static int Index(string key) => (key[0]=='P' ? 20 : key[0]=='S' ? 10 : 0)+(key[1]-'0');
-        internal static StorePlan Get(string key) => plans[Index(key)];
+        internal static StorePlan Get(string key) => key[0]=='M' ? fitted : plans[Index(key)];
         internal static StorePlan Pirate(int tier) => plans[20+tier];
-        internal static StorePlan Navy(int code) => plans[code];
+        internal static StorePlan Navy(int code) => code>=WarshipPlan.FirstMerchant ? fitted : plans[code];
     }
 }

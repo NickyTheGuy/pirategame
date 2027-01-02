@@ -945,7 +945,7 @@ namespace PirateGame
             System.Array.Fill(landingOrder,-1);
             // A pair covers each extra lane of the broadest batteries.
             // Use the actual weather watch, never create new defenders.
-            int pickets=(fight.Commission%10) switch { 9=>12, 8=>10, 6 or 7=>8, _=>6 };
+            int pickets=(fight.Plan?.Outfit ?? fight.Commission%10) switch { 9=>12, 8=>10, 6 or 7=>8, _=>6 };
             for(int n=0;n<Mathf.Min(pickets,guards.Length);n++)
             {
                 float best=float.PositiveInfinity;

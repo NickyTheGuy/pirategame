@@ -70,7 +70,7 @@ namespace PirateGame.Gunnery
                 ref var brig = ref range.Brigs[i];
                 var delta = brig.Centre(start) - sight.Origin;
                 float distance = delta.magnitude;
-                if (distance > reach || !brig.Afloat(start)) continue;
+                if (distance > reach || !brig.Afloat(start) || brig.Peaceful || brig.MerchantCode!=0 && !range.Defending(i,range.JackalHull.Deck)) continue;
                 var local = sight.Inverse * delta;
                 if (sight.Side * local.x <= 0 || Mathf.Abs(local.z) > distance * .85f + 10) continue;
 

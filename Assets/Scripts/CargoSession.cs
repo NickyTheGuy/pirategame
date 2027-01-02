@@ -36,6 +36,12 @@ namespace PirateGame
             {
                 var local=span.There(feet);
                 var hold=span.Fight.Hold;
+                if(span.Fight.Plan?.Merchant==true)
+                {
+                    var dunnage=local-box.Data.Feet;
+                    return Mathf.Abs(local.y-hold.Floor)<.29f &&
+                        dunnage.x*dunnage.x+dunnage.z*dunnage.z<=1.85f*1.85f;
+                }
                 return hold.OnStairs(local) && local.y<hold.Floor+.27f;
             }
             var d=Location(box,span)-feet;
@@ -216,6 +222,7 @@ namespace PirateGame
                 trip.AfterCastOff=fight.Side;
                 advance[i]=0;
             }
+            if(fight.Plan?.Merchant==true) Range.Brigs[fight.Ship].Unloaded=cargo.Taken(fight.Ship);
             cargo.Release();
         }
 
@@ -240,7 +247,7 @@ namespace PirateGame
                 bool near=cargo.NearShelf(sailor.Pose.Feet);
                 if(sailor.SentCargo==cargo.Revision && near==sailor.SentShelves &&
                     (!near || room==sailor.SentPlankSpace)) continue;
-                // Up to 24 home parcels plus the six cases in a prize hold.
+                // Up to 24 home parcels and 44 cases on a merchantman.
                 // Only snapshots larger than a datagram need fragmentation.
                 int parcelBytes=FastBufferWriter.GetWriteSize<Parcel.State>()+(near ? 4+3*Inventory.ParcelSlots : 0);
                 using var w=new FastBufferWriter(6+parcelBytes*cargo.Items.Count,Allocator.Temp);

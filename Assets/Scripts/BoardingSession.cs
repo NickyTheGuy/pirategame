@@ -204,6 +204,7 @@ namespace PirateGame
             fight.Captain=id;
             fight.Begin(Phase.Muster);
             ref var brig=ref Range.Brigs[fight.Ship];
+            Range.AlarmTrader(fight.Ship,sailing.Ship.Seconds);
             brig.Boarded=true;
             brig.Speed=brig.TurnRate=0;
             brig.SampleTime=sailing.Ship.Seconds;

@@ -51,7 +51,7 @@ namespace PirateGame.Shipwright
                     float quarter=player ? fittings.QuarterHeight(tier) : 2.44f;
                     var levels=new[]{player ? -2.49f : -2.44f,0,quarter,player ? 2*quarter : -4.88f};
                     string folder=Root+(player || slot<3 ? "Dock/" : "Warships/");
-                    Bake(ctx,folder,key,levels,pixels,slot<3 ? null : fittings);
+                    Bake(ctx,folder,key,levels,pixels,slot<3 || key[0]=='M' ? null : fittings);
                 }
                 contacts.SetPixelData(pixels,0,slot);
             }
@@ -113,7 +113,7 @@ namespace PirateGame.Shipwright
                 else if(part>=200) rig.BaseStream.Position+=2*n;
                 else if(part>=149) rig.BaseStream.Position+=part>=150 && part<170 ? 12 : 8;
                 Array.Fill(moving,true,start,n);
-                if(cloth!=null && part>=149) Array.Fill(cloth,true,start,n);
+                if(cloth!=null && part>=110) Array.Fill(cloth,true,start,n);
             }
             return moving;
         }

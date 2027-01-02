@@ -139,7 +139,7 @@ namespace PirateGame
             var stage=new Vector3(.10f,0,-2.48f);
             var facing=Quaternion.Euler(0,90,0);
             int fleet=0,tier=0,focus=-1;
-            float t=0,orbit=0,zoom=1,peak=0,worstRod=0;
+            float t=0,orbit=0,zoom=1,peak=0,worstRod=0,worstAim=0;
             bool paused=false;
             int samples=0,rods=0;
             float bend=0,twist=0;
@@ -258,7 +258,15 @@ namespace PirateGame
                     if(m.GunDrawn)
                     {
                         var cock=m.Kit.Held.transform.Find("Cock").localRotation;
-                        if(t>1.35f && t<1.96f) Verify(m.TriggerGap<.002f,"hand on authored trigger wrist");
+                        if(t>1.35f && t<1.96f)
+                        {
+                            Verify(m.TriggerGap<.002f,"hand on authored trigger wrist");
+                            if(i==3)
+                            {
+                                worstAim=Mathf.Max(worstAim,ReadyMusketGap(m));
+                                Verify(worstAim<.015f,"watch support hand on the fore-end");
+                            }
+                        }
                         // The rifleman keeps the stock for the block, thrust
                         // and recovery while the others switch to a blade.
                         if(t>1.35f && (t<17.74f || i==3))
@@ -296,6 +304,7 @@ namespace PirateGame
                     sample++;
                 }
             }
+            Debug.Log($"PG-Test watch worst aimed grip {worstAim*1000:F3} mm");
             Debug.Log($"PG-Test watch firearm wrist bend {bend:F1} degrees, twist {twist:F1} degrees");
             Verify(bend<50 && twist<40,"watch firearm wrist alignment");
             Debug.Log($"PG-Test watch blade wrist bend {bladeBend:F1} degrees, twist {bladeTwist:F1} degrees");
