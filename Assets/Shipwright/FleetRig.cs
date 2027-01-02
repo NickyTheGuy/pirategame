@@ -262,12 +262,12 @@ namespace PirateGame.Shipwright
         readonly float[] changedAt=new float[3], releaseAngle=new float[3];
         int lastMasts=-1;
         bool moving;
-        Transform pirateDeck;
         Transform[] halyards;
         MastTimber[] timber;
 
-        internal void ShowMasts(int slice,MastState state,bool friendly,float seaTime)
+        internal void ShowMasts(int slice,MastState state,Transform deck,float seaTime)
         {
+            bool friendly=fleet=='P';
             var masts=FleetSpars.On(slice);
             // A change in bracing must update the model
             // without restarting the fall of this mast or its neighbours.
@@ -282,7 +282,7 @@ namespace PirateGame.Shipwright
                 int hits=state.Hits(i);
                 var spar=masts[i];
                 float slope=(spar.Head.z-spar.Foot.z)/spar.Head.y;
-                poles[i]=new Vector4(spar.Foot.z,slope,spar.Radius>0 ? spar.Radius : .44f,hits);
+                poles[i]=new Vector4(spar.Foot.z,slope,spar.Radius+(friendly ? 0 : .05f),hits);
                 if(lastMasts<0) changedAt[i]=seaTime-4; // Already broken on arrival.
                 else if(((lastMasts>>(5*i))&7)!=hits)
                 {
@@ -306,12 +306,19 @@ namespace PirateGame.Shipwright
                     drop=age<3.2f ? free*free*6.5f : -1;
                 }
                 bends[i]=new Vector4(Mathf.Cos(angle),Mathf.Sin(angle),slide,drop);
-                if(!friendly || !pirateDeck) continue;
                 if(mask!=lastMasts)
                 {
-                    if(hits>0) timber[i]??=new MastTimber(pirateDeck,slice,i);
-                    timber[i]?.Show(hits,state.Stage(i),lean);
+                    // The shader carries the upper mast away. The broken heel
+                    // remains attached to the ship through sinking or boarding.
+                    int damage=friendly || hits==4 ? hits : 0;
+                    if(damage>0)
+                    {
+                        timber??=new MastTimber[masts.Length];
+                        timber[i]??=new MastTimber(deck,slice,i);
+                    }
+                    timber?[i]?.Show(damage,state.Stage(i),lean);
                 }
+                if(!friendly || halyards==null) continue;
                 // The moving gaff lines are separate LineRenderers. Take
                 // their deck-local frame with the same spar as the canvas.
                 if(!halyards[i]) continue;
@@ -355,7 +362,6 @@ namespace PirateGame.Shipwright
         internal ShipMesh Bind(Material material,byte[] data,WarshipPlan plan,bool background,GateLining gate=null)
         {
             paint=material;
-            paint.SetFloat("_MastHinge",MastState.Hinge);
             // Dock hulls keep their original keel origin. Ambient contact was
             // baked at the combat waist, so shift sampling by the same amount.
             float water=BitConverter.ToSingle(data,20);
@@ -365,6 +371,10 @@ namespace PirateGame.Shipwright
             float waist=navy==null ? 0 : water-navy.water;
             float quarter=pirate ? hull.QuarterHeight : 2.44f;
             int slice=pirate ? FleetWater.Player(tier) : (fleet=='S' ? 9 : 0)+tier-1;
+            var spars=FleetSpars.On(slice);
+            Vector4 hinges=default;
+            for(int i=0;i<spars.Length;i++) hinges[i]=spars[i].Snap;
+            paint.SetVector("_MastHinge",hinges);
             paint.SetVector("_HullPlan",new Vector4(slice+1,water,waist,pirate ? quarter : -quarter));
             if(!pirate)
             {
@@ -480,10 +490,8 @@ namespace PirateGame.Shipwright
 
         internal void Lace(Transform root,ShipFinish finish)
         {
-            pirateDeck=root;
             int slice=FleetWater.Player(tier);
             int n=FleetSpars.On(slice).Length;
-            timber=new MastTimber[n];
             halyards=new Transform[n];
             var hemp=finish.Paint("Cord");
             for(int i=0;i<Sails.Count;i++)

@@ -20,6 +20,47 @@ namespace PirateGame.Shipwright
             internal int hits = -1;
             internal float changed;
             internal MastTimber wood;
+            internal MeshFilter shaft;
+            Mesh whole,upper;
+
+            // The lower mast export also includes shrouds. Cut only the
+            // shaft, in deck metres, and leave the shared FBX untouched.
+            internal void Snap()
+            {
+                if(!upper)
+                {
+                    whole=shaft.sharedMesh;
+                    upper=Object.Instantiate(whole);
+                    var points=whole.vertices;
+                    var deck=frame.worldToLocalMatrix*shaft.transform.localToWorldMatrix;
+                    var local=deck.inverse;
+                    for(int j=0;j<points.Length;j++)
+                    {
+                        var p=deck.MultiplyPoint3x4(points[j]);
+                        if(p.y>=Hinge) continue;
+                        var radial=p-wood.Centre(p.y);
+                        if(radial.sqrMagnitude>.45f*.45f) continue;
+                        float cut=Hinge+MastTimber.Splinter(Mathf.Atan2(radial.x,radial.z));
+                        points[j]=local.MultiplyPoint3x4(wood.Centre(cut)+radial);
+                    }
+                    upper.vertices=points;
+                    upper.RecalculateBounds();
+                }
+                shaft.sharedMesh=upper;
+            }
+
+            internal void Restore()
+            {
+                if(whole) shaft.sharedMesh=whole;
+                frame.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                frame.gameObject.SetActive(true);
+            }
+
+            internal void Close()
+            {
+                if(upper) Object.Destroy(upper);
+                wood.Close();
+            }
         }
 
         static Transform Child(Transform parent,string name)
@@ -76,6 +117,8 @@ namespace PirateGame.Shipwright
                 else continue;
                 // Includes the live torn mesh alongside the uncut export.
                 renderer.transform.SetParent(rig,true);
+                if(name.Contains("lower mast"))
+                    spars[rig==spars[0].frame ? 0 : 1].shaft=renderer.GetComponent<MeshFilter>();
             }
         }
 
@@ -111,15 +154,14 @@ namespace PirateGame.Shipwright
                     else
                     {
                         if(!changed) continue;
-                        spar.frame.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
-                        spar.frame.gameObject.SetActive(true);
+                        spar.Restore();
                     }
                     spar.wood.Show(hits,0,angle);
                     continue;
                 }
 
                 broken=true;
-                spar.wood.Show(jackal==null ? 0 : 4,stage,0);
+                spar.wood.Show(4,stage,0);
                 if(dt>=3.2f || stage>0)
                 {
                     if(jackal!=null)
@@ -142,6 +184,7 @@ namespace PirateGame.Shipwright
                 }
                 else
                 {
+                    if(changed) spar.Snap();
                     var fall=Quaternion.AngleAxis(degrees,Vector3.back);
                     var drift=new Vector3(slide,-drop,0);
                     spar.frame.SetLocalPositionAndRotation(spar.pivot-fall*spar.pivot+drift,fall);
@@ -257,15 +300,15 @@ namespace PirateGame.Shipwright
         internal void Close()
         {
             if(jackal!=null) foreach(var part in jackal) part.Close();
-            foreach(var spar in spars) spar.wood.Close();
+            foreach(var spar in spars) spar.Close();
         }
     }
 
-    // Deck-space oak on the original models and on fitted player ships.
+    // Deck-space oak shared by the original and fitted ships.
     // Recut only on a hit or completed repair, never on a draw or wave.
     internal sealed class MastTimber
     {
-        const float Hinge=MastState.Hinge;
+        float Hinge => line.Snap;
         readonly Transform deck;
         readonly SparLine line;
         readonly int slice,index;
@@ -284,14 +327,18 @@ namespace PirateGame.Shipwright
             line=FleetSpars.On(slice)[mast];
         }
 
-        Vector3 Centre(float y) => new(0,y,slice<3 ? MastState.ClassicZ(slice,index,y) :
+        internal Vector3 Centre(float y) => new(0,y,slice<3 ? MastState.ClassicZ(slice,index,y) :
             Mathf.Lerp(line.Foot.z,line.Head.z,y/line.Head.y));
+
+        internal static float Splinter(float angle) =>
+            .17f*Mathf.Sin(angle*3)+.13f*Mathf.Sin(angle*7)+.115f*Mathf.Cos(angle*11);
 
         // Shaft tapers from the source meshes. The sloop has a short heel
         // below the boom, and the larger ships have an overlapping topmast.
         float Radius(float y)
         {
             if(slice<3) return .313f-.0088f*y;
+            if(slice<FleetWater.Player(1)) return line.Radius-.005f*(y-line.Deck);
             if(slice==FleetWater.Player(1)) return y<2.6f ? .266f-.0177f*y : .22f-.0068f*(y-2.6f);
             if(y<line.Join) return line.Radius*(1-.293f*y/line.Join);
             return Mathf.Lerp(line.Radius*.73f,.077f,Mathf.InverseLerp(line.Join,line.Head.y,y));
@@ -419,8 +466,7 @@ namespace PirateGame.Shipwright
                 // Replacement lengths have square ends and lashed scarf joints.
                 float segment=(line.Head.y-Hinge)/3;
                 float height=Hinge+segment*stage;
-                float Rim(int j) => stage>0 ? height : height+.17f*Mathf.Sin(j*step*3)+
-                    .13f*Mathf.Sin(j*step*7)+.115f*Mathf.Cos(j*step*11);
+                float Rim(int j) => stage>0 ? height : height+Splinter(j*step);
                 for(int j=0;j<sides;j++)
                 {
                     float a=j*step,b=(j+1)*step;
@@ -444,8 +490,8 @@ namespace PirateGame.Shipwright
                     Point(r,raw); Point(s,timber); Point(Centre(floor),stage==0 ? dark : bark);
                     Face(k,k+1,k+2);
                 }
-                Ring(.08f,.17f,.057f,iron);
-                for(int j=0;j<4;j++) Ring(.89f+j*.042f,.031f,.024f,hemp);
+                Ring(line.Deck+.08f,.17f,.057f,iron);
+                for(int j=0;j<4;j++) Ring(line.Deck+.89f+j*.042f,.031f,.024f,hemp);
                 for(int section=0;section<stage;section++)
                 {
                     float y=Hinge+segment*section;

@@ -46,7 +46,7 @@ namespace PirateGame.Gunnery
                 if((falling&bit)!=0)
                 {
                     wash.Start=sea.Time;
-                    float first=MastState.Hinge+shoulders.Profile.Width(spar.Foot.z,0);
+                    float first=spar.Snap+shoulders.Profile.Width(spar.Foot.z,0);
                     float span=spar.Head.y-first;
                     wash.Count=Mathf.Clamp(Mathf.CeilToInt(span/2.2f),5,wash.Points.Length);
                     for(int j=0;j<wash.Count;j++)
@@ -70,8 +70,8 @@ namespace PirateGame.Gunnery
                     1.57f*t*t*Mathf.Rad2Deg;
                 var turn=hull.rotation*Quaternion.AngleAxis(angle,Vector3.back);
                 var shift=new Vector3((classic ? 4.7f : 5.8f)*loose,
-                    MastState.Hinge-(classic ? 4.905f : 6.5f)*loose*loose,0);
-                var origin=hull.position+hull.rotation*shift-turn*(Vector3.up*MastState.Hinge);
+                    spar.Snap-(classic ? 4.905f : 6.5f)*loose*loose,0);
+                var origin=hull.position+hull.rotation*shift-turn*(Vector3.up*spar.Snap);
                 for(int j=0;j<wash.Count;j++)
                 {
                     ref var hit=ref wash.Points[j];

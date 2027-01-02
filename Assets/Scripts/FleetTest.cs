@@ -77,7 +77,7 @@ namespace PirateGame
             var spar=FleetSpars.On(slice)[index];
             float time=AuthorityFrame.Time;
             var pose=brig.At(time);
-            for(float y=3.4f;y<9;y+=.33f)
+            for(float y=spar.Snap+1.05f;y<9;y+=.33f)
             {
                 float z=slice<3 ? MastState.ClassicZ(slice,index,y) : Mathf.Lerp(spar.Foot.z,spar.Head.z,y/spar.Head.y);
                 var b=pose.position+pose.rotation*new Vector3(-.25f,y,z);
@@ -88,8 +88,14 @@ namespace PirateGame
                 Range.Apply(hit);
                 Verify(Range.Brigs[slot].Masts.Hits(index)==before+1,"exactly one hit on mast");
                 if(before==3)
+                {
                     Verify(!Range.Sweep(a,b,time,time,out var next) || next.Kind!=GunCycle.Impact.Spar ||
-                        MastState.Shaft(slice,next.Mark.Point)!=index,"clear shot through lost mast "+brig.Code);
+                        MastState.Shaft(slice,next.Mark.Point)!=index,"clear shot above fracture "+brig.Code);
+                    float h=spar.Snap-.8f;
+                    float foot=slice<3 ? MastState.ClassicZ(slice,index,h) : Mathf.Lerp(spar.Foot.z,spar.Head.z,h/spar.Head.y);
+                    Verify(Range.SparSurface(slot,new Vector3(.55f,h,foot),Vector3.left,out var stump) &&
+                        MastState.Shaft(slice,stump.point)==index,"solid stump "+brig.Code+" mast "+index);
+                }
                 return;
             }
             Verify(false,$"ship {brig.Code} mast contact {index}");
@@ -224,6 +230,11 @@ namespace PirateGame
                 {
                     yield return new WaitForEndOfFrame();
                     float began=Sea.Time;
+                    while(Sea.Time<began+1.11f) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var pose=Range.Brigs[i].At(Sea.Time);
+                    FleetPhoto("PG-Test-Snap",pose.position+pose.rotation*new Vector3(-3.6f,3.8f,1.4f),
+                        pose.position+pose.rotation*new Vector3(.45f,2.5f,-4.25f),39,1920);
                     while(Sea.Time<began+1.45f) yield return null;
                     yield return new WaitForEndOfFrame();
                     FleetPhoto("PG-Test-Fall",new(-12,9,23),new(-38,7,0),41,1920);
@@ -233,6 +244,9 @@ namespace PirateGame
                     while(Sea.Time<began+3.6f) yield return null;
                     yield return new WaitForEndOfFrame();
                     FleetPhoto("PG-Test-Loss",new(-12,9,23),new(-38,7,0),41,1920);
+                    pose=Range.Brigs[i].At(Sea.Time);
+                    FleetPhoto("PG-Test-BrigStump",pose.position+pose.rotation*new Vector3(-3.6f,3.8f,1.4f),
+                        pose.position+pose.rotation*new Vector3(0,1.7f,-4.25f),39,1920);
                 }
                 for(int shot=0;shot<4;shot++) StrikeEnemyMast(i,1);
                 Range.MendSails(i,1000,5);

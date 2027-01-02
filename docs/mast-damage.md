@@ -2,9 +2,9 @@
 
 ## Bring down a mast
 
-Aim a cannon at exposed timber above the rail. Four direct hits on the same mast take it down. The split widens with each hit. On the fourth, the mast carries its yards and remaining canvas over the side. Watch for the splash along the spar as it enters the waves.
+Aim a cannon at exposed timber above the rail. Four direct hits on the same mast take it down. The split widens with each hit. On the fourth, the mast snaps at the split about 2.35 metres above the deck. The upper section carries its yards and remaining canvas over the side. Watch for the splash along the spar as it enters the waves.
 
-Every mast and every sail has independent health. A cannonball striking cloth tears only that sail. A ball hitting the mast damages its support. The fallen rig clears the shot path immediately. The falling timber cannot injure sailors or open a leak.
+Every mast and every sail has independent health. A cannonball striking cloth tears only that sail. A ball hitting the mast damages its support. Shots can pass above the break immediately. The splintered stump stays on deck and still stops shots. The falling timber cannot injure sailors or open a leak.
 
 Enemy masts stay down until the ship is replaced. The other masts keep drawing. Once every working sail is out, the usual [boarding requirements](boarding.md) apply. A dismasted enemy can still fire while the escorts sail on.
 

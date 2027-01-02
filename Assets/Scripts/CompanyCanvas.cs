@@ -117,7 +117,7 @@ namespace PirateGame
             {
                 if(Model!=null)
                 {
-                    Model.Rig.ShowMasts(FleetWater.Player(Tier),masts,true,time);
+                    Model.Rig.ShowMasts(FleetWater.Player(Tier),masts,Root,time);
                     Model.Rig.SetSail(State.Canvas,time,rotation,speed);
                     if(rangeSquared<165*165) Model.Rig.Wave(time,rotation,speed,Mathf.Sqrt(rangeSquared));
                 }

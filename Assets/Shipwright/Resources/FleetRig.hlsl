@@ -2,7 +2,8 @@
 // flag simulations supply the transforms. Colour and fabric UVs stay intact.
 CBUFFER_START(UnityPerMaterial)
     float _Distant;
-    float _MastDamage, _MastHinge;
+    float _MastDamage;
+    float4 _MastHinge; // break height above the ship origin, stern to bow
     float4 _MastLines[3], _MastBends[3];
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     #define BERTH_LIGHTS
@@ -368,7 +369,7 @@ float3 WorkRig(float3 p, float4 tag, float2 uv, float layer)
 // The darker heart opens first, then longer torn fibres and a second fork.
 void MastSplit(inout half3 ink,float3 p)
 {
-    UNITY_BRANCH if(_MastDamage==0 || p.y<.8 || p.y>4.5 || abs(p.x)>.5) return;
+    UNITY_BRANCH if(_MastDamage==0 || p.y<.8 || p.y>7 || abs(p.x)>.5) return;
     [unroll] for(int i=0;i<3;i++)
     {
         float4 pole=_MastLines[i];
@@ -376,7 +377,8 @@ void MastSplit(inout half3 ink,float3 p)
         if(pole.w<=0 || dot(d,d)>pole.z*pole.z*1.16) continue;
         float wear=saturate((pole.w-1)*.5);
         float grain=dot(d,float2(43,61));
-        float y=p.y-_MastHinge;
+        float y=p.y-_MastHinge[i];
+        if(abs(y)>2.2) continue;
         float fibre=abs(sin(grain));
         float jag=.10*sin(grain*.36)+.048*sin(grain*2.7);
         float seam=abs(y+jag)-(.012+.055*pow(fibre,8))*(1+3.5*wear);
@@ -417,7 +419,7 @@ float3 RigVertex(float3 rest,float4 tag,float2 uv,float layer)
     if(owner==0) return p;
     float4 turn=_MastBends[owner-1];
     if(turn.w<0) return 0;
-    float hinge=_MastHinge;
+    float hinge=_MastHinge[owner-1];
     float4 shaft=_MastLines[owner-1];
     if(shaft.w==4 && p.y<hinge && abs(p.x)<.55 && abs(p.z-shaft.x-shaft.y*p.y)<.8)
     {

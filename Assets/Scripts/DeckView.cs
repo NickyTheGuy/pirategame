@@ -416,7 +416,7 @@ namespace PirateGame
             }
             var masts=session.Range.JackalHull.Masts;
             if(fitted==null) jackalMasts.Show(masts,sea.Time);
-            else fitted.Rig.ShowMasts(FleetWater.Player(session.PirateTier),masts,true,sea.Time);
+            else fitted.Rig.ShowMasts(FleetWater.Player(session.PirateTier),masts,fitted.Root,sea.Time);
             try
             {
                 TouchWater(state,sea,true);

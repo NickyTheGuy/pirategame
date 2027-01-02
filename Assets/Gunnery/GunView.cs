@@ -635,7 +635,7 @@ namespace PirateGame.Gunnery
                 float distance = Vector3.Distance(cameraPosition,pos);
                 float detailRange = distance * scale;
                 fitted?.Draw(state,detailRange,session.Range.Timber(i),session.Range.Skin(i));
-                fitted?.Rig.ShowMasts(FleetWater.Navy(state),state.Masts,false,sea.Time);
+                fitted?.Rig.ShowMasts(FleetWater.Navy(state),state.Masts,fitted.Root,sea.Time);
                 if(fitted==null || detailRange<240)
                 {
                     b.flags.Start(b,sea.Time,pose.rotation,state.Speed,detailRange);
