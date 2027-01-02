@@ -38,26 +38,26 @@ namespace PirateGame.Shipwright
         internal static readonly Person[][] Roll={
             new Person[]{
                 new("Trade00","Thomas Ward","Ralph","Pewter-Queue","Short-Beard",true,247),
-                new("Trade01","Ned Pike","Edmund","Wheat-Sweep",null,true,243),
-                new("Trade02","Jonas Field","Jonas","Chestnut-Crop","Anchor-Beard",false,243),
+                new("Trade01","Ned Pike","Edmund","Wheat-Sweep",null,true,241),
+                new("Trade02","Jonas Field","Jonas","Chestnut-Crop","Anchor-Beard",false,241),
                 new("Trade03","Will Fry","Kit","Short-Curls","Waxed-Tips",true,247),
                 new("Trade04","Bess Cole","Bridget","Chestnut-Coils",null,true,247)},
             new Person[]{
                 new("Trade10","Diego Ríos","Kit","Raven-Waves","Waxed-Tips",true,247),
-                new("Trade11","Alonso Vera","Jonas","Short-Curls","Short-Beard",true,243),
-                new("Trade12","Baltasar Gil","Ralph","Powder-Grey","Salt-Beard",true,243),
+                new("Trade11","Alonso Vera","Jonas","Short-Curls","Short-Beard",true,241),
+                new("Trade12","Baltasar Gil","Ralph","Powder-Grey","Salt-Beard",true,241),
                 new("Trade13","Mateo Paz","Edmund","Chestnut-Crop",null,false,247),
-                new("Trade14","Inés Vega","Nell","Copper-Knot",null,true,243)},
+                new("Trade14","Inés Vega","Nell","Copper-Knot",null,true,241)},
             new Person[]{
                 new("Trade20","Étienne Le Roy","Jonas","Tied-Locks","Forked-Goatee",true,247),
-                new("Trade21","Luc Martin","Kit","Dark-Waves",null,false,243),
-                new("Trade22","Rémy Picard","Edmund","Fair-Curls",null,true,243),
+                new("Trade21","Luc Martin","Kit","Dark-Waves",null,false,241),
+                new("Trade22","Rémy Picard","Edmund","Fair-Curls",null,true,241),
                 new("Trade23","Yves Le Goff","Ralph","Silver-Queue","Sea-Foam",true,247),
                 new("Trade24","Anne Morel","Alice","Flax-Braid",null,true,247)},
             new Person[]{
                 new("Trade30","Pieter de Wit","Edmund","Auburn-Locks","Anchor-Beard",true,247),
-                new("Trade31","Jan Vos","Ralph","Pewter-Queue","Sea-Foam",true,243),
-                new("Trade32","Willem Smit","Kit","Tied-Locks","Waxed-Tips",true,243),
+                new("Trade31","Jan Vos","Ralph","Pewter-Queue","Sea-Foam",true,241),
+                new("Trade32","Willem Smit","Kit","Tied-Locks","Waxed-Tips",true,241),
                 new("Trade33","Dirk Bakker","Jonas","Short-Curls","Short-Beard",true,247),
                 new("Trade34","Lijsbeth Kok","Joan","Silver-Chignon",null,true,247)}
         };

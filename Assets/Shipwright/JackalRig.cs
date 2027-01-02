@@ -557,6 +557,9 @@ namespace PirateGame.Shipwright
             // comes underneath. Leave the trigger grip fixed to the lock.
             var arm=sleeves[1];
             arm.sighting=amount;
+            // Issued muskets already have a fitted palm. The watch brings
+            // the elbow underneath without rolling that grip around the bore.
+            if(arm.patrol) return;
             var pivot=stock.TransformPoint(0,.026f,.393f);
             var roll=Quaternion.AngleAxis(17*amount,stock.forward);
             arm.target=arm.hold.wrist=pivot+roll*(arm.hold.wrist-pivot);

@@ -162,11 +162,13 @@ def sleeves(mode,linen,coat,edge):
         short=mode in (1,3)
         profile=[(.137,.068,.084),(.185,.084,.098),(.222,.092,.099),(.277,.09,.084),(.333,.085,.08),(.367,.084,.077)]
         if short:
-            profile+=[(.39,.085,.086),(.402,.078,.075),(.416,.065,.069),(.418,.052,.06)]
-            band(.397,.088,.089,.037,linen,side=s)
-            band(.379,.088,.09,.009,edge,side=s)
-            band(.422,.077,.078,.023,linen,side=s)
-            shellwork([(.428,.076,.077),(.433,.073,.075),(.434,.054,.058)],linen,18,side=s)
+            # Finish the turned sleeve above the elbow's bend weights so the
+            # fold stays together when the forearm comes up under the gun.
+            profile=profile[:4]+[(.302,.088,.092),(.325,.087,.093),(.341,.085,.091),
+                (.351,.078,.084),(.352,.06,.065)]
+            band(.316,.098,.102,.043,linen,side=s)
+            band(.302,.099,.104,.007,edge,side=s)
+            band(.341,.092,.098,.02,linen,side=s)
         else:
             profile+=[(.394,.082,.079),(.442,.074,.072),(.482,.083,.082),(.531,.072,.074),(.57,.065,.066),(.604,.056,.058)]
             band(.61,.054,.054,.056,linen,side=s)

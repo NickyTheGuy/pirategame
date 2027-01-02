@@ -17,7 +17,7 @@ namespace PirateGame
             floor.transform.localScale=new Vector3(10,.2f,4);
             var finish=new Material(Resources.Load<Material>("DeckPaint")){color=new Color(.46f,.34f,.23f)};
             floor.GetComponent<Renderer>().sharedMaterial=finish;
-            foreach(int code in new[]{40,38,30,36})
+            foreach(int code in new[]{40,48,30,36})
             {
                 var nation=MerchantCrew.Nation(code);
                 for(int c=0;c<6;c++)
@@ -26,12 +26,15 @@ namespace PirateGame
                     Verify(clip && clip.length>1 && clip.channels==1 && clip.frequency==48000,"merchant speech "+clip.name);
                 }
                 var actors=new PirateModel[5];
+                var hands=new PatrolRange.Watchman[actors.Length];
                 for(int j=0;j<actors.Length;j++)
                 {
                     var role=j==0 ? PatrolRange.WatchRole.Captain : j==2 ? PatrolRange.WatchRole.Shipwright :
                         j==3 ? PatrolRange.WatchRole.Gunner : PatrolRange.WatchRole.Rifleman;
                     var model=actors[j]=new PirateModel(PirateModel.British(role),transform,j,duty:role,
-                        fleet:nation==Registry.Spanish ? "Spanish" : "British",trade:code);
+                        shipTier:WarshipPlan.Get(code).Outfit,fleet:nation==Registry.Spanish ? "Spanish" : "British",trade:code);
+                    hands[j]=new PatrolRange.Watchman{Role=role,
+                        Weapon=FirearmView.Issued(model.Kit.Weapon(false),role==PatrolRange.WatchRole.Rifleman)};
                     model.Root.SetPositionAndRotation(stage+Vector3.right*(2-j)*.91f,Quaternion.Euler(0,5*(j-2),0));
                     var wardrobe=model.Wardrobe.Clothes;
                     Verify(wardrobe.Character.id==model.Civilian.Face && model.Kit.clothing.enabled &&
@@ -55,11 +58,98 @@ namespace PirateGame
                 }
                 foreach(var actor in actors)Verify(!actor.GunDrawn && !actor.BladeDrawn,"peaceful hands");
                 CrewPlaytest.Picture(view,"PG-Test-"+nation,stage+new Vector3(0,1.03f,2.65f),stage+Vector3.up*.95f,1920);
+                // Separate the nearest marksman from the row for the two side views.
+                actors[4].Root.SetPositionAndRotation(stage+new Vector3(-1.82f,0,1.38f),Quaternion.Euler(0,-54,0));
+                yield return CheckTraderArms(actors,hands,nation);
                 foreach(var actor in actors)Destroy(actor.Root.gameObject);
                 Debug.Log("PG-Test five civilian fits and six native calls "+nation);
             }
             Destroy(floor);
             Destroy(finish);
+        }
+
+        // Drive the same visible models through an alarm, a volley, a reload,
+        // a drawn blade or bayonet, then a return to empty hands.
+        IEnumerator CheckTraderArms(PirateModel[] actors,PatrolRange.Watchman[] hands,Registry nation)
+        {
+            var frame=new WaitForEndOfFrame();
+            float clock=20,worstAim=0,worstTrigger=0,worstRod=0;
+            int samples=0,rods=0;
+            float fired=0;
+            void Pose(TaskAtSea task,float dt,float pitch=0)
+            {
+                clock+=dt;
+                for(int j=0;j<actors.Length;j++)
+                {
+                    var m=actors[j];
+                    var hand=hands[j];
+                    hand.Action=task==TaskAtSea.LoadMusket && clock-fired>=hand.ReloadSeconds ? TaskAtSea.Aim : task;
+                    m.Pose(hand.Action,clock,dt,weapon:hand.InHand(true),firedAt:fired,
+                        elevation:pitch,actionStart:fired>0 ? fired : 20);
+                    m.Wardrobe.Resolve();
+                    m.Wardrobe.DressNow();
+                }
+            }
+            for(int i=0;i<20;i++)
+            {
+                Pose(TaskAtSea.Aim,.05f,i<10 ? 0 : i<15 ? 18 : -18);
+                yield return frame;
+                foreach(var m in actors)
+                {
+                    Verify(m.GunDrawn && m.Wardrobe.Joined(true),"merchant draw "+m.Civilian.Name);
+                    if(m.Musket)
+                    {
+                        Verify(m.Wardrobe.Joined(false),"merchant support "+m.Civilian.Name);
+                        worstAim=Mathf.Max(worstAim,ReadyMusketGap(m));
+                    }
+                    worstTrigger=Mathf.Max(worstTrigger,m.TriggerGap);
+                    samples++;
+                }
+                if(i==9)
+                {
+                    var gun=actors[4].Musket;
+                    var centre=gun.TransformPoint(0,.018f,.19f);
+                    CrewPlaytest.Picture(view,"PG-Test-Grip-"+nation,
+                        centre+gun.rotation*new Vector3(-.91f,.071f,.22f),centre,1920);
+                    CrewPlaytest.Picture(view,"PG-Test-Lock-"+nation,
+                        centre+gun.rotation*new Vector3(.85f,.035f,.13f),centre,1920);
+                }
+            }
+            Debug.Log($"PG-Test {nation} {samples} aim samples, worst musket {worstAim*1000:F3} mm, trigger {worstTrigger*1000:F3} mm");
+            Verify(worstAim<.015f && worstTrigger<.002f,"merchant aiming grips "+nation);
+            fired=clock;
+            // Stay on the firing hand through recoil, then follow the rod to its rack.
+            for(int i=0;i<90;i++)
+            {
+                Pose(i<10 ? TaskAtSea.Aim : TaskAtSea.LoadMusket,i<10 ? .04f : .2f);
+                yield return frame;
+                foreach(var m in actors)
+                {
+                    Verify(m.Wardrobe.Joined(true) && (!m.Musket && m.ReloadPhase==0 || m.Wardrobe.Joined(false)),
+                        "merchant reload "+m.Civilian.Name);
+                    if(m.ReloadPhase>=ReloadBeat.Draw && m.ReloadPhase<=ReloadBeat.Stowed)
+                    {
+                        worstRod=Mathf.Max(worstRod,m.RodGap);
+                        rods++;
+                    }
+                }
+            }
+            Verify(rods>0 && worstRod<.003f,"merchant rod "+nation);
+            foreach(var m in actors)
+                Verify(m.ReloadPhase==0 && m.TriggerGap<.002f && (!m.Musket || ReadyMusketGap(m)<.015f),
+                    "merchant re-aim "+m.Civilian.Name);
+            for(int i=0;i<9;i++)
+            {
+                Pose(TaskAtSea.Fence,.05f);
+                yield return frame;
+            }
+            foreach(var m in actors)
+                Verify(m.Wardrobe.Joined(true) && (m.Musket ? m.MusketDrawn && m.Wardrobe.Joined(false) :
+                    m.BladeDrawn && !m.GunDrawn),"merchant melee "+m.Civilian.Name);
+            Pose(TaskAtSea.Surrender,.05f);
+            yield return frame;
+            foreach(var m in actors)Verify(!m.GunDrawn && !m.BladeDrawn,"merchant stand down "+m.Civilian.Name);
+            Debug.Log($"PG-Test {nation} reload, melee and release passed, {rods} tool contacts, rod {worstRod*1000:F3} mm");
         }
 
         void CheckTradeCourse(int code)

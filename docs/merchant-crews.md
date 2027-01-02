@@ -52,6 +52,12 @@ The [24 mono recordings](../Assets/Resources/TradeVoices) use the crew mixer, po
 | Hold | Hold the waist! Keep them from the hatch! | ¡Defended la escotilla, muchachos! | Tenez bon, les gars ! Gardez l'écoutille ! | Houd stand, mannen! Bewaak het luik! |
 | Yield | Quarter! We yield! | ¡Cuartel! ¡Nos rendimos! | Quartier ! Nous nous rendons ! | Genade! We geven ons over! |
 
+## Checking the rifle grip
+
+The fired-on crew uses the same weapon rig as the naval watch. The supporting wrist stays on the fitted fore-end as the elbow comes under the barrel. The wrist can slide along the wood during the raise. The loading hand releases the trigger for the cartridge and rod. Short shirt cuffs end above the elbow so they follow the upper arm when aiming.
+
+The merchant fitting pass now samples all twenty actors at level, high and low aim. It checks a complete reload, the next aim, melee weapons and disarming. The pictures named `PG-Test-Grip-*` and `PG-Test-Lock-*` show each side of the stock. Run `-solo -watchFit` for the same aimed wrist check on both naval fleets at all three weapon grades. The original `-solo -rifleFireTest` checks the opening and second volley from a live ship. The limits are 15 mm at the fore-end, 2 mm at the trigger wrist and 3 mm at the ramrod. Camera review complements the joint measurements.
+
 ## Encounter checks
 
 - A close miss uses the projectile segment that actually flew. The test checks the hull's width at each station with a three-metre margin from just below the waterline to four metres above deck. A hit above this strip on a mast or sail counts too. The naval formation retains its own alarm. An escaping merchant uses sail health, flooding, wind and helm limits. After 18 seconds clear of incoming fire and beyond 180 metres, it resumes its route.

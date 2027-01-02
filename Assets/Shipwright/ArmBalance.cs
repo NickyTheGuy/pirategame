@@ -104,10 +104,14 @@ namespace PirateGame.Shipwright
             // the issued trigger reference. Only the elbow may orbit this grip.
             bool patrolTrigger=arm.patrol && arm.side>0 && arm.hold.shape==HandShape.Pistol &&
                 Motion && Motion.Id==45;
+            // Fade out the free wrist correction as a watchman sights
+            // along the barrel. The elbow can still orbit the fitted grip.
+            float support=arm.patrol && arm.side<0 && arm.hold.shape==HandShape.Support
+                ? arm.sighting : 0;
             float carryWeight=!Motion && !arm.patrol && sleeves[0].hold.shape==HandShape.Musket &&
                 (arm.hold.shape==HandShape.Musket || arm.hold.shape==HandShape.Support)
                 ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.42f,sleeves[0].hold.cradle)):0;
-            if(fixedGrip && carryWeight<=0 && (patrolTrigger || !Motion && (seated>0 ||
+            if(fixedGrip && carryWeight<=0 && (patrolTrigger || !Motion && (seated>0 || support>=1 ||
                 arm.side>0 && arm.working==0 && (arm.hold.shape==HandShape.Pistol ||
                     arm.hold.shape==HandShape.Musket))))
             {
@@ -124,7 +128,7 @@ namespace PirateGame.Shipwright
             float excess=Mathf.Max(0,bend-14);
             float allowed=14+8*excess/Mathf.Sqrt(excess*excess+64);
             var close=Quaternion.RotateTowards(Quaternion.identity,
-                Quaternion.FromToRotation(palm,axis),Mathf.Max(0,bend-allowed)*(carryWeight>0 ? carryWeight : 1));
+                Quaternion.FromToRotation(palm,axis),Mathf.Max(0,bend-allowed)*(carryWeight>0 ? carryWeight : 1-support));
             var local=fixedGrip ? HeldPoint(arm) : arm.pad;
             if(carryWeight>0)local=Vector3.Lerp(local,arm.pad,carryWeight);
             if(fixedGrip) arm.anchor=local;
