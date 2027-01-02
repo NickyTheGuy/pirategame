@@ -110,14 +110,15 @@ namespace PirateGame.Gunnery
                     if(!part.Contains("lower mast") && !part.Contains("yard, lifts") &&
                         !part.Contains("gaff, boom")) return false;
                     int side=part.StartsWith("Fore") ? 1 : part.StartsWith("Main") ? 0 : MastState.Nearest(slice,p);
-                    return ship.Masts.Hits(side)==4;
+                    // The lower length stays on deck, including its shot surface.
+                    return ship.Masts.Hits(side)==4 && (!part.Contains("lower mast") || p.y>MastState.Hinge);
                 }
                 if(MastState.Bowsprit(slice,p)) return false;
-                if(p.y<=MastState.Hinge)
-                {
-                    int shaft=MastState.Shaft(slice,p);
-                    return shaft>=0 && ship.Masts.Hits(shaft)==4;
-                }
+                // A mizzen or foremast can rise from a raised deck. Keep
+                // its stump solid while shots above it pass through.
+                if(p.y<=MastState.Hinge) return false;
+                int shaft=MastState.Shaft(slice,p);
+                if(shaft>=0) return ship.Masts.Hits(shaft)==4 && p.y>FleetSpars.On(slice)[shaft].Snap;
                 var station=p;
                 if(ship.ShipTier>=4)
                 {
