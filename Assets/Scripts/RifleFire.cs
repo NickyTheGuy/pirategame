@@ -15,7 +15,8 @@ namespace PirateGame
             {
                 ref var brig=ref Range.Brigs[ship];
                 var line=Range.Lines[ship];
-                bool engaged=Range.Engaged && crew.Count>0 && brig.Afloat(sea.Time) && !brig.Boarded;
+                if(brig.MerchantCode==0 ? !leadShip : brig.Fleeing ? !Range.Defending(ship,this) : !leadShip) continue;
+                bool engaged=(brig.MerchantCode!=0 ? brig.Fleeing : Range.Engaged) && crew.Count>0 && brig.Afloat(sea.Time) && !brig.Boarded;
                 if(!engaged || (sailing.Ship.Position-brig.Position).sqrMagnitude>
                     RifleLine.RangeMetres*RifleLine.RangeMetres ||
                     !Range.ClearShot(sailing.Ship.Position,ship,sea.Time))

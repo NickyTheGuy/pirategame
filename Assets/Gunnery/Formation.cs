@@ -16,7 +16,7 @@ namespace PirateGame.Gunnery
         {
             ref var ship=ref Brigs[index];
             ship.Boarded=false;
-            if(!Moored(index) && !ship.Dismasted && ship.Afloat(ship.SampleTime)) formation.Rejoin(ship);
+            if(ship.MerchantCode==0 && !Moored(index) && !ship.Dismasted && ship.Afloat(ship.SampleTime)) formation.Rejoin(ship);
         }
 
         // Store the track by distance, so reducing sail or stopping never closes
@@ -140,16 +140,17 @@ namespace PirateGame.Gunnery
                 // The column keeps its station spacing when a member is grappled.
                 // Other ships retain their own guns and rifle orders.
                 for(int i=1;i<fleet.Length;i+=2)
-                    if(fleet[i].Boarded && !fleet[i].Dismasted)
+                    if(fleet[i].MerchantCode==0 && fleet[i].Boarded && !fleet[i].Dismasted)
                     {
                         for(int j=1;j<fleet.Length;j+=2)
                         {
+                            if(fleet[j].MerchantCode!=0) continue;
                             fleet[j].Speed=fleet[j].TurnRate=0;
                             fleet[j].SampleTime=ship.Seconds;
                         }
                         return;
                     }
-                if (fleet[1].Afloat(ship.Seconds) && !fleet[1].Dismasted && offset[1]==Vector2.zero)
+                if (fleet[1].MerchantCode==0 && fleet[1].Afloat(ship.Seconds) && !fleet[1].Dismasted && offset[1]==Vector2.zero)
                     guide=fleet[1];
                 var before=guide;
                 float pace=1, handling=1;
@@ -157,6 +158,7 @@ namespace PirateGame.Gunnery
                 for (int i=1; i<fleet.Length; i+=2)
                 {
                     ref var member=ref fleet[i];
+                    if(member.MerchantCode!=0){offset[i]=Vector2.zero;continue;}
                     if(!member.Afloat(ship.Seconds) || member.Dismasted)
                     {
                         offset[i]=Vector2.zero;
@@ -195,7 +197,7 @@ namespace PirateGame.Gunnery
                     };
                 }
                 for (int i=1;i<fleet.Length;i+=2)
-                    if (fleet[i].Afloat(ship.Seconds) && !fleet[i].Dismasted)
+                    if (fleet[i].MerchantCode==0 && fleet[i].Afloat(ship.Seconds) && !fleet[i].Dismasted)
                         PassDisabled(fleet,i,dt,ship.Position);
             }
         }

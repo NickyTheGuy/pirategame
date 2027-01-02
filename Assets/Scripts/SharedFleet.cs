@@ -23,6 +23,8 @@ namespace PirateGame
             "-sprintTest" or "-strapTest" or "-walkTest" or "-wardrobeTest" or "-warshipTest" or "-windTest");
         SharedOcean ocean;
         bool serverBoat,leadShip=true;
+        internal bool LeadPatrol=>leadShip;
+        internal bool TradeTarget=>!Hull.Lost && (!serverBoat || crew.Count>0);
         int deckRevision;
         ulong owner;
         internal bool IsCaptain => solo || owner==LocalId;

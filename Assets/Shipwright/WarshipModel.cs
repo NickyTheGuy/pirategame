@@ -24,6 +24,26 @@ namespace PirateGame.Shipwright
             for(int p=0;p<sails.Count;p++)
                 Rig.ShowSheet(p,sails.Group(p),ship.Cloth(p),Color.white,false);
         }
+        GameObject[] freight;
+        internal void Cargo(in PatrolBrig ship,bool transferred,float range)
+        {
+            bool visible=!transferred && range<90;
+            if(freight==null && !visible) return;
+            var bays=ship.Plan.freight;
+            freight??=new GameObject[bays.Length];
+            for(int i=0;i<freight.Length;i++)
+            {
+                bool show=visible && (ship.Unloaded&(1UL<<i))==0;
+                if(!freight[i] && show)
+                {
+                    var item=Object.Instantiate(Resources.Load<GameObject>("Cargo/"+bays[i].kind),Root,false);
+                    item.transform.localPosition=bays[i].at;
+                    item.transform.localRotation=Quaternion.Euler(0,bays[i].yaw,0);
+                    freight[i]=item;
+                }
+                if(freight[i] && freight[i].activeSelf!=show)freight[i].SetActive(show);
+            }
+        }
         Material paint;
         Texture2DArray timber;
         ShipMesh geometry;
@@ -85,7 +105,7 @@ namespace PirateGame.Shipwright
 
         internal WarshipModel(string key,Loader loader=null)
         {
-            sails=SailPlan.On((key[0]=='S' ? 9 : 0)+key[1]-'1');
+            sails=SailPlan.On(WarshipPlan.Named(key).Slice);
             Probes=new Mesh[2+sails.Count];
             Root=new GameObject(key).transform;
             Root.gameObject.SetActive(false);
@@ -131,7 +151,7 @@ namespace PirateGame.Shipwright
                 do { yield return null; } while(!immediate && !rig.isDone);
             }
             var edits=graphics ? FleetRig.Source(key,rig!=null && rig.isDone ? rig.asset as TextAsset : null) : null;
-            var plan=WarshipPlan.Get((name[0]=='S' ? 10 : 0)+name[1]-'0');
+            var plan=WarshipPlan.Named(name);
             GateLining gate=null;
             FleetRig Decode()
             {
@@ -198,7 +218,7 @@ namespace PirateGame.Shipwright
                 {
                     int first=panel;
                     while(panel<sails.Count && sails.Group(panel)==i-2) panel++;
-                    SplitSheets(name,data,(int)stream.BaseStream.Position,n,indices,first,panel-first);
+                    SplitSheets(plan,data,(int)stream.BaseStream.Position,n,indices,first,panel-first);
                     stream.BaseStream.Position+=n*12+indices*4;
                     continue;
                 }
@@ -216,27 +236,28 @@ namespace PirateGame.Shipwright
                 trim?.AddIndices(probe,indices);
                 probe.SetSubMesh(0,new SubMeshDescriptor(0,indices+(trim?.Indices ?? 0)));
                 probe.RecalculateBounds();
-                if(i==1) plan.Joinery.Cover.Fit(probe);
+                if(i==1 && !plan.Merchant) plan.Joinery.Cover.Fit(probe);
             }
             // Never return on cancellation. A background decode or geometry
             // task can still own the arrays when the enumerator is disposed.
             loader.Return(buffers);
         }
 
-        // Each baked group consists of consecutive equal-sized cloth grids.
-        // Rebase each grid's indices in the disposable decode buffer so its
-        // collider can be switched off without recooking any of its neighbours.
-        void SplitSheets(string name,byte[] data,int start,int n,int indices,int first,int count)
+        // Merchant panels use individual grid sizes. A naval probe still has
+        // identical grids within each group. Preserve the same rebasing rules.
+        void SplitSheets(WarshipPlan plan,byte[] data,int start,int n,int indices,int first,int count)
         {
+            string name=plan.key;
             if(count==0 && n==0 && indices==0) return;
-            if(count==0 || n==0 || indices==0 || n%count!=0 || indices%count!=0)
+            if(count==0 || n==0 || indices==0 || !plan.Merchant && (n%count!=0 || indices%count!=0))
                 throw new InvalidDataException(name+" sail grids");
-            int points=n/count,size=indices/count,at=start+n*12;
+            int offset=0,cursor=0,at=start+n*12;
             var triangles=System.Runtime.InteropServices.MemoryMarshal.Cast<byte,int>(data.AsSpan(at,indices*4));
             for(int p=0;p<count;p++)
             {
-                int offset=p*points;
-                for(int j=p*size;j<(p+1)*size;j++)
+                int points=plan.Merchant ? plan.vertices[first+p] : n/count;
+                int size=plan.Merchant ? plan.indices[first+p] : indices/count;
+                for(int j=cursor;j<cursor+size;j++)
                 {
                     triangles[j]-=offset;
                     if((uint)triangles[j]>=(uint)points) throw new InvalidDataException(name+" sail index");
@@ -245,11 +266,14 @@ namespace PirateGame.Shipwright
                 probe.SetVertexBufferParams(points,new VertexAttributeDescriptor(VertexAttribute.Position));
                 probe.SetVertexBufferData(data,start+offset*12,0,points*12);
                 probe.SetIndexBufferParams(size,IndexFormat.UInt32);
-                probe.SetIndexBufferData(data,at+p*size*4,0,size*4);
+                probe.SetIndexBufferData(data,at+cursor*4,0,size*4);
                 probe.subMeshCount=1;
                 probe.SetSubMesh(0,new SubMeshDescriptor(0,size));
                 probe.RecalculateBounds();
+                cursor+=size;
+                offset+=points;
             }
+            if(cursor!=indices || offset!=n) throw new InvalidDataException(name+" panel lengths");
         }
 
         internal void Detail(float range)

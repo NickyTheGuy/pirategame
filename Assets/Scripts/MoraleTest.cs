@@ -16,17 +16,17 @@ namespace PirateGame
             // Let the new solo session finish spawning its ship and crew.
             yield return null;
             if(PatrolBoard) StrikeSails(PatrolRange.Berth(PatrolChoice));
-            if(PatrolBoard && HasFlag("-matchBoard")) { MatchBoardingDrill(); yield break; }
-            if(PatrolBoard && PatrolChoice%10>3)
+            if(PassingDrill || PatrolBoard && HasFlag("-matchBoard")) { MatchBoardingDrill(); yield break; }
+            if(PatrolBoard && PatrolOutfit>3)
             {
                 PrepareRaid();
-                FitRaidCrew(PatrolChoice%10);
+                FitRaidCrew(PatrolOutfit);
                 AlignDrill(PatrolChoice);
             }
             else PrepareKite(!PatrolBoard && !HasFlag("-boardingDrill"),!PatrolBoard);
             if(!PatrolBoard) yield break;
             command.Yaw=36;
-            pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
+            pitch=PatrolOutfit>=8 ? -12 : PatrolOutfit>=5 ? -2 : 6;
             if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
         }
 
@@ -46,7 +46,8 @@ namespace PirateGame
             while(Hands.Roster.Count<required) Verify(Hands.Hire(Hands.Offers[0]),"hire boarding party");
             Watch.Sync(Hands,Battery,Hull);
             var path=gangways.Paths[0];
-            crew[captain].Pose.Feet=paired ? path.Station(1,0) : path.Base(1)-Vector3.right*.89f;
+            crew[captain].Pose.Feet=paired ? path.Station(1,0) :
+                PatrolChoice>=WarshipPlan.FirstMerchant ? MerchantLookout() : path.Base(1)-Vector3.right*.89f;
             if(!solo) SendRoster();
         }
 
@@ -71,8 +72,18 @@ namespace PirateGame
                 else
                 {
                     if(OnJackal) return;
-                    Range.Brigs[0].Position=new Vector2(13.4f,-1);
-                    StrikeSails(0);
+                    if(PatrolChoice>=WarshipPlan.FirstMerchant)
+                    {
+                        Range.Deploy(PatrolChoice,true);
+                        AlignDrill(PatrolChoice);
+                        Verify(!ApplyGrapple(1,false),"intact merchant cannot be boarded");
+                        StrikeSails(PatrolRange.Berth(PatrolChoice));
+                    }
+                    else
+                    {
+                        Range.Brigs[0].Position=new Vector2(13.4f,-1);
+                        StrikeSails(0);
+                    }
                     PrepareParty(1,false);
                 }
                 if(escapeTest || lateTest || fallTestMorale)
@@ -224,7 +235,7 @@ namespace PirateGame
                         }
                         yielded++;
                     }
-                    Verify(yielded>0 && fight.EnemyMorale==0 && (PatrolBoard ? cargo.Items.Count>0 : cargo.Items.Count==6) &&
+                    Verify(yielded>0 && fight.EnemyMorale==0 && (fight.Plan?.Merchant==true ? cargo.Items.Count==fight.Plan.freight.Length : PatrolBoard ? cargo.Items.Count>0 : cargo.Items.Count==6) &&
                         System.Array.Exists(Watch.Poses,p=>p.Action==TaskAtSea.Cheer),"shared surrender, cheer and prizes");
                     Debug.Log($"PG-Test {yielded} {Range.Brigs[fight.Ship].Fleet} survivors disarmed, both knees down and hands raised");
                     if(view) view.Capture("PG-Test-Surrender");
@@ -232,6 +243,11 @@ namespace PirateGame
                 }
                 if(cheer && fight.Clock>Boarding.CheerSeconds && cargo.Items.Exists(box=>box.Held || box.Home))
                 {
+                    if(fight.Plan?.Merchant==true)
+                    {
+                        if(!cargo.Items.Exists(box=>box.Home))continue;
+                        Debug.Log($"PG-Test {fight.Plan.key} {cargo.Items.Count} parcels, one or more carried home on {LocalId}");
+                    }
                     Debug.Log("PG-Test morale surrender and looting passed");
                     Application.Quit();
                     yield break;

@@ -146,6 +146,7 @@ namespace PirateGame.Gunnery
             {
                 ref var brig=ref Brigs[i];
                 if(!brig.Afloat(time)) continue;
+                if(brig.MerchantCode!=0) PassingShot(i,from,to,time);
                 if(cause==CrewReaction.Sound.Incoming && (brig.Centre(time)-to).sqrMagnitude>25*25) continue;
                 var pose=brig.At(time);
                 Hear(i,Local(pose,from),Local(pose,to),cause);
@@ -202,6 +203,7 @@ namespace PirateGame.Gunnery
 
         internal void Muster(int index)
         {
+            attackers[index]=null;
             lastStrike[index]=null;
             paid[index]=false;
             for(int p=0;p<PatrolBrig.MaxSails;p++) repairs[index,p]=default;

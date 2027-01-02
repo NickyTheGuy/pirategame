@@ -41,6 +41,7 @@ namespace PirateGame.Shipwright
         }
 
         readonly char fleet;
+        readonly WarshipPlan merchant;
         readonly string rigKey;
         readonly int tier;
         Color32[] tags;
@@ -53,8 +54,9 @@ namespace PirateGame.Shipwright
         internal FleetRig(string key,byte[] source,byte[] data,int count,Color32[] buffer=null,bool sampleCloth=true,bool display=true)
         {
             rigKey=key;
-            fleet=key[^2];
-            tier=key[^1]-'0';
+            if(key.Length>=4 && key[^4]=='M') merchant=WarshipPlan.Named(key[^4..]);
+            fleet=merchant!=null ? 'M' : key[^2];
+            tier=merchant?.Outfit ?? key[^1]-'0';
             using var stream=new BinaryReader(new MemoryStream(source));
             if(stream.ReadInt32()!=count) throw new InvalidDataException("Rebake rig "+key);
             tags=buffer??new Color32[count];
@@ -72,6 +74,11 @@ namespace PirateGame.Shipwright
                         int z=24+i*20+8;
                         BitConverter.TryWriteBytes(data.AsSpan(z,4),BitConverter.ToSingle(data,z)+shift);
                     }
+                if(type is >=110 and <130)
+                {
+                    Array.Fill(tags,new Color32(type,0,0,group),start,n);
+                    continue;
+                }
                 if(type==101)
                 {
                     // Sparse tackle overrides are applied after the rigid gun
@@ -160,13 +167,13 @@ namespace PirateGame.Shipwright
         // across a station boundary. The distant indices reuse these vertices.
         void BindMasts(byte[] data,int count)
         {
-            int slice=(fleet=='P' ? 18 : fleet=='S' ? 9 : 0)+tier-1;
+            int slice=merchant?.Slice ?? (fleet=='P' ? 18 : fleet=='S' ? 9 : 0)+tier-1;
             var plan=SailPlan.On(slice);
             var masts=FleetSpars.On(slice);
             var points=MemoryMarshal.Cast<byte,DeckCarving.Vertex>(data.AsSpan(24,count*20));
             var triangles=MemoryMarshal.Cast<byte,int>(data.AsSpan(24+count*20,BitConverter.ToInt32(data,4)*4));
             skins=FittedSkin.Read(slice,points,triangles);
-            float yaw=fleet=='P' ? tier switch {4=>.549f,5=>.625f,6=>.467f,7=>.679f,8=>.539f,_=>.586f}
+            float yaw=merchant!=null ? 0 : fleet=='P' ? tier switch {4=>.549f,5=>.625f,6=>.467f,7=>.679f,8=>.539f,_=>.586f}
                 : tier switch {3=>.609f,4=>.407f,5=>.417f,6=>.45f,7=>.49f,8=>.432f,9=>.5f,_=>0};
             float sweep=Mathf.Tan(yaw);
             var parent=System.Buffers.ArrayPool<int>.Shared.Rent(count);
@@ -210,7 +217,7 @@ namespace PirateGame.Shipwright
                 for(int i=0;i<count;i++)
                 {
                     ref var tag=ref tags[i];
-                    if(fleet!='P' && points[i].colour.a>=64)
+                    if(merchant==null && fleet!='P' && points[i].colour.a>=64)
                     {
                         int panel=(points[i].colour.a>=128 ? ahead++ : course++)/span;
                         tag=new Color32((byte)(110+panel),0,0,(byte)(plan.Mast(panel)+1));
@@ -374,10 +381,10 @@ namespace PirateGame.Shipwright
             float water=BitConverter.ToSingle(data,20);
             bool pirate=fleet=='P';
             var hull=pirate ? PirateHull.At(tier) : null;
-            var navy=pirate ? null : WarshipPlan.Get(tier+(fleet=='S' ? 10 : 0));
+            var navy=pirate ? null : merchant ?? WarshipPlan.Get(tier+(fleet=='S' ? 10 : 0));
             float waist=navy==null ? 0 : water-navy.water;
             float quarter=pirate ? hull.QuarterHeight : 2.44f;
-            int slice=pirate ? FleetWater.Player(tier) : (fleet=='S' ? 9 : 0)+tier-1;
+            int slice=pirate ? FleetWater.Player(tier) : merchant?.Slice ?? (fleet=='S' ? 9 : 0)+tier-1;
             var spars=FleetSpars.On(slice);
             Vector4 hinges=default;
             for(int i=0;i<spars.Length;i++) hinges[i]=spars[i].Snap;

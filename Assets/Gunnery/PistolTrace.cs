@@ -119,6 +119,8 @@ namespace PirateGame.Gunnery
             Stroke stroke=Stroke.Jab,bool stock=false,float lowered=0,bool openAir=false)
         {
             var hit=FindContact(eye,aim,sea,battery,thrust,range,out var strike,out float gap,lowered,openAir);
+            if(!thrust && hit.Ship>=0 && hit.Surface is PistolSurface.Wood or PistolSurface.Cloth or PistolSurface.Metal)
+                AlarmTrader(hit.Ship,sea.Time);
             if(hit.Surface!=PistolSurface.Character) return hit;
             var target=strike.Index<0 ? Practice : Watch[strike.Index];
             ref var sailor=ref target[(int)strike.Sailor];
@@ -130,10 +132,12 @@ namespace PirateGame.Gunnery
                     return new FirearmContact(PistolSurface.Air,hit.Point,default);
                 if(stock)
                 {
+                    AlarmTrader(strike.Index,sea.Time);
                     sailor.Health.ButtStrike(DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
                     return hit;
                 }
             }
+            AlarmTrader(strike.Index,sea.Time);
             var local=Quaternion.Inverse(FacingAt(sailor));
             var entry=local*(strike.Mark.Point-BodyAt(sailor));
             if(thrust) entry.y+=Boarding.KneeDrop*sailor.Crouch(sea.Time);

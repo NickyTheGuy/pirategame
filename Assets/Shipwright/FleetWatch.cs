@@ -6,6 +6,7 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class PirateModel
     {
+        internal readonly MerchantCrew.Person Civilian;
         EnemyOutfit uniform;
         Transform stock;
         FirearmView firearm;

@@ -11,7 +11,9 @@ namespace PirateGame.Gunnery
         // The three anchored practice brigs remain in place. Moving berths
         // rotate on replacement, independently of the collision hull index.
         static readonly int[][] commissions={
-            new[]{1,11,12,13},new[]{14,5,16,4,15,6,2},new[]{7,18,9,17,8,19,3}
+            new[]{1,20,21,11,22,23,12,24,25,13,26,27,28,29,30,31,32},
+            new[]{40,14,33,5,34,16,35,4,36,15,37,6,38,2,39,41,42},
+            new[]{7,43,18,44,9,45,17,46,8,47,19,48,3,49}
         };
         internal readonly WarshipModel[] Ships=new WarshipModel[PatrolBrig.Count];
         readonly WarshipModel.Loader loader=new();
@@ -36,7 +38,20 @@ namespace PirateGame.Gunnery
         }
         static int Commission(int lane,int generation)=>commissions[lane][generation%commissions[lane].Length];
 
-        internal static int Berth(int code)=>code<=3 ? 2*code-1 : 1+2*((code%10-1)/3);
+        internal void PassingMerchant(int code)
+        {
+            // Stage only this trader. Bringing the entire naval patrol
+            // alongside would put the player in cannon range during a hail.
+            ref var trader=ref Brigs[Berth(code)];
+            waitingForHook=-1;
+            trader.Position=new Vector2(47,-19);
+            trader.Heading=trader.TurnRate=0;
+            trader.Speed=4;
+        }
+
+        internal static int Berth(int code)=>code>=WarshipPlan.FirstMerchant ?
+            (WarshipPlan.Get(code).length<18 ? 1 : WarshipPlan.Get(code).length<27 ? 3 : 5) :
+            code<=3 ? 2*code-1 : 1+2*((code%10-1)/3);
         internal void Deploy(int code=0,bool bridge=false)
         {
             deployed=true;
@@ -44,6 +59,9 @@ namespace PirateGame.Gunnery
             for(int i=1;i<Brigs.Length;i+=2)
             {
                 int id=i==chosen ? code : Orders(i,0);
+                // A named drill keeps its other escorts at the established
+                // opening positions. Free voyages start with the sugar ship.
+                if(code!=0 && i==3 && i!=chosen) id=14;
                 if(Brigs[i].Code==id) continue;
                 // The berth can be reused by a new commission without
                 // passing through the foundering timer. Don't carry the
@@ -66,11 +84,18 @@ namespace PirateGame.Gunnery
             var plan=b.Plan;
             float beam=plan?.Rail ?? (chosen==1 ? 3.06f : chosen==3 ? 3.84f : 4.29f);
             float across=beam+Boarding.Rail+(plan?.Span ?? 2.2f)+1.6f;
+            var station=new Vector2(across,Boarding.Lane-(plan?.gate ?? Gate(chosen/2)));
+            waitingForHook=chosen;
+            if(b.MerchantCode!=0)
+            {
+                b.Position=station;
+                b.Heading=b.Speed=b.TurnRate=0;
+                return;
+            }
             ref var lead=ref Brigs[1];
-            lead.Position=new Vector2(across,Boarding.Lane-(plan?.gate ?? Gate(chosen/2))+Formation.Gap*(chosen/2));
+            lead.Position=station+Vector2.up*(Formation.Gap*(chosen/2));
             lead.Heading=lead.Speed=lead.TurnRate=0;
             LineUp();
-            waitingForHook=chosen;
         }
 
         internal static System.ReadOnlySpan<Vector2> Sections(in PatrolBrig b) =>
@@ -120,7 +145,7 @@ namespace PirateGame.Gunnery
                 int shaft=MastState.Shaft(slice,p);
                 if(shaft>=0) return ship.Masts.Hits(shaft)==4 && p.y>FleetSpars.On(slice)[shaft].Snap;
                 var station=p;
-                if(ship.ShipTier>=4)
+                if(ship.MerchantCode==0 && ship.ShipTier>=4)
                 {
                     float yaw=ship.ShipTier switch {4=>.407f,5=>.417f,6=>.45f,7=>.49f,8=>.432f,_=>.5f};
                     station.z+=p.x*Mathf.Tan(yaw);
