@@ -113,34 +113,41 @@ namespace PirateGame.Shipwright
             mesh.RecalculateBounds();
         }
 
-        // Fraction of the local radius torn away. Runs follow the grain,
-        // with wider, deeper crushing where the ball struck a strip.
-        float Gouge(float a,float y)
+        // Offset the rings along a crack so that a single run of vertices
+        // tracks its deepest point. The sides can then taper to a fine tip
+        // without switching between adjacent triangles as the split turns.
+        const int Spokes=144;
+        float Gouge(ref float a,float y)
         {
+            const float step=2*Mathf.PI/Spokes;
             float h=y-Hinge;
-            float depth=0;
             for(int j=0;j<7;j++)
             {
                 float seed=j*13.76f+index;
                 float length=.83f+.27f*Mathf.Cos(seed);
                 if(h < -length) continue;
-                float d=Mathf.Repeat(a-2.4f*j+Mathf.PI,2*Mathf.PI)-Mathf.PI;
-                if(Mathf.Abs(d)>.8f) continue;
+                float spoke=step*Mathf.Round(2.4f*j/step);
+                float d=Mathf.Repeat(a-spoke+Mathf.PI,2*Mathf.PI)-Mathf.PI;
+                if(Mathf.Abs(d)>.35f) continue;
                 float run=Mathf.Clamp01(1+h/length);
-                float path=.11f*h+.043f*Mathf.Sin(13*h+seed)+.024f*Mathf.Sin(53*h+seed);
-                float width=(.044f+.11f*run)*(.86f+.14f*Mathf.Cos(seed+68*h));
-                float split=Mathf.Clamp01(1-Mathf.Abs(d-path)/width);
-                depth=Mathf.Max(depth,.53f*split*Mathf.Sqrt(run));
+                float path=.059f*h+.034f*Mathf.Sin(14*h+seed)+.012f*Mathf.Sin(51*h+seed);
+                float width=.19f+.93f*Mathf.Sqrt(run)+.07f*Mathf.Cos(58*h+seed);
+                float follow=Mathf.InverseLerp(.35f,.1f,Mathf.Abs(d));
+                float shift=(path+d*(width-1))*follow*Mathf.Clamp01(15*run);
+                a+=shift;
+                float split=Mathf.Clamp01(1-Mathf.Abs(d)/(.086f+.021f*run));
+                float depth=.54f*split*Mathf.Sqrt(run);
 
                 if(j is 3 or 4 or 5)
                 {
-                    float x=(d-path*.4f-.11f)/.34f;
+                    float x=(d+shift-.066f)/.275f;
                     float v=(h+(j==3 ? .56f : j==4 ? .43f : .29f))/.13f;
                     float edge=x*x+v*v+.14f*Mathf.Sin(19*x+seed)+.18f*Mathf.Sin(11*v+x*4);
-                    depth=Mathf.Max(depth,.68f*Mathf.Clamp01(1-edge*.86f));
+                    depth=Mathf.Max(depth,.68f*Mathf.Clamp01(1-edge*.93f));
                 }
+                return depth;
             }
-            return depth;
+            return 0;
         }
 
         void Build(int hits,int stage)
@@ -227,7 +234,7 @@ namespace PirateGame.Shipwright
                 float bottom=classic?.Base ?? 0;
                 // Each cell uses either the original UVs or the newly exposed
                 // fibres. Both meet at identical points, even inside a crater.
-                int around=stage==0 ? 144 : 36, rows=stage==0 ? 49 : 2+stage;
+                int around=stage==0 ? Spokes : 36, rows=stage==0 ? 57 : 2+stage;
                 int stride=2*(around+1);
                 var rim=new Vector3[around+1];
                 var exposed=new bool[(rows+1)*(around+1)];
@@ -246,8 +253,8 @@ namespace PirateGame.Shipwright
                                 y=Hinge-1.2f+1.2f*t+t*t*Splinter(a);
                             }
                         }
+                        float depth=stage==0 ? Gouge(ref a,y) : 0;
                         Vector3 p=Surface(y,a,out var tex,out var colour);
-                        float depth=stage==0 ? Gouge(a,y) : 0;
                         if(depth>0) p=Vector3.Lerp(p,Centre(y),depth);
                         if(row==rows) rim[j]=p;
                         int k=points.Count;
@@ -256,7 +263,7 @@ namespace PirateGame.Shipwright
                         dye.Add(colour);
                         uv.Add(tex);
                         float shade=Mathf.Clamp01(depth*1.65f);
-                        var cut=Color32.Lerp(pale,dark,Mathf.Sqrt(shade));
+                        var cut=Color32.Lerp(depth>0 ? pale : raw,dark,Mathf.Sqrt(shade));
                         Point(p,cut);
                         if(row==0 || j==0) continue;
                         int l=k-stride-2;
@@ -298,7 +305,7 @@ namespace PirateGame.Shipwright
                             colour=Color32.Lerp(dark,pale,Mathf.Clamp01(.46f+.56f*r+tooth*3-.59f*check));
                         }
                         int k=points.Count;
-                        Point(Centre(y)+(p-Centre(p.y))*r,colour);
+                        Point(ring==0 ? p : Centre(y)+(p-Centre(p.y))*r,colour);
                         if(j==0 || ring==0) continue;
                         int l=k-around-2;
                         Face(l,l+1,k);
