@@ -103,7 +103,7 @@ namespace PirateGame
         {
             if(crowdTest) Hands=new Crew(1710);
             // The starter has no player boarding order, even against T1.
-            int tier=Mathf.Max(2,PatrolChoice%10);
+            int tier=Mathf.Max(2,PatrolOutfit);
             Shipyard.Toggle();
             Verify(BoardPirate(tier),"select matching pirate ship");
             Shipyard.Menu.ChangeShip();

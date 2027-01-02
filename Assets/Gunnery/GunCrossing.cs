@@ -80,7 +80,7 @@ namespace PirateGame.Gunnery
             }
         }
 
-        readonly Task<GunCrossing[]>[] crossings=new Task<GunCrossing[]>[20];
+        readonly Task<GunCrossing[]>[] crossings=new Task<GunCrossing[]>[WarshipPlan.Capacity];
 
         void ChartGuns(WarshipPlan plan)
         {

@@ -1,0 +1,88 @@
+using System.Collections;
+using UnityEngine;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        IEnumerator MerchantTrial()
+        {
+            int total=0,missed=0;
+            for(int code=WarshipPlan.FirstMerchant;code<WarshipPlan.Capacity;code++)
+            {
+                int slot=PatrolRange.Berth(code);
+                Range.Reset();
+                Range.Deploy(code,true);
+                var plan=Range.Brigs[slot].Plan;
+                Debug.Log($"PG-Test beginning {plan.key} {plan.title}");
+                Verify(plan.Merchant && WarshipPlan.MerchantCode(plan.key)==code,"commission "+code);
+                CheckCommission(slot);
+                TestTimber(slot);
+                CheckRigPacket(Range.Brigs[slot]);
+                yield return new WaitForEndOfFrame();
+                if(code is 20 or 40 or 49)
+                {
+                    var at=Range.Ships[slot].Root;
+                    float l=plan.length;
+                    CrewPlaytest.Picture(view,"PG-Test-"+plan.key,at.TransformPoint(new Vector3(-l*1.34f,l*.67f,l*.72f)),
+                        at.TransformPoint(new Vector3(0,l*.38f,0)),1920);
+                }
+                for(int p=0;p<plan.Sheets.Count;p++) TestSheet(slot,p);
+                StrikeSails(slot);
+                var routes=new BoardingRoutes(PirateHull.At(Mathf.Max(2,plan.Outfit)));
+                var order=new Boarding {Ship=slot,Commission=(byte)code,Side=1,Ahead=1};
+                order.Alongside(Range.Brigs[slot],out var centre,out float heading,routes);
+                var state=sailing.Ship;
+                state.Position=centre-Vector2.right*1.6f;
+                state.Heading=heading;
+                Verify(Boarding.Find(state,Range,out var pick,routes) && pick.Ship==slot,"hooks "+plan.key);
+                var paths=new BoardingPassage(plan);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    pick.Side=side;
+                    for(int lane=0;lane<routes.Paths.Length;lane++)
+                        Verify(pick.OpenDeck(routes.Entry(pick,lane)),"landing "+plan.key+" "+lane);
+                    foreach(var bay in plan.freight)
+                        if(!paths.Berth(pick.Entry,bay.at,pick.Hold.Floor,out _))missed++;
+                }
+                foreach(var s in plan.stairs)
+                    for(int i=0;i<=30;i++)
+                    {
+                        var foot=Vector3.Lerp(s.Rim,s.Foot,i/30f);
+                        Verify(plan.Floor(foot,out float y) && Mathf.Abs(y-foot.y)<.1f,"stair "+plan.key+" "+foot);
+                    }
+                var cargoTest=new PrizeCargo();
+                cargoTest.Board(slot,1,plan);
+                int count=plan.freight.Length;
+                total+=count;
+                Verify(cargoTest.Items.Count==count,"manifest "+plan.key);
+                for(int source=count-1;source>=0;source--)
+                {
+                    var box=cargoTest.Items[source];
+                    Verify(box.Data.Feet==plan.freight[source].at && !box.Empty && cargoTest.Take(box,1) &&
+                        !cargoTest.Take(box,2),"exclusive pickup "+plan.key);
+                    cargoTest.Stow(box);
+                    cargoTest.Items.Remove(box);
+                }
+                cargoTest.Release();
+                cargoTest.Board(slot,1,plan);
+                Verify(cargoTest.Items.Count==0,"no duplicate cargo "+plan.key);
+                cargoTest.Board(slot,2,plan);
+                Verify(cargoTest.Items.Count==count,"new manifest "+plan.key);
+                Range.Brigs[slot].Commission(slot,code);
+                Range.Sync(slot);
+                for(int m=0;m<plan.Spars.Length;m++)
+                    for(int hit=0;hit<4;hit++) StrikeEnemyMast(slot,m);
+                CheckRigPacket(Range.Brigs[slot]);
+                Verify(Range.SailsDown(slot) && Range.Brigs[slot].SpeedScale==0,"dismasted "+plan.key);
+                CheckCriticalTimber(slot);
+                Debug.Log($"PG-Test checked {plan.key} crew {plan.posts.Length} panels {plan.Sheets.Count} loads {count} missed approaches so far {missed}");
+                yield return null;
+            }
+            Verify(total==542 && missed==0,"cargo approaches "+missed);
+            Debug.Log("PG-Test merchant fleet passed 30 commissions, 542 loads");
+        }
+    }
+}

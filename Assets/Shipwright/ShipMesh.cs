@@ -27,7 +27,7 @@ namespace PirateGame.Shipwright
             try
             {
                 var target=buffers[0];
-                var courses=HullCourses.For(plan);
+                var courses=plan?.Naval?.Merchant==true ? null : HullCourses.For(plan);
                 if(background)packing=Task.Run(()=>Pack(target,data,tags,layout,gate,plan,waist,courses));
                 else Pack(target,data,tags,layout,gate,plan,waist,courses);
                 pending=true;
@@ -45,7 +45,7 @@ namespace PirateGame.Shipwright
             // Only the current header describes the number of live vertices.
             int count=System.BitConverter.ToInt32(data,0);
             if(layout.total!=0)layout.Mark(tags);
-            var carving=plan==null ? DeckCarving.ClassicDisplay(data,layout) : new DeckCarving(plan,waist);
+            var carving=plan?.Naval?.Merchant==true ? null : plan==null ? DeckCarving.ClassicDisplay(data,layout) : new DeckCarving(plan,waist);
             if(courses is not null) carving.Planking(courses,plan);
             carving?.RigLeads(data,tags,layout);
             carving?.RemoveFalseDoors(data,layout);

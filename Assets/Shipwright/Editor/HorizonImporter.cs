@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    [ScriptedImporter(1,"rangeindex")]
+    [ScriptedImporter(2,"rangeindex")]
     sealed class HorizonImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -22,6 +22,10 @@ namespace PirateGame.Shipwright
                 if(fleet=="Warships" && navy=="B" && tier<=3) continue; // Original patrol FBXs.
                 ships.Add(Bake(ctx,fleet,navy+tier,high));
             }
+            const string profiles="Assets/Resources/Planking.waterlines";
+            ctx.DependsOnSourceAsset(profiles);
+            foreach(var id in File.ReadAllLines(profiles))
+                if(id.StartsWith("M")) ships.Add(Bake(ctx,"Warships",id.Trim(),high));
             table.ships=ships.ToArray();
             ctx.AddObjectToAsset("Distant rigging",table);
             ctx.SetMainObject(table);

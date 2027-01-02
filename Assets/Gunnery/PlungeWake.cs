@@ -28,7 +28,7 @@ namespace PirateGame.Gunnery
             internal Plunge(HullWaterline shape,FleetWater.Profile section,MastState masts)
             {
                 Slice=section.Slice;
-                var plan=Slice<18 ? WarshipPlan.Get(Slice+(Slice<9?1:2)) : null;
+                var plan=Slice>=WarshipPlan.FirstTradeSlice ? WarshipPlan.MerchantAt(Slice) : Slice<18 ? WarshipPlan.Get(Slice+(Slice<9?1:2)) : null;
                 void Add(Vector3 p,Entry kind,bool shroud=false)
                 {
                     Points[Count++]=new Crossing { Local=p,Kind=kind,Time=-10,Shroud=shroud };

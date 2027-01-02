@@ -17,16 +17,16 @@ namespace PirateGame
             yield return null;
             if(PatrolBoard) StrikeSails(PatrolRange.Berth(PatrolChoice));
             if(PatrolBoard && HasFlag("-matchBoard")) { MatchBoardingDrill(); yield break; }
-            if(PatrolBoard && PatrolChoice%10>3)
+            if(PatrolBoard && PatrolOutfit>3)
             {
                 PrepareRaid();
-                FitRaidCrew(PatrolChoice%10);
+                FitRaidCrew(PatrolOutfit);
                 AlignDrill(PatrolChoice);
             }
             else PrepareKite(!PatrolBoard && !HasFlag("-boardingDrill"),!PatrolBoard);
             if(!PatrolBoard) yield break;
             command.Yaw=36;
-            pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
+            pitch=PatrolOutfit>=8 ? -12 : PatrolOutfit>=5 ? -2 : 6;
             if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
         }
 

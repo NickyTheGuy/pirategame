@@ -519,7 +519,7 @@ namespace PirateGame.Gunnery
         {
             var role=plan.posts[index].role;
             var actor=new PirateModel(PirateModel.British(role),transform,slot*16+index,
-                duty:role,shipTier:plan.code%10,fleet:plan.code>10 ? "Spanish" : "British");
+                duty:role,shipTier:plan.Outfit,fleet:!plan.Merchant && plan.code>10 ? "Spanish" : "British");
             actor.Root.gameObject.SetActive(false);
             actor.Root.SetParent(b.ship,false);
             return actor;
@@ -586,11 +586,11 @@ namespace PirateGame.Gunnery
                 if(b.commission!=state.Code || b.fitted!=fitted || b.hands.Length!=session.Range.Watch[i].Length)
                 {
                     b.commission=state.Code;
-                    b.ship.name=state.Fleet+" T"+state.ShipTier;
+                    b.ship.name=state.MerchantCode!=0 ? state.Plan.title : state.Fleet+" T"+state.ShipTier;
                     b.classic.gameObject.SetActive(fitted==null);
                     if (b.fitted != fitted)
                     {
-                        b.stores = fitted == null ? null : deckStores.Live(fitted.Root, state.Plan.key);
+                        b.stores = fitted == null || state.Plan.Merchant ? null : deckStores.Live(fitted.Root, state.Plan.key);
                         b.racks=null;
                         if(fitted!=null)
                         {
@@ -634,6 +634,7 @@ namespace PirateGame.Gunnery
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 float distance = Vector3.Distance(cameraPosition,pos);
                 float detailRange = distance * scale;
+                if(state.MerchantCode!=0) fitted?.Cargo(state,session.ShowingPrize(i),detailRange);
                 fitted?.Draw(state,detailRange,session.Range.Timber(i),session.Range.Skin(i));
                 fitted?.Rig.ShowMasts(FleetWater.Navy(state),state.Masts,fitted.Root,sea.Time);
                 if(fitted==null || detailRange<240)
@@ -660,7 +661,7 @@ namespace PirateGame.Gunnery
                 }
                 bool fittings=detailRange < (b.near ? 110 : 100);
                 if (b.stores) b.stores.Renderer.forceRenderingOff = !fittings;
-                if(fittings && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores,i);
+                if(fittings && state.MerchantCode==0 && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores,i);
                 if (b.near!=fittings)
                 {
                     foreach (var part in b.details) part.forceRenderingOff=!fittings;

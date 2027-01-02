@@ -15,7 +15,7 @@ namespace PirateGame.Shipwright
         [Serializable] internal struct Gun { public Vector3 at; public int hand,side; public bool bow; public float scale; [NonSerialized] public int lane; }
         [Serializable] internal struct Stair
         {
-            public float x,start,end,top,bottom;
+            public float x,start,end,top,bottom,width;
             internal Vector3 Rim => new(x,top,start);
             internal Vector3 Foot => new(x,bottom,end);
             internal float Height(float z) => Mathf.Lerp(top,bottom,Mathf.InverseLerp(start,end,z));
@@ -49,6 +49,12 @@ namespace PirateGame.Shipwright
                 return Mathf.Lerp(width[(int)f],width[(int)f+1],f-(int)f);
             }
         }
+        [Serializable] internal struct Load { public Vector3 at; public float yaw; public Freight kind; }
+        [Serializable] internal struct Spar { public float foot,height,tip,radius,deck; }
+        public Load[] freight;
+        public Spar[] sparData;
+        public string canvas,supports;
+        public int[] vertices,indices;
         public int code;
         public string key,title;
         public float gate,length,beam,water;
@@ -57,6 +63,25 @@ namespace PirateGame.Shipwright
         public Post[] posts;
         public Gun[] guns;
 #pragma warning restore 0649
+        internal const int FirstMerchant=20, FirstTradeSlice=27;
+        internal bool Merchant=>code>=FirstMerchant;
+        internal int Slice=>Merchant ? FirstTradeSlice+code-FirstMerchant : code-(code>10 ? 2 : 1);
+        internal static WarshipPlan MerchantAt(int slice)=>Get(slice-FirstTradeSlice+FirstMerchant);
+        internal static int MerchantCode(string key)
+        {
+            if(key.Length!=4 || key[0]!='M' || key[1]<'0' || key[1]>'1' ||
+                key[2]<'0' || key[2]>'9' || key[3]!='A' && key[3]!='B') return 0;
+            int family=10*(key[1]-'0')+key[2]-'0';
+            return family is >=1 and <=15 ? FirstMerchant+2*(family-1)+key[3]-'A' : 0;
+        }
+        internal static WarshipPlan Named(string key)=>Get(key[0]=='M' ? MerchantCode(key) :
+            (key[0]=='S' ? 10 : 0)+key[1]-'0');
+        // Existing pay, clothing and weapon quality bands only. Merchant
+        // length, rig, crew and armament come from the individual drawing.
+        internal int Outfit=>!Merchant ? code%10 : length<16 ? 1 : length<21 ? 2 : length<26 ? 3 :
+            length<30 ? 4 : length<34 ? 5 : 6;
+        internal SailPlan Sheets {get;private set;}
+        internal SparLine[] Spars {get;private set;}
         internal Vector2[] sections;
         internal Deck waist, quarter;
         internal DeckJoinery Joinery {get;private set;}
@@ -176,7 +201,7 @@ namespace PirateGame.Shipwright
             }
         }
         internal float Rail => waist.Rail(gate);
-        internal float Aisle => Mathf.Max(1.08f,Rail-2.62f);
+        internal float Aisle => Merchant ? Mathf.Max(.12f,Rail-.63f) : Mathf.Max(1.08f,Rail-2.62f);
         // The ship's berth only identifies the formation slot. Its actual
         // gun positions determine where the extra planks can land.
         float[] crossings;
@@ -184,6 +209,15 @@ namespace PirateGame.Shipwright
         void PlaceCrossings()
         {
             crossings=new float[4];
+            if(Merchant)
+            {
+                // Spread the four possible landings over real waist planks,
+                // including on a shallop shorter than the normal four lanes.
+                float aft=Mathf.Min(2.95f,(gate-waist.start-.4f)/2);
+                float fore=Mathf.Min(2.95f,waist.end-gate-.4f);
+                for(int j=0;j<4;j++) crossings[j]=gate+(j-2)*(j<2 ? aft : fore);
+                return;
+            }
             for(int i=0;i<crossings.Length;i++)
             {
                 float centre=gate+(i-2)*2.95f;
@@ -205,7 +239,7 @@ namespace PirateGame.Shipwright
         internal float Rise => Ocean.Level-water;
         internal FleetSupport Support {get;private set;}
         internal float Span => Mathf.Max(2.2f,(Rise-Boarding.RailHeight)*1.65f+.65f);
-        internal const int Capacity=20;
+        internal const int Capacity=FirstMerchant+30;
         static WarshipPlan[] library;
         internal static WarshipPlan Get(int id)
         {
@@ -213,9 +247,15 @@ namespace PirateGame.Shipwright
             if(library==null)
             {
                 library=new WarshipPlan[Capacity];
-                foreach(var p in JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("Warships/Plans").text).plans)
+                foreach(string source in new[]{"Warships/Plans","Warships/Merchants"})
+                foreach(var p in JsonUtility.FromJson<Book>(Resources.Load<TextAsset>(source).text).plans)
                 {
                     library[p.code]=p;
+                    if(p.Merchant)
+                    {
+                        p.Sheets=new SailPlan(p.canvas,p.supports);
+                        p.Spars=Array.ConvertAll(p.sparData,m=>new SparLine(m.foot,m.height,m.tip,radius:m.radius,deck:m.deck));
+                    }
                     p.Support=new FleetSupport(p);
                     p.waist=Array.Find(p.decks,d=>d.id==1);
                     p.quarter=Array.Find(p.decks,d=>d.id==2);
@@ -254,8 +294,10 @@ namespace PirateGame.Shipwright
                 // On the open side of the hatch allow a full lateral
                 // plant. On raised stairs keep the outside gun lane clear.
                 float width=stair.top<=0 ? 1.216f : 1.033f;
-                float centre=stair.top<=0 ? stair.x : stair.x-Mathf.Sign(stair.x)*.126f;
+                float centre=stair.top<=0 || Merchant ? stair.x : stair.x-Mathf.Sign(stair.x)*.126f;
+                if(Merchant) width=stair.width*.5f;
                 float reach=Mathf.Abs(stair.start-stair.end)*.5f+(stair.top<=0 ? .775f : .504f);
+                if(Merchant) reach=Mathf.Abs(stair.start-stair.end)*.5f;
                 float Edge(Vector3 p)=>Mathf.Max(Mathf.Abs(p.x-centre)-width,Mathf.Abs(p.z-mid)-reach);
                 float outside=Edge(from);
                 var delta=to-from;
@@ -284,15 +326,31 @@ namespace PirateGame.Shipwright
         {
             float gap=1.14f;
             y=0;
+            if(Merchant)
+            {
+                foreach(var s in stairs)
+                {
+                    if(Mathf.Abs(at.x-s.x)>s.width*.5f-.065f || (at.z-s.start)*(at.z-s.end)>0) continue;
+                    float level=s.Height(at.z);
+                    if(Mathf.Abs(level-at.y)<.41f){y=level;return true;}
+                }
+                // A plank ends at the local beam. Keep the side passage free
+                // without making the centre of the open hatch a walkable lid.
+                if(Mathf.Abs(at.y)<.24f && Mathf.Abs(at.x)<=waist.Rail(at.z)+.18f &&
+                    Mathf.Abs(at.x)>=Mathf.Max(.06f,waist.Rail(at.z)-1.03f))
+                    foreach(float landing in crossings)
+                        if(Mathf.Abs(at.z-landing)<.55f) return true;
+                gap=.42f;
+            }
             if(avoid && StorePlan.Navy(code).Blocks(at,at,broken)) return false;
-            if(Mathf.Abs(at.z-gate)<.58f && Mathf.Abs(at.y)<.68f &&
+            if(!Merchant && Mathf.Abs(at.z-gate)<.58f && Mathf.Abs(at.y)<.68f &&
                 Mathf.Abs(at.x)<Rail+.36f && Mathf.Abs(at.x)>Rail-1.4f) return true;
             foreach(var s in stairs)
             {
                 // Stair and landing must meet beyond the last raised tread.
                 // Leave room for both shoulders between the handrails.
                 // The width of the tread itself includes the two balusters.
-                if(Mathf.Abs(at.x-s.x)>.302f || (at.z-s.start)*(at.z-s.end)>0 &&
+                if(Merchant || Mathf.Abs(at.x-s.x)>.302f || (at.z-s.start)*(at.z-s.end)>0 &&
                     (s.top<=0 || Mathf.Abs(at.z-s.start)>WeatherLip+.02f)) continue;
                 float level=s.Height(at.z);
                 float delta=Mathf.Abs(at.y-level);
@@ -308,7 +366,7 @@ namespace PirateGame.Shipwright
                 var p=at+plumb*(d.y-at.y);
                 // A sentry at the edge still needs space for the forward
                 // boot when bracing or working the lock.
-                float inset=d.y>0 ? WeatherLip : .14f;
+                float inset=Merchant ? .025f : d.y>0 ? WeatherLip : .14f;
                 if(p.z<d.start+inset || p.z>d.end-inset || Mathf.Abs(p.x)>d.Rail(p.z)-.29f) continue;
                 if(avoid && Joinery.Blocks(p.x,p.z,d.y)) continue;
                 bool blocked=false;
@@ -327,6 +385,13 @@ namespace PirateGame.Shipwright
                 foreach(var s in stairs)
                 {
                     float across=Mathf.Abs(p.x-s.x);
+                    if(Merchant)
+                    {
+                        if(d.y==s.bottom && across<s.width*.5f &&
+                            (p.z-s.start)*(p.z-s.end)<0 && s.Height(p.z)-d.y<1.88f)
+                        { blocked=true;break; }
+                        continue;
+                    }
                     // The low coaming projects past the first tread. Give
                     // an entering foot a straight approach on either side.
                     // A through route still has the whole central opening.

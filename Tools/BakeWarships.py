@@ -9,6 +9,7 @@ import bpy, gzip, numpy as np, sys, struct
 args=sys.argv[sys.argv.index('--')+1:]
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from FleetRig import Rig
+from MerchantRig import MerchantRig
 check='--rig-only' in args
 if check:args.remove('--rig-only')
 art=Path(args[0]).resolve()
@@ -47,20 +48,23 @@ def build(key):
     global res,slices,palette
     import json
     station=art/('BritishFleet47' if key[0]=='B' else 'ArmadaFleet')/('T'+key[1]+'.json')
+    merchant=key.startswith('M')
+    if merchant:station=art/'Plans'/(key[1:]+'.json')
     plan=json.loads(station.read_text(encoding='utf-8'))
-    height=plan['z'][1]
-    folder=art/folders[key[0]]
-    stem='T'+key[1]
+    height=0 if merchant else plan['z'][1]
+    folder=art/('Models' if merchant else folders[key[0]])
+    stem=key[1:] if merchant else 'T'+key[1]
     bpy.ops.wm.open_mainfile(filepath=str(folder/(stem+'.blend')))
     scene=bpy.context.scene
     res=256
     palette,slices={},{}
     parts=[];near=[];far=[];offset=0
     surfaces=[[],[],[],[]]
-    rig=Rig(key,out)
+    rig=MerchantRig(key,out,plan) if merchant else Rig(key,out)
     for inst in bpy.context.evaluated_depsgraph_get().object_instances:
         ob=inst.object
         if ob.type!='MESH' or not inst.show_self or ob.hide_render:continue
+        if merchant and ob.name.startswith('Freight '):continue
         if ob.name.startswith(('Watch |','Service musket','Side steps and rope','Flax |')):continue
         if ob.parent and ob.parent.type=='ARMATURE' or any(m.type=='ARMATURE' for m in ob.modifiers):continue
         me=ob.data
@@ -98,7 +102,9 @@ def build(key):
         which=np.rint(points['f0']*4).astype(np.int32)
         _,back=np.unique(np.ascontiguousarray(which).view('V12').ravel(),return_inverse=True)
         far.append(tri[(np.diff(np.sort(back.ravel()[tri],axis=1),axis=1)>0).all(axis=1)]+offset)
-        if 'gun strakes' in name or name.startswith(('Rising floors','Stem, sternpost','Lower wales')):
+        if merchant:
+            rig.bind(ob,v,vi[keep],offset,points,tri,surfaces)
+        elif 'gun strakes' in name or name.startswith(('Rising floors','Stem, sternpost','Lower wales')):
             surfaces[0].append(tri+offset)
         elif any(q in name for q in ('fitted planks','companionway','barrel pitch','carriage','rails and timberheads')) or name.startswith(('Steps, bands','Capstan','Palo y','Helm |','Yard |')):
             surfaces[1].append(tri+offset)
@@ -106,7 +112,7 @@ def build(key):
             fore=name.split('| ')[1].startswith(('Jib','Fore','Sprit','Driver 2','Sobrecebadera'))
             surfaces[2+fore].append(tri+offset)
             points['f1'][:,3]+=128 if fore else 64
-        rig.bind(ob,v,vi[keep],offset,points,tri)
+        if not merchant:rig.bind(ob,v,vi[keep],offset,points,tri)
         near.append(tri+offset)
         parts.append(points)
         offset+=len(points)
@@ -117,7 +123,7 @@ def build(key):
     distant=np.concatenate(far).astype('<u4').ravel() if far else np.empty(0,'<u4')
     print(key,len(verts),len(faces)//3,len(distant)//3,len(slices),list(slices)[:6],flush=True)
     with gzip.GzipFile(str(out/(key+'.bytes')),'wb',compresslevel=3,mtime=0) as file:
-        file.write(struct.pack('<5if',len(verts),len(faces),len(distant),res,len(slices),float(scene['Waterline'])-height))
+        file.write(struct.pack('<5if',len(verts),len(faces),len(distant),res,len(slices),float(scene['Sea' if merchant else 'Waterline'])-height))
         file.write(verts.tobytes())
         file.write(faces.tobytes())
         file.write(distant.tobytes())

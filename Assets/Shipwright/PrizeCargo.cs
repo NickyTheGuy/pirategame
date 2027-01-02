@@ -100,7 +100,9 @@ namespace PirateGame.Shipwright
             Reset();
         }
 
-        readonly int[] generation=new int[PatrolBrig.Count], taken=new int[PatrolBrig.Count];
+        readonly int[] generation=new int[PatrolBrig.Count], commission=new int[PatrolBrig.Count];
+        readonly ulong[] taken=new ulong[PatrolBrig.Count];
+        internal ulong Taken(int ship)=>taken[ship];
         internal int Revision { get; private set; }
         int next;
         internal void Reset()
@@ -119,15 +121,22 @@ namespace PirateGame.Shipwright
 
         internal void Board(int ship,int life,WarshipPlan plan=null)
         {
-            if(generation[ship]!=life) { generation[ship]=life; taken[ship]=0; }
-            var hold=new PrizeHold(ship/2,plan);
-            for(int i=0;i<Shelves;i++)
+            int code=plan?.code ?? 0;
+            if(generation[ship]!=life || commission[ship]!=code)
             {
-                if((taken[ship]&(1<<i))!=0) continue;
-                var kind=(Freight)Mathf.Min(i,4);
+                generation[ship]=life;
+                commission[ship]=code;
+                taken[ship]=0;
+            }
+            var hold=new PrizeHold(ship/2,plan);
+            var loads=plan?.Merchant==true ? plan.freight : null;
+            for(int i=0;i<(loads?.Length ?? Shelves);i++)
+            {
+                if((taken[ship]&(1UL<<i))!=0) continue;
+                var kind=loads!=null ? loads[i].kind : (Freight)Mathf.Min(i,4);
                 Items.Add(new Parcel(TradeGoods.Load(kind,ship,life,i)) { Data=new Parcel.State {
                     Id=++next, Origin=ship, Source=i, Slot=-1, Kind=kind,
-                    Feet=hold.Station+PrizeHold.Berth(i), Place=Stowage.Enemy
+                    Feet=hold.Position(i), Yaw=loads!=null ? loads[i].yaw : 0, Place=Stowage.Enemy
                 }});
             }
             Revision++;
@@ -265,7 +274,7 @@ namespace PirateGame.Shipwright
         {
             if(box.Home) return;
             ref var b=ref box.Data;
-            taken[b.Origin]|=1<<b.Source;
+            taken[b.Origin]|=1UL<<b.Source;
             b.Origin=-1;
         }
         internal void Retain(Parcel box)

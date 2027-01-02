@@ -51,6 +51,7 @@ namespace PirateGame.Shipwright
 
         internal static DeckJoinery Get(string key)
         {
+            if(key[0]=='M') return WarshipPlan.Named(key).Joinery;
             int tier=key[1]-'0';
             return key[0]=='P' ? PirateHull.At(tier).Joinery :
                 WarshipPlan.Get(tier+(key[0]=='S' ? 10 : 0))?.Joinery;
@@ -116,7 +117,8 @@ namespace PirateGame.Shipwright
         {
             Naval=h;
             Fleet=h.key[0];
-            Tier=h.key[1]-'0';
+            Tier=h.Outfit;
+            if(h.Merchant) return;
             LayOutHold();
             if(Tier==3)
             {
@@ -166,6 +168,7 @@ namespace PirateGame.Shipwright
 
         internal bool Blocks(float x,float z,float y)
         {
+            if(Naval?.Merchant==true) return false;
             if(Room!=null && Room.Blocks(x,z,y) || UnderHammock(x,z,y)) return true;
             float dx=Mathf.Abs(x);
             foreach(var frame in Frames)

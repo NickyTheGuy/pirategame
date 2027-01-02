@@ -97,6 +97,7 @@ namespace PirateGame
         {
             float z=Target(f,lane);
             float y=Mathf.Abs(z-f.Gate)<.1f ? .11f : 1.43f;
+            if(f.Plan?.Merchant==true) y=f.Plan.stairs.Length==0 ? .36f : y>.5f ? .92f : y;
             return new Vector3(f.Bank*((f.Plan?.waist.Rail(z) ?? f.Beam)-.18f),y,z);
         }
         internal Vector3 Hook(Boarding f,int lane,int end)
@@ -109,6 +110,7 @@ namespace PirateGame
         internal Vector3 Entry(Boarding f,int lane)
         {
             float x=Aisle(f).x,z=Target(f,lane);
+            if(f.Plan?.Merchant==true) return new Vector3(f.Bank*Mathf.Max(.12f,f.Plan.waist.Rail(z)-.63f),0,z);
             // On the shorter commissions the aft plank lands abreast of
             // a raised stair. Stop both files outside its rail, still in
             // the same clear gap between the two gun carriages.

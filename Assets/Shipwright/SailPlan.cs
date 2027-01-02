@@ -7,13 +7,13 @@ namespace PirateGame.Shipwright
     internal sealed class SailPlan
     {
         readonly string groups, masts;
-        SailPlan(string groups,string masts)
+        internal SailPlan(string groups,string masts)
         {
             this.groups=groups;
             this.masts=masts;
         }
 
-        internal static SailPlan On(int slice) => plans[slice];
+        internal static SailPlan On(int slice) => slice>=WarshipPlan.FirstTradeSlice ? WarshipPlan.MerchantAt(slice).Sheets : plans[slice];
         internal int Count => groups.Length;
         internal int Group(int panel) => groups[panel]-'0';
         internal int Mast(int panel) => masts[panel]-'0';

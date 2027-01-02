@@ -29,7 +29,7 @@ namespace PirateGame.Shipwright
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal static class FleetSpars
     {
-        internal static System.ReadOnlySpan<SparLine> On(int slice) => lines[slice];
+        internal static System.ReadOnlySpan<SparLine> On(int slice) => slice>=WarshipPlan.FirstTradeSlice ? WarshipPlan.MerchantAt(slice).Spars : lines[slice];
         static readonly SparLine[][] lines=
         {
             new SparLine[] { new(-4.5f, 17.4f, -5.2f, 4.5f, 11.2f, -3.4f), new(5.8f, 15.8f, 5.2f, 4.8f, 9.9f, 6.8f) }, // B1

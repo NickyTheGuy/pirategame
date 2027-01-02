@@ -7,8 +7,29 @@ namespace PirateGame.Shipwright
     internal readonly struct PrizeHold
     {
         internal readonly float Floor, Rim, Foot, Rack;
+        readonly float x;
+        readonly WarshipPlan merchant;
+        internal Vector3 Position(int slot)=>merchant!=null ? merchant.freight[slot].at : Station+Berth(slot);
         internal PrizeHold(int tier,WarshipPlan ship=null)
         {
+            merchant=ship?.Merchant==true ? ship : null;
+            x=0;
+            if(merchant!=null)
+            {
+                if(ship.stairs.Length==0)
+                {
+                    Floor=0;
+                    Foot=Rim=Rack=ship.gate;
+                    return;
+                }
+                var flight=ship.stairs[0];
+                x=flight.x;
+                Floor=flight.bottom;
+                Rim=flight.start;
+                Foot=flight.end;
+                Rack=Foot+Mathf.Sign(Foot-Rim)*.76f;
+                return;
+            }
             if(ship!=null)
             {
                 foreach(var s in ship.stairs)
@@ -25,10 +46,10 @@ namespace PirateGame.Shipwright
         }
 
         internal float Height(float z) => Floor*Mathf.InverseLerp(Rim,Foot,z);
-        internal Vector3 Landing => new(0,Floor,Rack+.72f);
-        internal Vector3 Head => new(0,0,Rim+.35f);
-        internal Vector3 At(float z) => new(0,Height(z),z);
-        internal Vector3 Station => new(.04f,Floor,Rack);
+        internal Vector3 Landing => merchant!=null ? new(x,Floor,Rack) : new(0,Floor,Rack+.72f);
+        internal Vector3 Head => new(x,0,Rim+Mathf.Sign(Rim-Foot)*.35f);
+        internal Vector3 At(float z) => new(x,Height(z),z);
+        internal Vector3 Station => merchant!=null ? Landing : new(.04f,Floor,Rack);
         internal const float Pitch=.846f, Shelf=.68f;
         internal static Vector3 Berth(int slot) => new((slot%3-1)*Pitch,.055f+Shelf*(slot/3),0);
 

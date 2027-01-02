@@ -85,7 +85,7 @@ namespace PirateGame
 
         // Array order matches Planking.waterlines.
         internal static int Player(int tier) => 18+tier-1;
-        internal static int Navy(in PatrolBrig ship) => (ship.Spanish ? 9 : 0)+ship.ShipTier-1;
+        internal static int Navy(in PatrolBrig ship) => ship.MerchantCode!=0 ? ship.Plan.Slice : (ship.Spanish ? 9 : 0)+ship.ShipTier-1;
 
         int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;
 

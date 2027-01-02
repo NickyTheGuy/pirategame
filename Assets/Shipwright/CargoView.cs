@@ -18,6 +18,7 @@ namespace PirateGame
 
         void HideCargo()
         {
+            if(tradeLight) tradeLight.gameObject.SetActive(false);
             if(homeShelf) homeShelf.gameObject.SetActive(false);
             if(enemyShelf) enemyShelf.gameObject.SetActive(false);
             if(portShelf) portShelf.gameObject.SetActive(false);
@@ -31,6 +32,9 @@ namespace PirateGame
             parcels.Clear();
             porters.Clear();
         }
+
+        internal bool ShowingPrize(int slot)=>VisibleSpan.Won && fight.Ship==slot;
+        Transform tradeLight;
 
         void DrawCargo()
         {
@@ -55,7 +59,23 @@ namespace PirateGame
             if(portShelf) portShelf.gameObject.SetActive(cargo.Columns>0 && !Hull.Lost);
             var span=VisibleSpan;
             var tilt=Quaternion.identity;
-            if(span.Won)
+            bool trade=span.Won && fight.Plan?.Merchant==true;
+            if(tradeLight) tradeLight.gameObject.SetActive(trade);
+            if(trade)
+            {
+                tilt=fight.Relative(Sea,Range.Brigs[fight.Ship]).rotation;
+                if(!tradeLight)
+                {
+                    var lamp=new GameObject("Hold lantern").AddComponent<Light>();
+                    tradeLight=lamp.transform;
+                    tradeLight.SetParent(transform,false);
+                    lamp.color=new Color(1,.76f,.48f);
+                    lamp.intensity=4;
+                    lamp.range=9;
+                }
+                tradeLight.position=span.Here(Vector3.up*(fight.Hold.Floor+1.8f));
+            }
+            else if(span.Won)
             {
                 if(!enemyShelf)
                 {
@@ -70,7 +90,7 @@ namespace PirateGame
                 tilt=fight.Relative(Sea,Range.Brigs[fight.Ship]).rotation;
                 enemyShelf.SetPositionAndRotation(span.Here(fight.Hold.Station),tilt);
             }
-            if(enemyShelf) enemyShelf.gameObject.SetActive(span.Won);
+            if(enemyShelf) enemyShelf.gameObject.SetActive(span.Won && !trade);
             if(handParcel!=0)
             {
                 var previous=cargo.Find(handParcel);
@@ -117,7 +137,7 @@ namespace PirateGame
                     }
                     continue;
                 }
-                var rack=!box.Home && span.Won && (b.Feet-fight.Hold.Station-PrizeHold.Berth(b.Source)).sqrMagnitude<.01f;
+                var rack=!box.Home && span.Won && (b.Feet-fight.Hold.Position(b.Source)).sqrMagnitude<.01f;
                 var stored=rack ? new UnityEngine.Pose(span.Here(b.Feet),tilt*Quaternion.Euler(0,b.Yaw,0)) : default;
                 PirateModel model=null;
                 if(b.Carrier==LocalId && !Surveying)

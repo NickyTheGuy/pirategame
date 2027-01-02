@@ -10,6 +10,7 @@ namespace PirateGame
     {
         static readonly bool PatrolBoard=HasFlag("-patrolBoard");
         static readonly bool networkTrial=HasFlag("-warshipTest");
+        static int PatrolOutfit=>WarshipPlan.Get(PatrolChoice)?.Outfit ?? PatrolChoice%10;
         static int PatrolChoice
         {
             get
@@ -18,6 +19,8 @@ namespace PirateGame
                 int pos=Array.IndexOf(args,PatrolBoard ? "-patrolBoard" : "-patrolVoyage");
                 if(pos<0) return 0;
                 var id=pos+1<args.Length ? args[pos+1].ToUpperInvariant() : "";
+                int merchant=WarshipPlan.MerchantCode(id);
+                if(merchant!=0) return merchant;
                 return id.Length==2 && (id[0]=='S'||id[0]=='B') && id[1]>='1' && id[1]<='9'
                     ? (id[0]=='S' ? 10 : 0)+(id[1]-'0') : 14;
             }
@@ -42,7 +45,7 @@ namespace PirateGame
                 Verify(h.Weapon==PatrolRange.Firearm(h.Rifle,grade),"issued gun");
                 Verify(!h.Rifle || h.InHand(true)==h.InHand(false),"fixed bayonet");
             }
-            Verify(count[0]==1 && count[1]>0 && count[2]>0 && count[3]>0,"all stations");
+            Verify(count[0]==1 && count[1]>0 && (count[2]>0 || plan?.Merchant==true && plan.guns.Length==0) && count[3]>0,"all stations");
             if(plan!=null)
             {
                 Verify(line.Length==plan.posts.Length && Range.Ships[slot].Probes[0],"watch and timber");
@@ -55,6 +58,7 @@ namespace PirateGame
                     for(uint turn=0;turn<plan.guns.Length;turn++)
                         if(Range.NavalPort(g,out int port,turn)) ports.Add(port);
                 Verify(ports.Count==plan.guns.Length,"every gun in rotation");
+                if(plan.Merchant) return;
                 var paths=new BoardingPassage(plan);
                 foreach(var s in plan.stairs)
                 {
@@ -378,7 +382,7 @@ namespace PirateGame
                     for(int n=1;n<4;n++) Range.Apply(contact);
                     var ship=Range.Brigs[slot];
                     Verify(ship.Cloth(panel).Health==0 && !Hit(out _),"no invisible "+label);
-                    Verify(!Range.SailsDown(slot) && Mathf.Approximately(ship.SpeedScale,1-1f/ship.SailCount),
+                    Verify(Range.SailsDown(slot)==(ship.SailCount==1) && Mathf.Approximately(ship.SpeedScale,1-1f/ship.SailCount),
                         "lost only "+label);
                     for(int p=0;p<ship.SailCount;p++)
                         if(p!=panel) Verify(ship.Cloth(p).Health==100,"independent "+label+" and "+p);
@@ -441,6 +445,12 @@ namespace PirateGame
         {
             helmTest=true;
             yield return new WaitForSeconds(1);
+            if(solo && HasFlag("-merchantTest"))
+            {
+                yield return MerchantTrial();
+                Application.Quit();
+                yield break;
+            }
             if(!solo)
             {
                 float until=Time.realtimeSinceStartup+60;
