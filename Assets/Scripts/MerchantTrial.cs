@@ -10,7 +10,7 @@ namespace PirateGame
         // Use live deck actors and the normal shared master for the fitting plates.
         IEnumerator TradeFitting()
         {
-            var stage=new Vector3(26,4,35);
+            var stage=new Vector3(83,4,81);
             var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.GetComponent<Collider>().enabled=false;
             floor.transform.position=stage-Vector3.up*.1f;

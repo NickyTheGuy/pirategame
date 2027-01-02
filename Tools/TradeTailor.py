@@ -1,10 +1,10 @@
 """Blender 5.3, background. Recut all twenty civilian outfits around the bare 02U master."""
 from pathlib import Path
 from math import sin,cos,pi,exp
-from mathutils import Vector,Matrix
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
-import bpy, numpy as np,sys,struct,zlib,json
+import bpy, numpy as np,sys,struct,zlib
 
 root=Path.cwd()
 args=sys.argv[sys.argv.index('--')+1:]
@@ -51,12 +51,16 @@ def weave():
     rng=np.random.default_rng(1710)
     n=rng.normal(0,.027,x.shape)
     f=.96+n+.022*np.sin(2*x+np.sin(.16*y))+.019*np.cos(2*y)+.009*np.sin((x-y)*1.7)
-    f+=.024*np.sin(t*12+l*6)+.027*np.cos(17*l+t*.5)+.023*np.cos(31*l+np.sin(t*16))
+    # Sun-bleached folds, highlights on ridges, grime on turned edges.
+    f+=.03*np.sin(t*12+l*6)+.037*np.cos(17*l+t*.5)+.042*np.cos(31*l+np.sin(t*16))
+    folds=np.sin(56*l+1.85*np.sin(6*t+.2*key)+5*t)
+    f+=.054*folds-.095*(.5-.5*folds)**6
+    f-=.06*np.cos(15*t+7*np.sin(l*5))**8
     f-=.09*np.exp(-36*np.minimum(t,1-t))
     f-=.065*np.exp(-60*np.minimum(l,1-l))
     # Every stripe is woven into the new merchant atlas.
     stripe=(key>=48)&(key<52)
-    f[stripe]*=np.where((x[stripe]+.4*np.sin(y[stripe]*.2))%15<3,.58,1.02)
+    f[stripe]*=np.where((x[stripe]+.4*np.sin(y[stripe]*.2))%15<3,.70,1.04)
     rgb=(pal[key]*f[:,:,None]).clip(0,255).astype('uint8')[::-1]
     def chunk(n,raw):return struct.pack('>I',len(raw))+n+raw+struct.pack('>I',zlib.crc32(n+raw))
     (out/'TradeWeave.png').write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',size,size,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(b'\0'+r.tobytes() for r in rgb)))+chunk(b'IEND',b''))
@@ -87,7 +91,9 @@ def shellwork(profile,col,m=24,fold=0,span=(0,2*pi),side=0,arch=0):
         rr=1+fold*(.52*sin(a*11+v*2)+.34*sin(a*7-v*1.9)+.29*sin(a*17+v*5))
         x=rx*sin(a)*rr+(c[0] if c else 0)
         y=-ry*cos(a)*rr+(c[1] if len(c)>1 else .003)
-        if side:return (side*z,y,1.402-x)
+        if side:
+            taper=.94-.082*min(1,max(0,(z-.21)/.2))
+            return (side*z,y*taper,1.402-x*taper)
         return (x,y,z+arch*sin(a)**2)
     grid(m,len(profile)-1,surface,col,side<0)
 def band(z,rx,ry,height,col,cx=0,cy=.003,side=0,arch=0,detail=.003):
@@ -156,18 +162,20 @@ def sleeves(mode,linen,coat,edge):
         short=mode in (1,3)
         profile=[(.137,.068,.084),(.185,.084,.098),(.222,.092,.099),(.277,.09,.084),(.333,.085,.08),(.367,.084,.077)]
         if short:
-            profile+=[(.39,.091,.088),(.403,.078,.075)]
-            band(.397,.093,.088,.039,linen,side=s)
-            band(.379,.092,.089,.009,edge,side=s)
-            band(.422,.079,.078,.026,linen,side=s)
+            profile+=[(.39,.085,.086),(.402,.078,.075),(.416,.065,.069),(.418,.052,.06)]
+            band(.397,.088,.089,.037,linen,side=s)
+            band(.379,.088,.09,.009,edge,side=s)
+            band(.422,.077,.078,.023,linen,side=s)
+            shellwork([(.428,.076,.077),(.433,.073,.075),(.434,.054,.058)],linen,18,side=s)
         else:
             profile+=[(.394,.082,.079),(.442,.074,.072),(.482,.083,.082),(.531,.072,.074),(.57,.065,.066),(.604,.056,.058)]
             band(.61,.054,.054,.056,linen,side=s)
             band(.636,.05,.051,.012,edge,side=s)
+            shellwork([(.634,.049,.051),(.641,.048,.05),(.643,.028,.03)],linen,16,side=s)
             if mode in (0,4):
-                shellwork([(.502,.088,.088),(.52,.089,.089),(.594,.074,.071),(.604,.067,.063)],edge,18,.018,side=s)
-                band(.511,.09,.09,.012,sleeve,side=s)
-                for j in range(3):ball(s*(.526+.025*j),-.078+.004*j,1.402,.007,.007,.007,7)
+                shellwork([(.502,.085,.085),(.52,.085,.085),(.594,.073,.071),(.604,.066,.063),(.603,.047,.048)],edge,18,.018,side=s)
+                band(.511,.086,.086,.012,sleeve,side=s)
+                for j in range(3):ball(s*(.526+.025*j),-.070+.005*j,1.402,.007,.007,.007,7)
         shellwork(profile,sleeve,20,.035 if mode==0 else .062,side=s)
 def torso(mode,shirt,coat,edge,belt,job,nation):
     global tag
@@ -176,9 +184,13 @@ def torso(mode,shirt,coat,edge,belt,job,nation):
     # peaked doublets and working jackets have distinct hems and armholes.
     shirtform=[(.965,.177,.144),(1.028,.184,.152),(1.08,.185,.149),(1.172,.175,.146),
         (1.26,.201,.164),(1.337,.222,.168),(1.401,.225,.15),(1.448,.207,.104),(1.484,.085,.082),(1.489,.066,.068)]
-    shellwork(shirtform,shirt,32,.032)
+    shellwork(shirtform,shirt,36,.047)
+    # Draw the collar up under the neck and support the rolled seam.
+    shellwork([(1.451,.115,.106),(1.476,.095,.098),(1.498,.083,.087),(1.503,.057,.06)],shirt,25,.02)
     if mode!=1:
         hem=[.854,.96,.927,.976,.904][mode]
+        if job==0 and nation in (2,3):hem-=.052
+        if job==4:hem+=.021
         cut=[(hem,.239,.193),(hem+.025,.235,.193),(.998,.203,.173),(1.04,.204,.176),
             (1.115,.193,.169),(1.21,.2,.178),(1.305,.23,.19),(1.36,.232,.184),
             (1.419,.219,.166),(1.454,.202,.123),(1.486,.103,.095)]
@@ -188,10 +200,23 @@ def torso(mode,shirt,coat,edge,belt,job,nation):
             j=min(int(t),len(cut)-2)
             z,rx,ry=tuple(a+(b-a)*(t-j) for a,b in zip(cut[j],cut[j+1]))
             front=openfront+.27*max(0,(v-.62)/.38)+.15*max(0,(.23-v)/.23)
+            if nation==2 and job==0:front+=.075+.09*max(0,1-.5*v)
+            if job==4:front+=.08*max(0,(v-.43)/.57)
             a=front+(2*pi-2*front)*u
-            r=1+.012*sin(13*a+v*2.4)+.013*sin(7*a-6*v)
+            r=1+.015*sin(13*a+v*2.4)+.014*sin(7*a-6*v)
             return (r*rx*sin(a),-ry*r*cos(a)+.003,z+(.025 if mode!=4 else -.024)*cos(a)*max(0,1-v*2))
-        grid(34,16,jacket,coat)
+        grid(40,19,jacket,coat)
+        if nation==2 and job==0:
+            # A turned, buttoned facing on the French master's coat.
+            for side in [0,1]:
+                def turnback(u,v):
+                    x,y,z=jacket(abs(side-u*(.024+.043*v)),.48+.43*v)
+                    return (x,y-.011-.014*u,z-.045*u)
+                grid(5,8,turnback,18,side==1)
+                strip([turnback(1,t/8) for t in range(9)],.003,6)
+                for t in [.19,.47,.75]:
+                    x,y,z=turnback(.54,t)
+                    ball(x,y-.007,z,.008,.006,.008,7)
         for u in [0,1]:
             strip([jacket(u,j/20) for j in range(21)],.005,edge)
         strip([jacket(j/38,0) for j in range(39)],.005,edge)
@@ -237,16 +262,48 @@ def torso(mode,shirt,coat,edge,belt,job,nation):
     # Wide falling collars for some masters. Smaller gathered collars, tabs
     # and working neck cloths on the open deck.
     if job==0 and nation in (1,3):
-        shellwork([(1.372,.185,.186),(1.387,.183,.177),(1.453,.143,.134),(1.487,.082,.088)],2,34,.033,span=(.045,2*pi-.045),arch=.05)
-        band(1.38,.187,.185,.009,1,arch=.05)
-        band(1.49,.095,.088,.041,2)
+        # Sit outside the coat all the way down the curved breast.
+        long=nation==3
+        def falling(u,v):
+            a=.035+u*(2*pi-.07)
+            r=.084+.103*v
+            d=.095+.126*sin(v*1.36)
+            tip=cos(a)**4*max(0,cos(a))
+            h=.112+.042*tip if long else .087+.016*tip
+            return (sin(a)*r,-cos(a)*d,1.497-v*h+.071*v*sin(a)**2+.003*v*sin(a*26))
+        grid(52,10,falling,2,True)
+        for v in ([.91,1] if long else [1]):
+            strip([falling(t/56,v) for t in range(57)],.003,44 if long else 1)
+        band(1.495,.091,.096,.027,2)
+        ball(0,-.128,1.467,.014,.008,.014,7)
+    elif job==2 or (nation,job) in [(1,1),(2,4),(3,3)]:
+        # A plain gathered, laced opening for work with the hands free.
+        band(1.494,.087,.094,.019,shirt)
+        for s in [-1,1]:
+            strip([(s*.014,-.097,1.493),(s*.034,-.124,1.448),(s*.012,-.175,1.376),
+                (0,-.177,1.335)],.004,1)
+        for i in range(3):
+            for s in [-1,1]:
+                z=1.375+.032*i
+                y=-.181+.018*i
+                strip([(s*.018,y,z),(-s*.02,y+.009,z+.018)],.003,6)
+    elif job==4 or (nation,job) in [(2,3),(0,1)]:
+        # A side-tied kerchief follows the chest on the diagonal.
+        band(1.487,.099,.105,.034,edge)
+        ball(-.057,-.108,1.463,.03,.021,.024,edge)
+        for j in [0,1]:
+            def kerchief(u,v):
+                x=-.056+.032*j+(.042+.009*j)*(u-.5)+.092*v-.067*v*v
+                return (x,-.119-.088*sin(1.63*v)-.01*j+.007*cos(u*5),1.467-(.115+.039*j)*v+.02*u*v)
+            grid(6,8,kerchief,edge,True)
+            strip([kerchief(t/6,.9) for t in range(7)],.002,shirt)
     else:
         c=edge if job in (1,3,4) else 44
         band(1.472,.101,.104,.033,c)
         band(1.49,.092,.095,.022,c)
         ball(0,-.11,1.447,.035,.024,.027,c)
         for s in [-1,1]:
-            grid(4,7,lambda u,v:(s*(.034*v)+(.028+.028*v)*(u-.5),-.117-.084*sin(v*1.52),1.456-(.157+s*.024)*v),c,True)
+            grid(4,7,lambda u,v:(s*(.034*v)+(.028+.028*v)*(u-.5),-.128-.087*sin(v*1.66),1.456-(.157+s*.024)*v),c,True)
 def headwear(style,cloth,edge):
     global tag
     tag='hat'
@@ -260,7 +317,8 @@ def headwear(style,cloth,edge):
             return (sin(a)*r,-cos(a)*(r+.017),1.678+.012*cos(a)+(.018*sin(2*a)+(.058 if style==2 else .018)*sin(a)**2-.01)*v*v)
         grid(36,5,brim,cloth)
         strip([brim(j/48,1) for j in range(49)],.005,edge)
-        shellwork([(1.67,.108,.131),(1.709,.113,.13),(1.794,.096,.109),(1.812,.091,.103),(1.816,.076,.086),(1.81,.001,.001)],cloth,28,.014)
+        top=1.794 if style==3 else 1.824 if style==1 else 1.81
+        shellwork([(1.67,.108,.131),(1.709,.113,.13),(top-.024,.096,.109),(top-.006,.091,.103),(top,.076,.086),(top-.005,.001,.001)],cloth,28,.014)
         band(1.718,.115,.132,.029,edge)
         if style==2:ball(-.105,-.057,1.72,.012,.023,.018,7)
     elif style<=5:
@@ -280,9 +338,9 @@ def headwear(style,cloth,edge):
 # Hat / crown / shirt / jacket / edging / belt / breeches / stocking / shoe / upper cut / leg cut.
 patterns=[
  [(2,8,44,10,18,4,35,45,4,0,0),(5,13,48,0,11,20,10,38,5,1,1),(0,4,1,35,6,4,18,3,4,3,3),(6,57,0,20,39,5,49,8,9,2,4),(3,30,44,41,15,35,37,1,5,2,2)],
- [(1,52,0,24,52,5,8,3,4,4,2),(6,13,0,0,46,51,35,39,4,1,4),(3,9,49,25,14,4,9,45,5,3,0),(0,8,44,14,32,25,49,3,4,2,3),(6,58,0,0,31,5,46,44,9,1,1)],
- [(2,16,44,17,10,4,18,44,4,0,0),(0,4,2,18,13,29,50,45,4,3,1),(6,59,0,0,10,5,11,0,4,1,3),(4,17,1,9,18,52,34,43,4,4,2),(3,59,44,42,41,13,48,2,5,2,4)],
- [(1,8,2,20,8,4,9,43,4,4,0),(4,14,44,9,52,11,49,8,5,3,4),(5,20,1,0,2,4,11,1,4,1,2),(3,32,44,39,13,6,35,17,4,0,1),(4,11,48,10,2,21,18,0,4,2,3)]]
+ [(1,52,0,24,52,5,8,3,4,4,2),(6,13,0,0,46,51,35,39,4,1,4),(3,9,49,25,14,4,9,45,5,3,0),(0,8,44,14,32,25,40,3,4,2,3),(6,58,0,0,31,5,46,44,9,1,1)],
+ [(3,16,44,17,7,4,18,44,4,0,0),(0,4,2,18,13,29,50,45,4,3,1),(6,59,0,0,10,5,11,0,4,1,3),(4,17,1,9,18,52,34,43,4,4,2),(3,59,44,42,41,13,36,2,5,2,4)],
+ [(2,8,2,20,8,4,9,43,4,4,0),(4,14,44,9,52,11,49,8,5,3,4),(5,20,1,0,2,4,11,1,4,1,2),(3,32,44,39,13,6,35,17,4,0,1),(4,11,48,10,2,21,18,0,4,2,3)]]
 
 def sew(name):
     mesh=bpy.data.meshes.new(name)
