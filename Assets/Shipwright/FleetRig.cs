@@ -165,6 +165,7 @@ namespace PirateGame.Shipwright
             var masts=FleetSpars.On(slice);
             var points=MemoryMarshal.Cast<byte,DeckCarving.Vertex>(data.AsSpan(24,count*20));
             var triangles=MemoryMarshal.Cast<byte,int>(data.AsSpan(24+count*20,BitConverter.ToInt32(data,4)*4));
+            skins=FittedSkin.Read(slice,points,triangles);
             float yaw=fleet=='P' ? tier switch {4=>.549f,5=>.625f,6=>.467f,7=>.679f,8=>.539f,_=>.586f}
                 : tier switch {3=>.609f,4=>.407f,5=>.417f,6=>.45f,7=>.49f,8=>.432f,9=>.5f,_=>0};
             float sweep=Mathf.Tan(yaw);
@@ -263,6 +264,7 @@ namespace PirateGame.Shipwright
         int lastMasts=-1;
         bool moving;
         Transform[] halyards;
+        FittedSkin[] skins;
         MastTimber[] timber;
 
         internal void ShowMasts(int slice,MastState state,Transform deck,float seaTime)
@@ -314,7 +316,7 @@ namespace PirateGame.Shipwright
                     if(damage>0)
                     {
                         timber??=new MastTimber[masts.Length];
-                        timber[i]??=new MastTimber(deck,slice,i);
+                        timber[i]??=new MastTimber(deck,slice,i,skins?[i],paint);
                     }
                     timber?[i]?.Show(damage,state.Stage(i),lean);
                 }

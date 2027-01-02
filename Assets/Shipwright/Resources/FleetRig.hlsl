@@ -388,13 +388,15 @@ void MastSplit(inout half3 ink,float3 p)
         float ripped=(1-smoothstep(.012,.044,tear))*(1-smoothstep(.13,.3+1.2*wear,abs(y)));
         half3 oak=half3(.82,.46,.20)*(.62+.30*sin(4*grain));
         ink=lerp(ink,oak,max(.81*ripped,1-smoothstep(.035,.12+.14*wear,edge)));
-        ink*=.08+.92*smoothstep(-.008,.025+.025*wear,edge);
+        half3 torn=half3(.24,.089,.032)*(.87+.24*sin(8*grain+3*y));
+        ink=lerp(torn,ink,smoothstep(-.008,.025+.025*wear,edge));
     }
 }
 
 float3 RigVertex(float3 rest,float4 tag,float2 uv,float layer)
 {
     int part=(int)round(tag.x*255);
+    if(part==147) return rest; // Stationary lower spar after a break.
     int owner=0;
     if((part==0 && tag.z==0) || (part>=110 && part<130)) owner=(int)round(tag.w*255);
     else if(part>=200) owner=(int)round(tag.y*255);
