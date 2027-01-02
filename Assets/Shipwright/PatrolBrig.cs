@@ -39,31 +39,51 @@ namespace PirateGame.Shipwright
         }
 
         internal MastState Masts;
-        internal bool Dismasted => Masts.Broken && Masts.Drive(FleetWater.Navy(this),true,false)==0 &&
-            Masts.Drive(FleetWater.Navy(this),false,false)==0;
-        internal bool Supported(int panel) => !Masts.Broken || panel==5 ||
-            Masts.Drive(FleetWater.Navy(this),panel<=2,false)>0;
+        internal const int MaxSails=17;
+        FixedList512Bytes<Sail> sheets;
+        internal int SailCount => Plan==null ? 6 : SailPlan.On(FleetWater.Navy(this)).Count;
+        internal bool Dismasted
+        {
+            get
+            {
+                if(!Masts.Broken) return false;
+                int count=FleetSpars.On(FleetWater.Navy(this)).Length;
+                for(int i=0;i<count;i++) if(Masts.Hits(i)<4) return false;
+                return true;
+            }
+        }
+        internal bool Supported(int panel) => !Masts.Broken || (Plan==null && panel==5) ||
+            Masts.Hits(SailPlan.On(FleetWater.Navy(this)).Mast(panel))<4;
 
-        internal Sail Jib, Fore, ForeTop, Aft, MainTop, Bundle;
-        internal Sail Cloth(int panel) => panel switch {
-            0 => Jib, 1 => Fore, 2 => ForeTop, 3 => Aft, 4 => MainTop, 5 => Bundle,
-            _ => throw new System.ArgumentOutOfRangeException(nameof(panel))
-        };
-        // The bundled spritsail contributes no drive.
+        internal Sail Jib=>Cloth(0);
+        internal Sail Fore=>Cloth(1);
+        internal Sail ForeTop=>Cloth(2);
+        internal Sail Aft=>Cloth(3);
+        internal Sail MainTop=>Cloth(4);
+        internal Sail Bundle=>Cloth(5);
+        internal Sail Cloth(int panel) => panel<sheets.Length ? sheets[panel] : default;
+        internal void SetCloth(int panel,Sail cloth)
+        {
+            while(sheets.Length<=panel) sheets.Add(default);
+            sheets[panel]=cloth;
+        }
+        // Count actual working sails. The bundled spritsail contributes no drive.
         internal float SpeedScale
         {
             get
             {
-                float intact=1-.046875f*(Jib.Hits+Fore.Hits+ForeTop.Hits+Aft.Hits+MainTop.Hits);
-                if(!Masts.Broken) return intact;
-                int slice=FleetWater.Navy(this);
-                float aft=Masts.Drive(slice,false,false), fore=Masts.Drive(slice,true,false);
-                // A shared sail group still draws on its surviving masts.
-                if(Plan!=null) return ShipTier<=3 ? .01f*aft*Aft.Health :
-                    .005f*(fore*Fore.Health+aft*Aft.Health);
+                if(Plan!=null)
+                {
+                    var plan=SailPlan.On(FleetWater.Navy(this));
+                    int sum=0;
+                    for(int i=0;i<plan.Count;i++)
+                        if(Masts.Hits(plan.Mast(i))<4) sum+=Cloth(i).Health;
+                    return sum/(100f*plan.Count);
+                }
+                if(!Masts.Broken) return 1-.046875f*(Jib.Hits+Fore.Hits+ForeTop.Hits+Aft.Hits+MainTop.Hits);
                 int bow=ShipTier==3 ? Jib.Health+Fore.Health+ForeTop.Health : Fore.Health+ForeTop.Health;
                 int stern=ShipTier==3 ? Aft.Health : Aft.Health+MainTop.Health;
-                return .0025f*(fore*bow+aft*stern);
+                return .0025f*((Masts.Hits(1)==4 ? 0 : bow)+(Masts.Hits(0)==4 ? 0 : stern));
             }
         }
         // The collision hull is zero-based. ShipTier is the 1–9 commission
@@ -78,23 +98,11 @@ namespace PirateGame.Shipwright
         {
             HullIndex=slot/2;
             Masts=default;
+            sheets.Clear();
             BrokenStores=0;
             ShipTier=(byte)(code%10);
             Spanish=code>10;
         }
-        internal void SetCloth(int panel,Sail cloth)
-        {
-            switch (panel)
-            {
-                case 0: Jib=cloth; break;
-                case 1: Fore=cloth; break;
-                case 2: ForeTop=cloth; break;
-                case 3: Aft=cloth; break;
-                case 4: MainTop=cloth; break;
-                case 5: Bundle=cloth; break;
-            }
-        }
-
         internal FixedList128Bytes<Mark> Scars;
         internal int Health, Generation;
         // Set from the grapple order through cast-off. Fresh ships start secure.

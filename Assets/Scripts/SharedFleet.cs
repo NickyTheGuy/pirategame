@@ -337,6 +337,7 @@ namespace PirateGame
                         // GunEffects writes in the observer's deck space.
                         n.Spray.transform.SetParent(view.transform,false);
                     }
+                    n.Spray.WaterMasts=n.masts;
                     waves.Hull(false,new UnityEngine.Pose(frame.Origin,frame.Rotation),shape,ship.Speed,
                         ship.Foundering,Sea,viewer,n.Spray,water.Section(slice),n.Model?.Rig,ShipFittings.PirateCanvas.linear);
                 }

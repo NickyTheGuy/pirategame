@@ -3,40 +3,34 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    // Two bits per mast, ordered stern to bow like FleetSpars. The same
-    // second blow leaves a pirate mast tethered but parts a naval one.
+    // Three bits per mast, stern to bow. Values 0–3 count hits,
+    // 4 is the stump, 5 and 6 retain the first two complete rebuilds.
     internal struct MastState : INetworkSerializeByMemcpy
     {
-        internal const float Hinge = 2.35f;
-        byte damage;
-        internal readonly int Hits(int index) => (damage >> (2*index)) & 3;
+        internal const float Hinge=2.35f;
+        ushort damage;
+        readonly int Value(int index) => damage>>(3*index)&7;
+        internal readonly int Hits(int index) => Mathf.Min(4,Value(index));
+        internal readonly int Stage(int index) => Mathf.Max(0,Value(index)-4);
         internal readonly bool Damaged => damage!=0;
         internal readonly bool Matches(MastState other) => damage==other.damage;
-        internal readonly bool Broken => (damage & 0x2a)!=0;
-        internal readonly float Lean(int index) => Hits(index) switch { 1=>3, 2=>9, _=>0 };
+        internal readonly bool Broken => (damage & 0x124)!=0;
+        internal readonly float Lean(int index) => Hits(index) switch { 1=>3, 2=>6, 3=>9, _=>0 };
+        internal readonly float Power(int index) => Hits(index)==4 ? 0 : 1-.2f*Hits(index);
+        internal readonly float Height(int index,float top) => Hits(index)<4 ? top :
+            Hinge+(top-Hinge)*Stage(index)/3;
+
         internal bool Strike(int index)
         {
-            if(Hits(index)>=2) return false;
-            damage+=(byte)(1 << (2*index));
+            if((uint)index>=3 || Hits(index)==4) return false;
+            damage+=(ushort)(1<<(3*index));
             return true;
         }
 
-        internal void Mend(int index) => damage &= (byte)~(3 << (2*index));
-
-        // Fitted ships have two damage groups. A three-master shares
-        // its after canvas between main and mizzen. The small Spanish
-        // rigs have just one group. Each remaining support contributes.
-        internal readonly float Drive(int slice,bool fore,bool friendly)
+        internal void Mend(int index)
         {
-            if(!Damaged) return 1;
-            int count=FleetSpars.On(slice).Length;
-            bool split=count>1 && (slice<9 || slice>=12);
-            int start=split && fore ? count-1 : 0;
-            int end=split && !fore ? count-1 : count;
-            float sum=0;
-            for(int i=start;i<end;i++)
-                sum+=friendly ? 1-.3f*Hits(i) : Hits(i)==2 ? 0 : 1;
-            return sum/(end-start);
+            if(Hits(index)==4 && Stage(index)<2) damage+=(ushort)(1<<(3*index));
+            else damage=(ushort)(damage & ~(7<<(3*index)));
         }
 
         internal static float ClassicZ(int slice,int index,float y) => index==0

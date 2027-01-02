@@ -7,16 +7,16 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        // A ship in sight sends two bytes for intact sails, then four bytes
+        // A ship in sight sends one byte per intact sail, then four bytes
         // per actual tear. Next position corrects a missing packet or repair.
         // No cargo, fittings inventory or crew orders leave their own deck.
         void WriteCanvas(FastBufferWriter packet)
         {
             packet.WriteValueSafe(target.Masts);
-            for(int i=0;i<2;i++)
+            for(int i=0;i<target.Panels;i++)
             {
                 var sheet=target.State(i);
-                int part=OnJackal ? (int)Part.Merchant : (int)Outfit.Sail(i);
+                int part=OnJackal ? (int)Part.Merchant : (int)Outfit.Sail(Outfit.Plan.Group(i));
                 packet.WriteValueSafe((byte)(part*8+sheet.Hits));
                 for(int j=0;j<sheet.Hits;j++) packet.WriteValueSafe(sheet.Wound(j));
             }
@@ -25,7 +25,7 @@ namespace PirateGame
         sealed partial class Neighbour
         {
             internal FleetFit fit;
-            MastState masts;
+            internal MastState masts;
             internal ClassicMasts jackalRig;
             internal sealed class Sheet
             {
@@ -77,7 +77,8 @@ namespace PirateGame
             {
                 r.ReadValueSafe(out masts);
                 bool dress=false;
-                for(int i=0;i<2;i++)
+                int total=fit?.Plan.Count ?? 2;
+                for(int i=0;i<total;i++)
                 {
                     if(!r.TryBeginRead(1)) return;
                     r.ReadValueSafe(out byte bits);
@@ -92,10 +93,10 @@ namespace PirateGame
                     }
                     if(fit!=null)
                     {
-                        if(fit.Damage[i].Matches(sail) && fit.Sail(i)==part) continue;
-                        fit.Parts[fit.Main+i]=part;
+                        int group=fit.Plan.Group(i);
+                        if(fit.Damage[i].Matches(sail) && fit.Sail(group)==part) continue;
+                        fit.Parts[fit.Main+group]=part;
                         fit.Damage[i]=sail;
-                        for(int j=0;j<count;j++) fit.Tears[i,j]=TornCanvas.Point(sail.Wound(j));
                         dress=true;
                     }
                     else

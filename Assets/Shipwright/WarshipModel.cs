@@ -15,20 +15,15 @@ namespace PirateGame.Shipwright
         internal FleetRig Rig {get;private set;}
         internal float Waterline {get;private set;}
         Mesh mesh;
-        internal readonly Mesh[] Probes=new Mesh[4];
+        internal readonly Mesh[] Probes;
+        readonly SailPlan sails;
         internal void Draw(in PatrolBrig ship,float range,HullDamage damage,Collider skin)
         {
             Detail(range);
             Rig.ShowCuts(damage,Root,skin,ship.Plan);
-            if(hasCloth && ship.Fore.Matches(fore) && ship.Aft.Matches(aft)) return;
-            hasCloth=true;
-            fore=ship.Fore;
-            aft=ship.Aft;
-            Rig.ShowSheet(1,fore,Color.white);
-            Rig.ShowSheet(0,aft,Color.white);
+            for(int p=0;p<sails.Count;p++)
+                Rig.ShowSheet(p,sails.Group(p),ship.Cloth(p),Color.white,false);
         }
-        bool hasCloth;
-        PatrolBrig.Sail fore,aft;
         Material paint;
         Texture2DArray timber;
         ShipMesh geometry;
@@ -90,6 +85,8 @@ namespace PirateGame.Shipwright
 
         internal WarshipModel(string key,Loader loader=null)
         {
+            sails=SailPlan.On((key[0]=='S' ? 9 : 0)+key[1]-'1');
+            Probes=new Mesh[2+sails.Count];
             Root=new GameObject(key).transform;
             Root.gameObject.SetActive(false);
             building=Build(key,loader??new Loader());
@@ -161,7 +158,7 @@ namespace PirateGame.Shipwright
             int start=24;
             if(!graphics)
             {
-                // The server only needs the four collision surfaces.
+                // The server only needs the collision surfaces.
                 start+=count*20+(full+reduced)*4+layers*width*width*4;
             }
             else
@@ -192,10 +189,19 @@ namespace PirateGame.Shipwright
             }
 
             stream.BaseStream.Position=start;
-            for(int i=0;i<Probes.Length;i++)
+            int panel=0;
+            for(int i=0;i<4;i++)
             {
                 yield return null;
                 int n=stream.ReadInt32(),indices=stream.ReadInt32();
+                if(i>=2)
+                {
+                    int first=panel;
+                    while(panel<sails.Count && sails.Group(panel)==i-2) panel++;
+                    SplitSheets(name,data,(int)stream.BaseStream.Position,n,indices,first,panel-first);
+                    stream.BaseStream.Position+=n*12+indices*4;
+                    continue;
+                }
                 if(n==0) continue;
                 var probe=Probes[i]=new Mesh {name=name+" target "+i};
                 var trim=i==0 ? gate : null;
@@ -215,6 +221,35 @@ namespace PirateGame.Shipwright
             // Never return on cancellation. A background decode or geometry
             // task can still own the arrays when the enumerator is disposed.
             loader.Return(buffers);
+        }
+
+        // Each baked group consists of consecutive equal-sized cloth grids.
+        // Rebase each grid's indices in the disposable decode buffer so its
+        // collider can be switched off without recooking any of its neighbours.
+        void SplitSheets(string name,byte[] data,int start,int n,int indices,int first,int count)
+        {
+            if(count==0 && n==0 && indices==0) return;
+            if(count==0 || n==0 || indices==0 || n%count!=0 || indices%count!=0)
+                throw new InvalidDataException(name+" sail grids");
+            int points=n/count,size=indices/count,at=start+n*12;
+            var triangles=System.Runtime.InteropServices.MemoryMarshal.Cast<byte,int>(data.AsSpan(at,indices*4));
+            for(int p=0;p<count;p++)
+            {
+                int offset=p*points;
+                for(int j=p*size;j<(p+1)*size;j++)
+                {
+                    triangles[j]-=offset;
+                    if((uint)triangles[j]>=(uint)points) throw new InvalidDataException(name+" sail index");
+                }
+                var probe=Probes[2+first+p]=new Mesh {name=name+" sail "+(first+p)};
+                probe.SetVertexBufferParams(points,new VertexAttributeDescriptor(VertexAttribute.Position));
+                probe.SetVertexBufferData(data,start+offset*12,0,points*12);
+                probe.SetIndexBufferParams(size,IndexFormat.UInt32);
+                probe.SetIndexBufferData(data,at+p*size*4,0,size*4);
+                probe.subMeshCount=1;
+                probe.SetSubMesh(0,new SubMeshDescriptor(0,size));
+                probe.RecalculateBounds();
+            }
         }
 
         internal void Detail(float range)

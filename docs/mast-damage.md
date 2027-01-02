@@ -1,25 +1,31 @@
-# Damageable masts
+# Masts and sails
 
-## Take down a mast
+## Bring down a mast
 
-At the port practice target, aim for exposed wood above the rail and below the canvas. Hit the same upright twice. The first hit splits it. The second carries that mast, its yards and its remaining sails overboard. Watch the other mast keep drawing. The ship can still shoot and a mast hit alone cannot sink it.
+Aim a cannon at exposed timber above the rail. Four direct hits on the same mast take it down. The split widens with each hit. On the fourth, the mast carries its yards and remaining canvas over the side. Watch for the splash along the spar as it enters the waves.
 
-Try a shot through the empty space. The crew cannot raise a destroyed mast at sea. A replacement ship arrives fully rigged. Ordinary torn sails on surviving masts keep their existing repair timers. The director chose to have escorts sail past a fully dismasted ship and keep fighting, even while the crew boards it. The disabled ship can still fire if you cross its guns.
+Every mast and every sail has independent health. A cannonball striking cloth tears only that sail. A ball hitting the mast damages its support. The fallen rig clears the shot path immediately. The falling timber cannot injure sailors or open a leak.
 
-For boarding, disable the other working sails or take down their masts too. The usual [crew, tier and approach requirements](boarding.md) still apply. Some large vessels share a damage group between main and mizzen. Losing just one of those masts leaves the other working.
+Enemy masts stay down until the ship is replaced. The other masts keep drawing. Once every working sail is out, the usual [boarding requirements](boarding.md) apply. A dismasted enemy can still fire while the escorts sail on.
 
-## Save your own rig
+## Rebuild at the stump
 
-On pirate ships every mast stays attached. Its contribution to sail drive falls to 70% on the first hit and 40% on the second. Further strikes cannot tear it free. Existing damage to the cloth still reduces drive separately. Hold **Tab** to inspect the damaged rig.
+Hold **Tab** to check the masts and their sails. After one, two and three hits a player mast leans and supplies 80%, 60% and 40% of its normal drive. Each sail loses a quarter of its own power per hit. When all fitted sails are out, use the helm and sail setting for a slow crawl at 10% drive.
 
-Hold **R** on deck within 2.5 m of the cracked mast for four continuous seconds. One plank from the sea chest straightens it. Stepping away interrupts the repair. Two sailors working together use one plank. Keep holding to mend torn sails with linen. Damage stays aboard when switching ships.
+Stand on deck within 2.5 metres of the damaged mast and hold **R**. The crew draws supplies from the ship's stores.
 
-## Decisions and checks
+| Work | Time | Cost |
+| --- | --- | --- |
+| Straighten a standing mast | 4 seconds | 1 plank |
+| Rebuild at the stump | 3 stages of 6 seconds | 2 planks per stage |
+| Restore one sail | 4 seconds | 1 linen |
 
-The director chose friendly masts that lean and keep drawing until repaired, and enemy masts that break after two hits and stay down until replacement. The angles, residual drive and cost of a brace are first-pass tuning. The director can judge whether one player has time to brace the mast and still get back to a gun.
+Leaving saves each completed stage. An unfinished stage costs nothing and starts over next time. Multiple crewmates share the same job. Once the third stage is finished the new mast stands bare, with each of its sails at zero health. Keep holding **R** to restore them one at a time. Move to the next mast to mend its sails.
 
-Use matching voyage protocol 58 builds. The simulation owns the hits, propulsion and repairs. The falling wood is visual. It clears the shot path at the second impact and does not damage sailors. The separate duel is unchanged.
+## PG-Test
 
-* `-solo -fleetTest` checks the classic rigs, interrupted repairs, loss of drive, passage through lost masts the boarding sail check and escorts passing a disabled flagship or middle ship. The graphical run captures the split, fall, remaining rig and friendly lean.
-* Run a loopback server and two clients with `-fleetTest` for shared damage and a contested repair with linen and planks.
-* `-solo -warshipTest` and `-solo -fleetService` cover the larger enemy and player rigs respectively.
+Use matching voyage protocol 59 builds. The separate duel is unchanged.
+
+* `-solo -fleetTest` checks four impacts, interrupted work, supply shortages, bare rig drive, individual sails, escort movement and replacement. The graphical run captures the fall, splash, stump and rebuild.
+* Run a private server and two clients with `-fleetTest` to check shared damage, rebuild stages and costs.
+* `-solo -warshipTest` checks the fitted naval rigs. `-solo -fleetService` checks the larger player ships.

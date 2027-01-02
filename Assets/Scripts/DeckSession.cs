@@ -90,8 +90,8 @@ namespace PirateGame
         DamageControl damage;
         internal int AimedCut => damage ? damage.Target(new Ray(eyes.transform.position,eyes.transform.forward)) : 0;
         bool AimedMast => damage && damage.AtMast(new Ray(eyes.transform.position,eyes.transform.forward));
-        internal bool FocusedRepair => AimedMast && (damage.AtBrokenMast && ShipPlanks>0 ||
-            damage.Canvas.CanvasDamage && ShipLinen>0) || AimedCut!=0 && ShipPlanks>0;
+        internal bool FocusedRepair => AimedMast && (damage.AtBrokenMast ? ShipPlanks>=damage.Canvas.PlankCost(damage.NearbyMast) :
+            damage.CanMendHere && ShipLinen>0) || AimedCut!=0 && ShipPlanks>0;
         // Only totals travel to sailors out of reach of the sea chest.
         ushort remotePlanks, remoteLinen;
         internal int ShipPlanks => solo || network.IsServer ? Chest.SupplyCount(Item.Planks) : remotePlanks;
@@ -1018,7 +1018,7 @@ namespace PirateGame
             if(TimingBoarding) sailorBytes+=sizeof(uint);
             using var packet = new FastBufferWriter(128 + FastBufferWriter.GetWriteSize<Vector3>() + FastBufferWriter.GetWriteSize<Boarding>() +
                 FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
-                2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + FastBufferWriter.GetWriteSize<MastState>(), Allocator.Temp);
+                Range.JackalHull.Panels * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + FastBufferWriter.GetWriteSize<MastState>(), Allocator.Temp);
             packet.WriteValueSafe(deckRevision);
             packet.WriteValueSafe(sailing.Ship);
             packet.WriteValueSafe(SeaWind.Current.Snapshot);
@@ -1043,11 +1043,7 @@ namespace PirateGame
                     (pair.Value.Input.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))!=0));
                 packet.WriteValueSafe(pair.Value.Bag.Stowed(drawn));
             }
-            packet.WriteValueSafe(Range.JackalHull.State(0));
-            packet.WriteValueSafe(Range.JackalHull.State(1));
-            if(!OnJackal)
-                for(int i=0;i<2;i++)
-                    for(int j=0;j<Outfit.Damage[i].Hits;j++) packet.WriteValueSafe(Outfit.Tears[i,j]);
+            for(int i=0;i<Range.JackalHull.Panels;i++) packet.WriteValueSafe(Range.JackalHull.State(i));
             packet.WriteValueSafe(Range.JackalHull.Masts);
             packet.WriteValueSafe(Range.JackalHull.Progress);
             packet.WriteValueSafe(Range.JackalHull.BrokenStores);
@@ -1199,14 +1195,11 @@ namespace PirateGame
                 reader.ReadValueSafe(out sailor.Look);
                 reader.ReadValueSafe(out sailor.Strap);
             }
-            for (int i=0;i<2;i++)
+            for(int i=0;i<Range.JackalHull.Panels;i++)
             {
                 reader.ReadValueSafe(out PatrolBrig.Sail sail);
                 Range.JackalHull.Sync(i,sail);
             }
-            if(!OnJackal)
-                for(int i=0;i<2;i++)
-                    for(int j=0;j<Outfit.Damage[i].Hits;j++) reader.ReadValueSafe(out Outfit.Tears[i,j]);
             reader.ReadValueSafe(out MastState masts);
             Range.JackalHull.Masts=masts;
             reader.ReadValueSafe(out Range.JackalHull.Progress);

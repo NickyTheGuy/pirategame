@@ -305,18 +305,29 @@ namespace PirateGame
         // and pistol clearance on the first tear, then restore the cloth.
         void TestSheet(int slot,bool fore)
         {
+            for(int panel=0;panel<Range.JackalHull.Panels;panel++)
+                if(Outfit.Plan.Group(panel)==(fore ? 1 : 0) && Range.JackalHull.Fitted(panel))
+                {
+                    TestSheet(slot,panel);
+                    return;
+                }
+            Verify(false,"fitted sheet");
+        }
+
+        void TestSheet(int slot,int panel)
+        {
             bool own=slot<0;
-            int group=fore ? 1 : 0;
-            int panel=own ? group : fore ? 1 : 3;
-            var model=own ? (view ? view.FittedModel : simulationHull).Probes : Range.Ships[slot].Probes;
-            var mesh=model[2+group];
+            var face=own ? Range.JackalHull.Panel(panel).Item1 : null;
+            var mesh=own ? face.sharedMesh : Range.Ships[slot].Probes[2+panel];
             var vertices=mesh.vertices;
+            if(own)
+                for(int i=0;i<vertices.Length;i++) vertices[i]=face.transform.TransformPoint(vertices[i]);
             var triangles=mesh.triangles;
             var frame=AuthorityFrame;
             float now=frame.Time;
             var pose=own ? default : Range.Brigs[slot].At(now);
             string label=(own ? "P"+PirateTier : Range.Brigs[slot].Plan.key)+" sail "+panel;
-            for(int i=0;i<triangles.Length;i+=51)
+            for(int i=0;i<triangles.Length;i+=15)
             {
                 var a=vertices[triangles[i]];
                 var b=vertices[triangles[i+1]];
@@ -365,8 +376,14 @@ namespace PirateGame
                 else
                 {
                     for(int n=1;n<4;n++) Range.Apply(contact);
-                    Verify(Range.Brigs[slot].Cloth(panel).Health==0 && !Hit(out _),"no invisible "+label);
+                    var ship=Range.Brigs[slot];
+                    Verify(ship.Cloth(panel).Health==0 && !Hit(out _),"no invisible "+label);
+                    Verify(!Range.SailsDown(slot) && Mathf.Approximately(ship.SpeedScale,1-1f/ship.SailCount),
+                        "lost only "+label);
+                    for(int p=0;p<ship.SailCount;p++)
+                        if(p!=panel) Verify(ship.Cloth(p).Health==100,"independent "+label+" and "+p);
                     Range.MendSails(slot,now+185,4);
+                    Verify(Range.Brigs[slot].Cloth(panel).Health==100,"mended "+label);
                 }
                 Verify(Hit(out _) && !Open(),"restored "+label);
                 return;
@@ -391,8 +408,7 @@ namespace PirateGame
             {
                 for(int j=0;j<3;j++)
                 {
-                    StrikeEnemyMast(slot,j);
-                    StrikeEnemyMast(slot,j);
+                    for(int hit=0;hit<4;hit++) StrikeEnemyMast(slot,j);
                 }
                 Verify(Range.SailsDown(slot) && !Range.Engaged && Range.EngagedAt(slot),"independent defence");
             }
@@ -435,7 +451,7 @@ namespace PirateGame
                 {
                     yield return new WaitForEndOfFrame();
                     if(!fight.Bridged || fight.Ship!=1 || Range.Brigs[1].Code!=12) continue;
-                    Verify(Range.SailsDown(1) && Range.Brigs[1].Fore.Hits==0,"replicated S2 with main down");
+                    Verify(Range.SailsDown(1) && Range.Brigs[1].SailCount==4,"replicated S2 with all sails down");
                     for(int j=0;j<Range.Watch[1].Length;j++)
                     {
                         var h=Range.Watch[1][j];
@@ -461,12 +477,12 @@ namespace PirateGame
                     TestTimber(slot);
                     CheckBroadsidePreview(slot);
                     int sails=0;
-                    for(int p=0;p<6;p++) if(Range.WorkingSail(slot,p)) sails++;
-                    Verify(sails==(tier>3 ? 2 : f==0 ? 4 : 1),"working sail count "+id);
-                    if(Range.Brigs[slot].Plan!=null)
+                    for(int p=0;p<Range.Brigs[slot].SailCount;p++) if(Range.WorkingSail(slot,p)) sails++;
+                    if(Range.Brigs[slot].Plan==null) Verify(sails==4,"classic sail count "+id);
+                    else
                     {
-                        TestSheet(slot,false);
-                        if(sails>1) TestSheet(slot,true);
+                        Verify(sails==Range.Ships[slot].Probes.Length-2 && sails>=2,"working sail count "+id);
+                        for(int p=0;p<sails;p++) TestSheet(slot,p);
                     }
                     StrikeSails(slot);
                     bool allowed=Boarding.Find(sailing.Ship,Range,out var test);
@@ -543,8 +559,7 @@ namespace PirateGame
                     int poles=FleetSpars.On(FleetWater.Navy(Range.Brigs[slot])).Length;
                     for(int j=0;j<poles;j++)
                     {
-                        StrikeEnemyMast(slot,j);
-                        StrikeEnemyMast(slot,j);
+                        for(int hit=0;hit<4;hit++) StrikeEnemyMast(slot,j);
                         Verify(Range.Brigs[slot].SpeedScale==0,"no drive from torn sails "+id);
                     }
                 }
@@ -562,8 +577,7 @@ namespace PirateGame
                     yield return new WaitForEndOfFrame();
                     for(int j=0;j<3;j++)
                     {
-                        StrikeEnemyMast(slot,j);
-                        StrikeEnemyMast(slot,j);
+                        for(int hit=0;hit<4;hit++) StrikeEnemyMast(slot,j);
                         Verify(Range.SailsDown(slot)==(j==2),"independent B4 masts");
                     }
                     yield return new WaitForEndOfFrame();

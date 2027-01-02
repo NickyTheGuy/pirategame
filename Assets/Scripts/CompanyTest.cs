@@ -246,7 +246,7 @@ namespace PirateGame
                     if(companyTest && view)
                     {
                         if(!neighbours.TryGetValue(1,out var ship) || ship.Tier!=2) continue;
-                        Verify(ship.fit.Damage[0].Hits==1 && ship.fit.Tears[0,0]==new Vector3(.75f,6.5f,-1),
+                        Verify(ship.fit.Damage[0].Hits==1 && TornCanvas.Point(ship.fit.Damage[0].Wound(0))==new Vector3(.75f,6.5f,-1),
                             "fitted neighbour's torn canvas");
                     }
                     SocialOrder(ContactAction.Accept,testPeer);

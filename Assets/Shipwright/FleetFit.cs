@@ -10,13 +10,18 @@ namespace PirateGame.Shipwright
         internal uint BrokenStores;
         internal MastState Masts;
         internal readonly Part[] Parts;
-        internal readonly PatrolBrig.Sail[] Damage=new PatrolBrig.Sail[2];
-        internal readonly Vector3[,] Tears=new Vector3[2,4];
+        internal readonly PatrolBrig.Sail[] Damage;
+        internal readonly SailPlan Plan;
+        readonly int[] groupSize=new int[2];
+        internal const float EmergencyDrive=.1f;
         internal int Main => Hull.guns;
         internal int FirstRoom => Main+2;
         internal FleetFit(PirateHull hull)
         {
             Hull=hull;
+            Plan=SailPlan.On(FleetWater.Player(hull.tier));
+            Damage=new PatrolBrig.Sail[Plan.Count];
+            for(int p=0;p<Plan.Count;p++) groupSize[Plan.Group(p)]++;
             Parts=new Part[FirstRoom+hull.rooms.Length];
             for(int i=0;i<Main;i++) Parts[i]=Part.Long;
             Parts[Main]=Parts[Main+1]=Part.Merchant;
@@ -32,10 +37,17 @@ namespace PirateGame.Shipwright
             get
             {
                 float speed=0;
+                bool installed=false;
                 for(int i=0;i<2;i++)
-                    if(Sail(i)!=Part.Empty) speed+=Damage[i].Health*.005f*
-                        (1+(Refit.Info(Sail(i)).Speed-20)*.01f)*Masts.Drive(FleetWater.Player(Hull.tier),i==1,true);
-                return speed;
+                {
+                    if(Sail(i)==Part.Empty) continue;
+                    installed=true;
+                    float canvas=0;
+                    for(int p=0;p<Plan.Count;p++)
+                        if(Plan.Group(p)==i) canvas+=Damage[p].Health*Masts.Power(Plan.Mast(p));
+                    speed+=canvas*.005f/groupSize[i]*(1+(Refit.Info(Sail(i)).Speed-20)*.01f);
+                }
+                return installed && speed==0 ? EmergencyDrive : speed;
             }
         }
         internal float Handling

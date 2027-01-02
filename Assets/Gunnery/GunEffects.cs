@@ -271,6 +271,7 @@ namespace PirateGame.Gunnery
             shoulders.Speed=speed;
             shoulders.Cutting=cutting;
             seawater=Brine;
+            MastSplash(hull,profile.Slice,sea,waves,reset);
             float port=Shoulder(ref portBow,-1,out shoulders.Port);
             float starboard=Shoulder(ref starboardBow,1,out shoulders.Starboard);
             if(sinking<=0 && (aboard || (hull.position-sea.Origin).sqrMagnitude<142*142))
