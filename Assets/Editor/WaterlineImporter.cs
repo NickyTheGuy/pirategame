@@ -10,7 +10,7 @@ namespace PirateGame
     // Project the intact planking at import time, using the same original
     // surfaces as the gun tests. The array holds metres of half-beam at each
     // station and height, so a heeled ship cuts an asymmetric waterline.
-    [ScriptedImporter(4,"waterlines")]
+    [ScriptedImporter(5,"waterlines")]
     sealed class WaterlineImporter : ScriptedImporter
     {
         const int Columns = 512, Rows = 128;
@@ -143,9 +143,15 @@ namespace PirateGame
             }
         }
 
+        [Serializable] class Merchant { public string key=null; public float beam=0; }
+        [Serializable] class Fleet { public Merchant[] plans=null; }
+
         public override void OnImportAsset(AssetImportContext ctx)
         {
             var keys=File.ReadAllLines(ctx.assetPath);
+            const string book=Root+"Warships/Merchants.json";
+            ctx.DependsOnSourceAsset(book);
+            var merchants=JsonUtility.FromJson<Fleet>(File.ReadAllText(book)).plans;
             var texture=new Texture2DArray(Columns,Rows,keys.Length,TextureFormat.RHalf,false,true)
                 { name="Fleet waterlines", filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp };
             for (int index=0;index<keys.Length;index++)
@@ -172,7 +178,9 @@ namespace PirateGame
                 }
                 // The narrowest periagua is 1.95 m across. Check that its
                 // centre section is present without demanding a naval beam.
-                float minimum=key[0]=='M' ? .8f : 1.5f;
+                // Open wells sit below maximum breadth. Compare to the
+                // corresponding plan, retaining at least 68% of its half-beam.
+                float minimum=key[0]=='M' ? .34f*Array.Find(merchants,p=>p.key==key).beam : 1.5f;
                 if (widths[Columns/2]<minimum) throw new InvalidDataException("Missing waterline for "+key);
                 var pixels=new ushort[widths.Length];
                 for(int i=0;i<widths.Length;i++)
