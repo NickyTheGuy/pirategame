@@ -4,6 +4,9 @@ using UnityEditor.Build.Reporting;
 
 public static class PirateBuild
 {
+    [MenuItem("Pirate Game/Build/Island Walk")]
+    public static void WalkClient() => Build(BuildTarget.StandaloneWindows64, false, "IslandWalk/PirateGame.exe");
+
     public static void SurveyClient() => Build(BuildTarget.StandaloneWindows64, false, "Survey/PirateGame.exe");
 
     [MenuItem("Pirate Game/Build/Windows Client")]

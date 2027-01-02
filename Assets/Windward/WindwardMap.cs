@@ -79,10 +79,42 @@ namespace PirateGame
                 var patch=banks.Patches[i];
                 InstallPatch(patch.x,patch.z,patch.vertices,patch.normals,patch.faces,i);
             }
-            Plant(banks);
+            PlantCoast(banks);
             Debug.Log($"Windward ready: {banks.Patches.Count} coastal patches, starting depth {-Floor(Start):F1} m");
         }
 
+        readonly System.Collections.Generic.List<MeshRenderer> banksInView=new();
+        Material walkBed, sailingBed;
+        bool islandDetail;
+        void SetIslandDetail(bool active)
+        {
+            if(islandDetail==active)return;
+            if(active&&!walkBed)
+            {
+                sailingBed=coast;
+                walkBed=new Material(Resources.Load<Shader>("IslandBed"));
+                foreach(string layer in new[]{"_Sand","_Grass","_Rock","_Dirt"})
+                    walkBed.SetTexture(layer,sailingBed.GetTexture(layer));
+                coast=walkBed;
+                StartFlora();
+            }
+            islandDetail=active;
+            scene.SetWalkShore(active);
+            coast=active?walkBed:sailingBed;
+            coast.SetFloat("_Survey",Flying?1:0);
+            foreach(var bank in banksInView)bank.sharedMaterial=coast;
+            if(trees)trees.SetActive(!active);
+            if(generated)generated.gameObject.SetActive(active);
+            foreach(var tile in reliefTiles.Values)tile.SetActive(active);
+            if(active)lastFlora=new Vector3(-9999,-9999,-9999);
+        }
+        float HeightAt(int x,int z)=>HeightAt(bottom,x,z);
+        Vector3 ChartNormal(int u,int v)
+        {
+            float dx=HeightAt(Mathf.Max(u-1,0),v)-HeightAt(Mathf.Min(u+1,Width-1),v);
+            float dz=HeightAt(u,Mathf.Max(v-1,0))-HeightAt(u,Mathf.Min(v+1,Height-1));
+            return new Vector3(dx,2*Cell,dz).normalized;
+        }
         static float HeightAt(short[] depths,int x,int z) => depths[(Height-1-z)*Width+x]*.1f;
         static void BuildPatch(Banks banks,int x,int z)
         {
@@ -120,12 +152,17 @@ namespace PirateGame
             for(int i=0;i<vertices.Length;i++)
                 atlas[i]=new Vector3((vertices[i].x-x*Spacing)/TileMetres,(vertices[i].z-z*Spacing)/TileMetres,slice);
             mesh.SetUVs(0,atlas);
+            // Unity can substitute UV0 when another UV channel is missing.
+            // The sailing atlas wraps at bank edges. It must never displace
+            // the chart or select the detailed terrain clipping branch.
+            mesh.SetUVs(2,new Vector2[vertices.Length]);
             mesh.UploadMeshData(true);
             meshes.Add(mesh);
             var patch=new GameObject(mesh.name);
             patch.transform.SetParent(land,false);
             patch.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=patch.AddComponent<MeshRenderer>();
+            banksInView.Add(renderer);
             renderer.sharedMaterial=coast;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
@@ -219,12 +256,22 @@ namespace PirateGame
         }
         void OnDestroy()
         {
+            DrainTiles();
+            #if UNITY_EDITOR
+            if(flora)flora.replant=null;
+            #endif
+            ClearPlantMaterials();
+            if(lowerCards)Destroy(lowerCards);
+            if(distant)Destroy(distant);
+            if(forestMask)Destroy(forestMask);
+            if(fragmentsMaterial)Destroy(fragmentsMaterial);
+            if(walkBed)Destroy(walkBed);
             foreach(var mesh in meshes)Destroy(mesh);
             if (groveInk) Destroy(groveInk);
             Destroy(foliage);
             Destroy(shade);
             Destroy(sounding);
-            Destroy(coast);
+            Destroy(sailingBed?sailingBed:coast);
         }
     }
 }

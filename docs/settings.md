@@ -79,6 +79,8 @@ Use the [Scene menu](scene-menu.png) at the top of Developer Options as the shar
 | Between the dividers | Island View, Fleet Dock, Open Ocean | Pause the voyage. Returning to Game restores the same ship, crew and cargo. |
 | Below the final divider | Gunnery Range, Boarding Drill, Duel, [Combat Moves](combat-moves.md) | **Changing into or out of a drill starts a fresh session and discards the current voyage.** |
 
+In solo **Island View**, press **F5** to land or resume flight. Use WASD and the mouse, Shift to run, Ctrl to crouch and Space to jump. F7 and F8 cycle islands, F9 toggles help, F10 inspects a tree and F3 shows timing. F6 restores the previous game view. The [island walk guide](../Art/IslandFlora/README.md) covers the fullscreen Windows launcher and reproducible checks.
+
 Add the entry in [DeveloperOptions](../Assets/Scripts/DeveloperOptions.cs) and handle entering and leaving it in [DeveloperScenes](../Assets/Scripts/DeveloperScenes.cs). Mark the selected item with a checkmark and right-align any active shortcut beside its current destination. For example, **F6** opens Island View from Game and returns to Game from a camera view.
 
 Before handoff, open the scene through the menu and return to Game. Check which state survived. Update this list whenever controls or scenes change.

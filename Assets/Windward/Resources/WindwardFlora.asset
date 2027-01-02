@@ -1,0 +1,107 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e38af6f17b41222459a5521cd53aa2c1, type: 3}
+  m_Name: WindwardFlora
+  m_EditorClassIdentifier: Assembly-CSharp::PirateGame.IslandFlora
+  seed: 1729
+  canopy: 1
+  bushes: 1
+  groundCover: 1
+  debris: 1
+  highWater: 1.65
+  maximumSlope: 24
+  clearings: []
+  models:
+  - {fileID: 1876814556970474155, guid: 6d83c98bd5219b041899e35859f14aa8, type: 3}
+  - {fileID: 4808591122914297889, guid: f64a46d1b75c34e40a223fee16a11c5a, type: 3}
+  - {fileID: 8104402337924781413, guid: 1c6b284b98c373748a7415aff586ad83, type: 3}
+  - {fileID: 6620405088885458588, guid: ac633e2f254d2124c99cc808ab494daa, type: 3}
+  - {fileID: 1461328160782347563, guid: 0e21712edbe59604496bf5a9996fffe0, type: 3}
+  - {fileID: 2286397084898503238, guid: 946a9ba57601473408df154720f5fdb4, type: 3}
+  - {fileID: 173241198096323372, guid: f1354b2113c7a324490534ea0a293ac2, type: 3}
+  - {fileID: 4311612679529476850, guid: 4d650df1c9bb94040b3806ab0cc79fda, type: 3}
+  - {fileID: 5875694815004391628, guid: 98ccb80c45712a24a9aff616527c624d, type: 3}
+  - {fileID: 8810772058269380139, guid: 44c7d3f517cec554ba59f8cc4276ad21, type: 3}
+  - {fileID: 4546660157124303080, guid: 555377b28fbd09446b980d5250a6b9cf, type: 3}
+  - {fileID: 1151735143149942654, guid: 18efef2442305544b917d54c326ef757, type: 3}
+  - {fileID: 1036295670531912264, guid: d7bea7fc101bfe44989e0a0392a355cd, type: 3}
+  - {fileID: 1331486171840829437, guid: 8ed85b3acf222064fa0d495c89407e1c, type: 3}
+  - {fileID: 7389292636070331415, guid: f434eefe5a56b8b429589962c1e858b6, type: 3}
+  - {fileID: 3587319939778838333, guid: dfca48c8b5a8ce94b96f3e7ac43a2a5d, type: 3}
+  - {fileID: 8748959328495506267, guid: 76fccb13efa4e82408367f8fe7a92201, type: 3}
+  - {fileID: 8656991417416946236, guid: 3ebc60d7503087a4aa7e121a9edde38f, type: 3}
+  - {fileID: 8165236332310110680, guid: 3ea3f2fb0e1a4384ea5017a0eac67990, type: 3}
+  - {fileID: 6378751132989753686, guid: d85df5ef3bcc26a449c60d4e153df9b7, type: 3}
+  - {fileID: 8386906673428185251, guid: 379059c91e2200c468f02ced1d4846a9, type: 3}
+  - {fileID: 2363340960695060758, guid: 4d4585ac041518046a549b20e72ce0d9, type: 3}
+  - {fileID: 306049768584083881, guid: 90b4f164a56e74149980b7680b60b226, type: 3}
+  - {fileID: 4272550305565393101, guid: f5e01ff76631cf34c9aa16d371c2446d, type: 3}
+  - {fileID: 3515663629103428232, guid: a24bb4be58e68c14a935bb5e6c171bdb, type: 3}
+  - {fileID: 739039516819393058, guid: a25f462c134f24f48b060d8910c83199, type: 3}
+  - {fileID: 8261452868106402997, guid: 454d3a38ff4aaa249b9f77b4d98a1754, type: 3}
+  - {fileID: 6238003742677094545, guid: d3d1eb7a112dffb45a7aa64b7b0683ec, type: 3}
+  - {fileID: 6473422753176327588, guid: a6ff737d877e8804bb60f6a99b9871e4, type: 3}
+  - {fileID: 1670453329367317730, guid: 8b5676fcc73ad6349aef8f3481917425, type: 3}
+  - {fileID: 532706196349005325, guid: d977e3903df1aba4b81a6073b9de6194, type: 3}
+  - {fileID: 3331495553194207887, guid: f902af0c10c5d934ea29314220a79e58, type: 3}
+  - {fileID: 8984655589059859683, guid: 29f0f384c3c0073439e10b767f1910e5, type: 3}
+  - {fileID: 4898293783932239621, guid: 7abaafe31ea6d3848ba391eebf310887, type: 3}
+  - {fileID: 2190493586037932019, guid: d88b1a6ac1254534aa64ed99cdb27e5e, type: 3}
+  - {fileID: 8487218559431628067, guid: 77f00a8e222553d4fbc893e90067707e, type: 3}
+  - {fileID: 7082450431470676479, guid: 3f3ba6e920f21cd42a7936bc1aece12c, type: 3}
+  - {fileID: 8531071706083544853, guid: 8dbbbe019e5506b48812f9dba7c1373c, type: 3}
+  - {fileID: 3603432735909874473, guid: 9f916e14297dac7418739891a9000e6e, type: 3}
+  - {fileID: 1303575838189597937, guid: 5f036e2f399591741b84d2232025642f, type: 3}
+  - {fileID: 6198370692549751137, guid: 778623c563375af4ab12edc421ad9a7d, type: 3}
+  - {fileID: 8653187537683026735, guid: 6a48e64d3a7e82a478cfb5cd0e9b84c9, type: 3}
+  - {fileID: 8574815044086779006, guid: a315935f587fbff4a86c839ec1a15320, type: 3}
+  - {fileID: 4689073706412943950, guid: 4bd39ea60797b1e4da3b6cbe3789dfff, type: 3}
+  - {fileID: 2507175839845695756, guid: 399cf7843f07c9047ade6d013772fc48, type: 3}
+  - {fileID: 3927449881560458094, guid: 4616b083564290e4b93ff977480357ee, type: 3}
+  - {fileID: 857051933418969127, guid: df27eb00d52582044ba843ccf91b879d, type: 3}
+  - {fileID: 6166401094320688714, guid: 6a9bdfe84d59262438b7ce444a29e017, type: 3}
+  - {fileID: 4046924587217498013, guid: d1e49f3ee5e4feb42ac705c5b9af57bf, type: 3}
+  - {fileID: 8567032533975740116, guid: 0ab9af1e074a03e42ae2f5ae19cb4e2c, type: 3}
+  - {fileID: 7698418596631555380, guid: d7c490e8a06d14841bd1d8c32b2cf70e, type: 3}
+  - {fileID: 1793013825706499553, guid: f33cc0f8d5eb40240860b011b05a7c97, type: 3}
+  - {fileID: 467849941611050696, guid: 30931373d8b665843a53d305d456295e, type: 3}
+  - {fileID: 5451276022105177278, guid: d2512bd4de5cbd345afc0ba7918c8f49, type: 3}
+  - {fileID: 4554080574074463657, guid: 683e90f870b1c36429f620b22a46dcba, type: 3}
+  - {fileID: 156821358235719188, guid: 207bc5af1bfab0447b59cf62c96542d5, type: 3}
+  - {fileID: 5338096954404412551, guid: ecc7244b184a41f40bc1f5bd9f15b9bc, type: 3}
+  - {fileID: 4919123359828627839, guid: d7015a7b34833b64d84269ea9a1aec46, type: 3}
+  - {fileID: 4993218900572746408, guid: 8720d38300262de4ea26f2028da4e2a3, type: 3}
+  - {fileID: 1608864176052197581, guid: 5b4d436ec1ba5984ea719a6cec053d60, type: 3}
+  - {fileID: 3086812281146854683, guid: 4bd70b6f1fe41fb418433da735a53526, type: 3}
+  - {fileID: 9050478223979941451, guid: 47c76d5a72467a94b87931bfa473cbda, type: 3}
+  cards: {fileID: 2100000, guid: dea3106aab6634f4aa3922dbf273bc2e, type: 2}
+  spans:
+  - 12.1163
+  - 14.0867
+  - 12.7559
+  - 15.8544
+  - 6.4364
+  - 14.0854
+  - 13.2913
+  - 12.0421
+  - 17.1825
+  - 11.3822
+  - 11.9201
+  - 7.6548
+  - 17.3277
+  - 15.8174
+  - 6.7494
+  - 11.9061
+  - 14.9381
+  - 12.5263
+  - 17.8174
+  - 16.4905
