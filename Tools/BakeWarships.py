@@ -78,6 +78,15 @@ def build(key):
         if np.linalg.det(transform[:3,:3])>0:loops=loops[:,::-1]
         vi=field(me.loops,'vertex_index',1,np.int32).ravel()
         cols=np.asarray([material(m) for m in me.materials] or [material(None)])
+        if merchant and ob.name.startswith('Cloth •'):
+            # A zero texture index would erase the artist's panel UVs and
+            # interpolate exactly at the shader's linen/wood threshold.
+            if 'Merchant linen' not in slices:
+                pixels=np.full((res,res,4),255,np.uint8)
+                pixels[1::2,:,:3]-=5
+                pixels[:,1::2,:3]-=3
+                slices['Merchant linen']=pixels.tobytes()
+            cols[:,3]=list(slices).index('Merchant linen')+1
         col=cols[field(me.loop_triangles,'material_index',1,np.int32).ravel()]
         uv=field(me.uv_layers.active.data,'uv',2) if me.uv_layers.active and np.any(cols[:,3]) else np.zeros((len(vi),2),np.float32)
         uv[~np.isfinite(uv)]=0

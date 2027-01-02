@@ -239,9 +239,11 @@ namespace PirateGame
             // When a whole row meets gun ports or fittings at this roll,
             // probe the adjacent boards within the same critical band.
             foreach(float height in new[]{.09f,-.23f,.27f})
-            for(int j=0;j<28;j++)
+            for(int j=0;j<(ship.Plan.Merchant ? 64 : 28);j++)
             {
-                var start=World(new Vector3(ship.Plan.beam*.5f+1.4f,ship.Plan.water,j*.25f-3.25f));
+                // A full row of dunnage can back the entire central bay.
+                float z=ship.Plan.Merchant ? (j-31.5f)*ship.Plan.length*.011f : j*.25f-3.25f;
+                var start=World(new Vector3(ship.Plan.beam*.5f+1.4f,ship.Plan.water,z));
                 start.y=Ocean.Level+Ocean.Rise(start+inward*1.4f,time)+height;
                 if(!Range.Sweep(start,start+inward*4,time,time,out var hit) ||
                     hit.Index!=slot || hit.Kind!=GunCycle.Impact.Wood) continue;

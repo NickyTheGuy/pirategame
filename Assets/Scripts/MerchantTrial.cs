@@ -19,6 +19,7 @@ namespace PirateGame
                 Debug.Log($"PG-Test beginning {plan.key} {plan.title}");
                 Verify(plan.Merchant && WarshipPlan.MerchantCode(plan.key)==code,"commission "+code);
                 CheckCommission(slot);
+                CheckPlunge(slot);
                 TestTimber(slot);
                 CheckRigPacket(Range.Brigs[slot]);
                 yield return new WaitForEndOfFrame();
@@ -89,6 +90,7 @@ namespace PirateGame
                 CheckRigPacket(Range.Brigs[slot]);
                 Verify(Range.SailsDown(slot) && Range.Brigs[slot].SpeedScale==0,"dismasted "+plan.key);
                 CheckCriticalTimber(slot);
+                if(plan.guns.Length>0 && HasFlag("-merchantGuns"))TestWarshipFire(code);
                 Debug.Log($"PG-Test checked {plan.key} crew {plan.posts.Length} panels {plan.Sheets.Count} loads {count} missed approaches so far {missed}");
                 yield return null;
             }

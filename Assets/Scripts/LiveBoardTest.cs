@@ -108,7 +108,11 @@ namespace PirateGame
             Verify(BoardPirate(tier),"select matching pirate ship");
             Shipyard.Menu.ChangeShip();
             if(!PassingDrill) AlignDrill(PatrolChoice);
-            crew[LocalId].Pose.Feet=gangways.Paths[gangways.Paths.Length/2].Base(1);
+            // Keep the captain off the carrier's last step even if they
+            // stand still to watch the entire trade boarding.
+            var basePoint=gangways.Paths[gangways.Paths.Length/2].Base(1);
+            crew[LocalId].Pose.Feet=PatrolChoice>=WarshipPlan.FirstMerchant ?
+                basePoint-Vector3.right*.89f : basePoint;
             deckWalk=new PirateWalk(Vessel,0,Outfit);
             HireBoarders(Hands.Limit);
             command.Yaw=90;

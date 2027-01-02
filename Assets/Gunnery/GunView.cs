@@ -1028,6 +1028,13 @@ namespace PirateGame.Gunnery
                     enemy.turn!=incoming.Turn || enemy.traverse!=incoming.Traverse ||
                     enemy.elevation!=incoming.Elevation;
                 float reach=GunBattery.Reach;
+                if(plan!=null && plan.guns.Length==0)
+                {
+                    // Unarmed merchant. Finish splashes and smoke from the
+                    // last commission without binding a nonexistent port.
+                    DrawShot(enemy,incoming,GunCycle.Reload,reach,i,true);
+                    continue;
+                }
                 if(plan!=null) reach*=plan.guns[incoming.Turn%plan.guns.Length].scale;
                 if(move)
                 {

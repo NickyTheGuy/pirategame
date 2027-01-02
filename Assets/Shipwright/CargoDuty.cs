@@ -103,6 +103,30 @@ namespace PirateGame
 
         // Merchant prizes can fill both sides of a long hold. Follow the
         // boarding graph back up the same flight with a physical load.
+        bool WalkTrade(int i,Vector3 here,Vector3 goal,float dt)
+        {
+            ref var p=ref Watch.Poses[i];
+            ref var work=ref trips[i];
+            int route=~i; // Positive slots are reserved for the surgeon.
+            var next=passage.RescueStep(route,here,goal,dt*2.54f);
+            var dest=crossing.Here(next);
+            if(Blocked(CrewWatch.Id(i),p.Feet,dest))
+            {
+                if(work.Stalled==0)
+                {
+                    bool Clear(Vector3 a,Vector3 b)=>!Blocked(CrewWatch.Id(i),crossing.Here(a),crossing.Here(b));
+                    passage.DivertRescue(route,here,goal,Clear);
+                }
+                work.Stalled+=dt;
+                return work.Stalled<5;
+            }
+            work.Stalled=0;
+            p.Facing=Bearing(dest-p.Feet);
+            p.Feet=dest;
+            p.Action=TaskAtSea.Walk;
+            return true;
+        }
+
         void HaulTrade(int i,float dt,Parcel box)
         {
             ref var trip=ref trips[i];
@@ -127,6 +151,7 @@ namespace PirateGame
                         parcel=candidate;
                         break;
                     }
+                    passage.EndRescue(~i);
                     trip.Prize=parcel?.Data.Id ?? 0;
                     trip.Settle=trip.Stalled=trip.BestDistance=0;
                 }
@@ -134,8 +159,7 @@ namespace PirateGame
                 {
                     if(!Reachable(parcel,pose.Feet,crossing) || (here-trip.PickupPost).sqrMagnitude>.23f)
                     {
-                        FollowPrize(i,here,trip.PickupPost,dt);
-                        if(!trip.BlockedByTraffic(Vector3.Distance(here,trip.PickupPost),dt))return;
+                        if(WalkTrade(i,here,trip.PickupPost,dt))return;
                         parcel.Deferred=true;
                     }
                     else
@@ -144,12 +168,24 @@ namespace PirateGame
                         if(cargo.Take(parcel,CrewWatch.Id(i),Landing(i),Outward(parcel,pose.Facing))) trip.Pause=.68f;
                     }
                 }
+                passage.EndRescue(~i);
                 trip.Returning=true;
                 trip.Prize=0;
                 return;
             }
-            if((here-entry).sqrMagnitude>.29f) FollowPrize(i,here,entry,box!=null ? dt*.79f : dt);
-            else trip.Goal=Stop.Board;
+            if((here-entry).sqrMagnitude>.18f)
+            {
+                if(!WalkTrade(i,here,entry,box!=null ? dt*.79f : dt))
+                {
+                    passage.EndRescue(~i);
+                    trip.Stalled=0;
+                }
+            }
+            else
+            {
+                passage.EndRescue(~i);
+                trip.Goal=Stop.Board;
+            }
         }
 
         Parcel WaitingCargo()
@@ -170,6 +206,15 @@ namespace PirateGame
             foreach(var b in cargo.Items)
                 if(b.Data.Place==Stowage.Enemy || b.Data.Place==Stowage.Foreign) spots++;
             if(spots==0) return true;
+            if(fight.Plan?.Merchant==true)
+            {
+                // Merchant hatches have one narrow flight. Wait on the
+                // home deck while a carrier climbs back out with a crate.
+                spots=1;
+                if(advance[slot]==0)
+                    for(int j=0;j<trips.Length;j++)
+                        if(j!=slot && advance[j]>0 && !Watch.Poses[j].Health.Disabled) return true;
+            }
             for(int j=0;j<trips.Length;j++)
             {
                 if(j==slot || Watch.Poses[j].Recruit==0 || Watch.Poses[j].Health.Disabled ||
@@ -435,6 +480,7 @@ namespace PirateGame
         {
             ref var trip=ref trips[i];
             if(trip.Returning || advance[i]==0) return;
+            if(fight.Plan?.Merchant==true) passage?.EndRescue(~i);
             trip.Pause=0;
             trip.Returning=true;
             if(advance[i]<1) trip.Goal=Stop.Board;
