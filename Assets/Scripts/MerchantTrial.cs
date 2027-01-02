@@ -7,12 +7,97 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        // Use live deck actors and the normal shared master for the fitting plates.
+        IEnumerator TradeFitting()
+        {
+            foreach(int code in new[]{40,38,30,36})
+            {
+                var nation=MerchantCrew.Nation(code);
+                for(int c=0;c<6;c++)
+                {
+                    var clip=TradeLine(code,(TradeCue)c);
+                    Verify(clip && clip.length>1 && clip.channels==1 && clip.frequency==48000,"merchant speech "+clip.name);
+                }
+                var actors=new PirateModel[5];
+                var stage=new Vector3(0,7,0);
+                for(int j=0;j<actors.Length;j++)
+                {
+                    var role=j==0 ? PatrolRange.WatchRole.Captain : j==2 ? PatrolRange.WatchRole.Shipwright :
+                        j==3 ? PatrolRange.WatchRole.Gunner : PatrolRange.WatchRole.Rifleman;
+                    var model=actors[j]=new PirateModel(PirateModel.British(role),transform,j,duty:role,
+                        fleet:nation==Registry.Spanish ? "Spanish" : "British",trade:code);
+                    model.Root.SetPositionAndRotation(stage+Vector3.right*(2-j)*.91f,Quaternion.Euler(0,5*(j-2),0));
+                    var wardrobe=model.Wardrobe.Clothes;
+                    Verify(wardrobe.Character.id==model.Civilian.Face && !model.Kit.clothing.enabled &&
+                        wardrobe.Mask!=0 && wardrobe.Fit==(wardrobe.Character.female?1:0),"master "+model.Civilian.Name);
+                    foreach(string id in model.Civilian.Clothes)
+                        Verify(model.Wardrobe.Parts[id].enabled && model.Wardrobe.Parts[id].bones.Length>0,
+                            model.Civilian.Name+" fitted "+id);
+                }
+                for(int k=0;k<5;k++)
+                {
+                    foreach(var actor in actors)
+                    {
+                        actor.Pose(TaskAtSea.Ready,10+k*.034f,.034f,weapon:Item.Empty);
+                        actor.Wardrobe.Resolve();
+                        actor.Wardrobe.DressNow();
+                    }
+                    yield return new WaitForEndOfFrame();
+                }
+                foreach(var actor in actors)Verify(!actor.GunDrawn && !actor.BladeDrawn,"peaceful hands");
+                CrewPlaytest.Picture(view,"PG-Test-"+nation,stage+new Vector3(0,1.03f,2.65f),stage+Vector3.up*.95f,1920);
+                foreach(var actor in actors)Destroy(actor.Root.gameObject);
+                Debug.Log("PG-Test five civilian fits and six native calls "+nation);
+            }
+        }
+
+        void CheckTradeCourse(int code)
+        {
+            int slot=PatrolRange.Berth(code);
+            Range.Reset();
+            Range.Deploy(code);
+            Range.PassingMerchant(code);
+            ref var b=ref Range.Brigs[slot];
+            var ship=new Sailing();
+            var defence=new PatrolBattery();
+            var start=b.Position;
+            for(int tick=0;tick<45;tick++)
+            {
+                ship.Step(.02f,0);
+                Range.Step(ref ship.Ship,.02f,defence);
+            }
+            Verify(b.Peaceful && !Range.EngagedAt(slot) && Vector2.Distance(start,b.Position)>1,"friendly passing ship "+code);
+            var pose=b.At(ship.Ship.Seconds);
+            Vector3 Near(float x,float y,float z)=>pose.position+pose.rotation*new Vector3(x,y,z);
+            float side=b.Plan.beam*.5f;
+            void Pass(float x,float height)=>Range.PassingShot(slot,Near(x,height,-1),Near(x,height,1),ship.Ship.Seconds);
+            Pass(side+6,1);
+            Pass(0,14);
+            Verify(b.Peaceful,"distant shot and high over "+code);
+            Pass(side+1,1);
+            Verify(b.Fleeing && Range.EngagedAt(slot) && Range.Defending(slot,this),"near miss "+code);
+            CheckRigPacket(b);
+            float gap=Vector2.Distance(ship.Ship.Position,b.Position);
+            for(int tick=0;tick<450;tick++)
+            {
+                ship.Step(.02f,0);
+                Range.Step(ref ship.Ship,.02f,defence);
+            }
+            Verify(b.Fleeing && Vector2.Distance(ship.Ship.Position,b.Position)>gap+5 &&
+                Vector2.Dot(PatrolBrig.Forward(b.Heading),(b.Position-ship.Ship.Position).normalized)>.5f,"escape "+code);
+            b.Commission(slot,code);
+            Verify(b.Peaceful && !Range.EngagedAt(slot),"merchant alarm reset "+code);
+            Debug.Log($"PG-Test civilian course {b.Plan.key} {MerchantCrew.Nation(code)} neutral, close miss, escape, replacement");
+        }
+
         IEnumerator MerchantTrial()
         {
+            yield return TradeFitting();
             int total=0,missed=0;
             for(int code=WarshipPlan.FirstMerchant;code<WarshipPlan.Capacity;code++)
             {
                 int slot=PatrolRange.Berth(code);
+                CheckTradeCourse(code);
                 Range.Reset();
                 Range.Deploy(code,true);
                 var plan=Range.Brigs[slot].Plan;

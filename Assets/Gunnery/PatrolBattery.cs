@@ -177,6 +177,7 @@ namespace PirateGame.Gunnery
             return true;
         }
 
+        readonly DeckSession[] flightDeck=new DeckSession[Count];
         internal void Step(DeckSession deck, Ocean.Frame before, Ocean.Frame now, float canvas, float dt)
         {
             var range = deck.Range;
@@ -184,7 +185,7 @@ namespace PirateGame.Gunnery
             hull.Move(before,now,canvas);
             // A replacement watch never inherits an unfinished load from
             // a differently commissioned ship. Preserve any ball still in flight.
-            for(int lane=0;lane<3;lane++)
+            if(deck.LeadPatrol) for(int lane=0;lane<3;lane++)
             {
                 ref var ship=ref range.Brigs[2*lane+1];
                 if(commission[lane]==ship.Code && watchGeneration[lane]==ship.Generation) continue;
@@ -204,6 +205,10 @@ namespace PirateGame.Gunnery
             {
                 var cycle = cycles[i];
                 if (cycle.Ready) continue;
+                // Each in-flight round gets one physics tick, against the
+                // company it was launched at, even when another boat passes.
+                if (cycle.Flying && flightDeck[i] && flightDeck[i].TradeTarget ?
+                    flightDeck[i]!=deck : !deck.LeadPatrol) continue;
                 ref var state = ref Guns[i];
                 var from = cycle.Position;
                 bool flying = cycle.Flying;
@@ -238,7 +243,12 @@ namespace PirateGame.Gunnery
                 }
             }
 
-            for (int tier=0;tier<3;tier++) Broadside(deck,before,now,dt,tier);
+            for (int tier=0;tier<3;tier++)
+            {
+                int slot=2*tier+1;
+                var attacker=range.Threat(slot);
+                if(attacker ? attacker==deck : deck.LeadPatrol) Broadside(deck,before,now,dt,tier);
+            }
         }
 
         void Broadside(DeckSession deck, Ocean.Frame before, Ocean.Frame now, float dt, int tier)
@@ -280,6 +290,7 @@ namespace PirateGame.Gunnery
                         if (tier==0 && brig.Plan==null && range.Manned(gun)) break;
                         continue;
                     }
+                    flightDeck[gun]=deck;
                     next[queue]=gun-1;
                     follow[queue]=now.Time+Interval;
                     break;

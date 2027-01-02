@@ -117,7 +117,7 @@ namespace PirateGame
                     if(navy)
                     {
                         ref var brig=ref d.Range.Brigs[slot];
-                        if(!d.WatchReady(slot) || brig.Boarded || !brig.Afloat(d.Sea.Time) ||
+                        if(brig.MerchantCode!=0 || !d.WatchReady(slot) || brig.Boarded || !brig.Afloat(d.Sea.Time) ||
                             battle && d.Range.Moored(slot)) continue;
                         frame=d.fight.Relative(d.Sea,brig);
                         spanish=brig.Spanish;

@@ -32,7 +32,7 @@ namespace PirateGame
             var manager = root.AddComponent<NetworkManager>();
             // The duel has its own snapshots. Voyages include equipment and commissioned patrols.
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
-                ProtocolVersion = DeckSession.DuelLaunch ? Duel.Revision : (ushort)61, EnableSceneManagement = false };
+                ProtocolVersion = DeckSession.DuelLaunch ? Duel.Revision : (ushort)62, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

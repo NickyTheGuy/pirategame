@@ -411,6 +411,7 @@ namespace PirateGame
             brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2));
             brig.Heading=0;
             Range.LineUp();
+            if(code>=WarshipPlan.FirstMerchant) Range.AlarmTrader(slot,ship.Ship.Seconds);
             if(dismasted)
             {
                 for(int j=0;j<3;j++)
@@ -439,7 +440,7 @@ namespace PirateGame
             using var reader=new Unity.Netcode.FastBufferReader(writer,Unity.Collections.Allocator.Temp);
             Verify(PatrolBrig.ReadSnapshot(reader,out var copy) && writer.Length==ship.SnapshotBytes &&
                 reader.Position==writer.Length && copy.Code==ship.Code && copy.Masts.Matches(ship.Masts) &&
-                copy.Position==ship.Position,"fleet snapshot "+ship.Code);
+                copy.Fleeing==ship.Fleeing && copy.Position==ship.Position,"fleet snapshot "+ship.Code);
             for(int i=0;i<ship.SailCount;i++)
                 Verify(copy.Cloth(i).Matches(ship.Cloth(i)),"fleet snapshot sail "+i);
         }

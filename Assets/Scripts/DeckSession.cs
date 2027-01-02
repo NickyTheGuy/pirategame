@@ -876,7 +876,7 @@ namespace PirateGame
             Battery.Step(dt);
             if(solo) foreach(var spare in gunsByTier)
                 if(spare!=null && spare!=Battery) spare.Step(dt);
-            if (leadShip && !rifleTest) Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
+            if (!rifleTest) Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
             if (Hull.Lost) return;
             StepMeleeCrew(dt);
             if(Range.Practice!=null) StepPractice(dt);
@@ -972,7 +972,7 @@ namespace PirateGame
             }
             var frame = AuthorityFrame;
             StepBullets(frame,dt);
-            if(leadShip) StepRifles(frame,dt);
+            StepRifles(frame,dt);
             if(BoardingActive) StepBoarding(dt);
             StepRevives(dt);
             if(spacingTest) CheckSpacing();

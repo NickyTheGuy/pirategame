@@ -312,7 +312,8 @@ namespace PirateGame.Gunnery
         PatrolPilot pilot;
         internal bool Engaged => pilot.Engaged;
         // A disabled ship can still defend itself after the column sails on.
-        internal bool EngagedAt(int slot) => Engaged || !Moored(slot) && Brigs[slot].Dismasted;
+        internal bool EngagedAt(int slot) => Brigs[slot].MerchantCode!=0 ? Brigs[slot].Fleeing :
+            Engaged || !Moored(slot) && Brigs[slot].Dismasted;
         internal bool Inspecting {get;private set;}
         bool underFire;
 
@@ -396,7 +397,11 @@ namespace PirateGame.Gunnery
             float? impactTime=null)
         {
             ref var brig = ref Brigs[hit.Index];
-            if (hit.Index%2 == 1 && brig.Afloat(hit.Time)) underFire = true;
+            if (hit.Index%2 == 1 && brig.Afloat(hit.Time))
+            {
+                underFire=true;
+                if(!hit.Blade) AlarmTrader(hit.Index,hit.Time);
+            }
             if (hit.Kind == GunCycle.Impact.Character)
             {
                 if (brig.Afloat(hit.Time))
@@ -592,7 +597,8 @@ namespace PirateGame.Gunnery
             for (int i = 0; i < Brigs.Length; i++)
             {
                 if (!Brigs[i].Visible(ship.Seconds)) continue;
-                StepWatch(i,ship,dt,battery);
+                var enemy=Threat(i);
+                StepWatch(i,enemy && enemy!=JackalHull.Deck ? enemy.SailingSnapshot : ship,dt,battery);
                 MendSails(i,ship.Seconds,dt);
                 // A grapple holds the current waterline. Keep the holes for cast-off.
                 if (Brigs[i].Boarded || !Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
@@ -603,7 +609,11 @@ namespace PirateGame.Gunnery
             if(waitingForHook>=0 && (Brigs[waitingForHook].Boarded || underFire ||
                 !Brigs[waitingForHook].Afloat(ship.Seconds) || (ship.Position-Brigs[waitingForHook].Position).sqrMagnitude>26*26))
                 waitingForHook=-1;
-            if (!mooredDrill && waitingForHook<0) formation.Advance(this,pilot,ship,underFire,dt);
+            if (!mooredDrill && waitingForHook<0)
+            {
+                formation.Advance(this,pilot,ship,underFire,dt);
+                SailTraders(ship,dt);
+            }
             underFire = false;
             Navigate(ref ship,dt,hull,displays,true);
         }

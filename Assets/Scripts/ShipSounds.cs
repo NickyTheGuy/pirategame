@@ -34,6 +34,8 @@ namespace PirateGame
 
             void ResetShip()
             {
+                EndHail();
+                System.Array.Clear(traders,0,traders.Length);
                 ResetNavigation();
                 if(wash) wash.Stop();
                 if(water) water.Stop();
@@ -240,7 +242,7 @@ namespace PirateGame
 
             // A victory with no survivors goes straight to the cheer. Give
             // one nearby disarmed survivor room to speak before the response.
-            float SurrenderCall(Boarding f,bool spanish)
+            float SurrenderCall(Boarding f,bool spanish,int trade)
             {
                 if(!f.Bridged || !d.WatchReady(f.Ship)) return 0;
                 float closest=float.PositiveInfinity;
@@ -255,7 +257,7 @@ namespace PirateGame
                     speakerAt=at;
                 }
                 if(float.IsInfinity(closest)) return 0;
-                var plea=(spanish ? rendicion : yieldCalls).Next();
+                var plea=trade!=0 ? TradeLine(trade,TradeCue.Yield) : (spanish ? rendicion : yieldCalls).Next();
                 guardCall=Play(plea,speakerAt,.57f,range:48);
                 return guardCall ? plea.length : 0;
             }
@@ -267,18 +269,20 @@ namespace PirateGame
                 if(changed) cheerAt=-1;
                 if(!ready || !f.Active) return;
                 bool spanish=d.Range.Brigs[f.Ship].Spanish;
+                int trade=d.Range.Brigs[f.Ship].MerchantCode;
                 if(f.Finished)
                 {
                     bool won=f.Stage==Boarding.Phase.Victory;
                     if(changed && f.Clock<.6f)
                     {
                         if(guardCall) guardCall.Stop();
-                        float wait=won ? SurrenderCall(f,spanish) : 0;
+                        float wait=won ? SurrenderCall(f,spanish,trade) : 0;
                         cheerAt=f.Clock+wait;
                         nextCall=Time.time+wait;
                     }
                     if(cheerAt<0 || f.Clock<cheerAt) return;
                     cheerAt=-1;
+                    if(!won && trade!=0)return;
                     var winners=won ? cheer : spanish ? victoria : hurrah;
                     var clip=winners.Next();
                     Play(clip,default,.35f,local:true);
@@ -288,6 +292,19 @@ namespace PirateGame
                 // Answer from a living defender on the moving brig. Leave
                 // space for the pirates at muster, haul and the first charge.
                 if(d.Hull.Lost || !d.WatchReady(f.Ship)) return;
+                if(trade!=0)
+                {
+                    if(!changed || f.Stage is not (Boarding.Phase.Cast or Boarding.Phase.Storm))return;
+                    bool boarding=f.Stage==Boarding.Phase.Cast;
+                    var line=d.Range.Watch[f.Ship];
+                    int post=boarding ? 1 : 0;
+                    if(line[post].Health.Disabled)post=System.Array.FindIndex(line,h=>!h.Health.Disabled);
+                    if(post<0)return;
+                    var cross=f.Bridged ? deck : new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship],d.gangways);
+                    var call=TradeLine(trade,boarding ? TradeCue.Board : TradeCue.Hold);
+                    guardCall=Play(call,cross.Here(line[post].Feet+Vector3.up*1.51f),.55f,range:44,near:5);
+                    return;
+                }
                 VoiceTakes orders;
                 if(f.Stage==Boarding.Phase.Storm)
                 {
@@ -332,6 +349,7 @@ namespace PirateGame
                 }
 
                 var f=d.fight;
+                PassingCalls();
                 BoardingCalls(f);
                 bool flooding=d.Hull.Water>.01f;
                 bool rushing=f.Stage==Boarding.Phase.Storm;
@@ -349,7 +367,7 @@ namespace PirateGame
                     else if(pull && !hauling) Call(available,heave);
                     else if(reply>=0 && !f.Active) Call(reply,aye);
                 }
-                Chatter(f);
+                if(!traderVoice)Chatter(f);
                 if(!f.Active) spokenCarriers=0;
                 wet=flooding;
                 storm=rushing;

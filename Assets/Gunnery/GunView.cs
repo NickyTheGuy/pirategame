@@ -519,7 +519,8 @@ namespace PirateGame.Gunnery
         {
             var role=plan.posts[index].role;
             var actor=new PirateModel(PirateModel.British(role),transform,slot*16+index,
-                duty:role,shipTier:plan.Outfit,fleet:!plan.Merchant && plan.code>10 ? "Spanish" : "British");
+                duty:role,shipTier:plan.Outfit,fleet:plan.Merchant ? MerchantCrew.Nation(plan.code)==Registry.Spanish ? "Spanish" : "British" :
+                    plan.code>10 ? "Spanish" : "British",trade:plan.Merchant ? plan.code : 0);
             actor.Root.gameObject.SetActive(false);
             actor.Root.SetParent(b.ship,false);
             return actor;
@@ -684,7 +685,7 @@ namespace PirateGame.Gunnery
                     if(model==null)
                     {
                         model=b.hands[j]=new PirateModel(PirateModel.British(hand.Role),b.ship,i*16+j,
-                            duty:hand.Role,shipTier:state.ShipTier,fleet:state.Fleet);
+                            duty:hand.Role,shipTier:state.ShipTier,fleet:state.Fleet,trade:state.MerchantCode);
                         model.Root.localPosition=hand.Feet;
                         model.Root.localRotation=Quaternion.Euler(0,hand.Facing,0);
                     }
@@ -735,7 +736,7 @@ namespace PirateGame.Gunnery
                     bool gunner=hand.Role==PatrolRange.WatchRole.Gunner;
                     long before=gunner && (session.crowdTest || session.gunnerTest && i==0 && j==2)
                         ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                    var weapon=hand.InHand(state.Boarded);
+                    var weapon=state.Peaceful ? Item.Empty : hand.InHand(state.Boarded);
                     model.HomeDeck=session;
                     if(!(gunner && !session.GunnerBaseline && model.TryCutlass(target,weapon,hand.BladeSpace,session.SailingSnapshot.Seconds,dt,returning)) &&
                         model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,weapon,

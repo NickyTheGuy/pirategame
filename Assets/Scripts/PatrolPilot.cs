@@ -25,6 +25,12 @@ namespace PirateGame
 
         static float Bearing(Vector2 v) => Mathf.Atan2(v.x, v.y) * Mathf.Rad2Deg;
 
+        internal static float Route(Vector2 position)
+        {
+            var radial=position-Station;
+            return Bearing(radial)+90+Mathf.Atan((radial.magnitude-Radius)/20)*Mathf.Rad2Deg;
+        }
+
         internal static float TurnLimit(float speed) =>
             Mathf.Min(12 * speed / Cruise, Mathf.Lerp(12, 6.5f, Mathf.InverseLerp(Cruise, ChaseSpeed, speed)));
 
@@ -51,8 +57,7 @@ namespace PirateGame
             }
 
             // Follow a clockwise circuit, converging from either side after a chase.
-            var radial = brig.Position - Station;
-            float course = Bearing(radial) + 90 + Mathf.Atan((radial.magnitude - Radius) / 20) * Mathf.Rad2Deg;
+            float course = Route(brig.Position);
             float speed = Cruise;
             if (Engaged)
             {

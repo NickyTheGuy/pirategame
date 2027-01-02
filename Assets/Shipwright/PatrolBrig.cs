@@ -123,6 +123,8 @@ namespace PirateGame.Shipwright
         internal string Fleet => Spanish ? "Spanish" : "British";
         internal int Grade => (ShipTier-1)/3+1;
         internal byte MerchantCode;
+        internal bool Fleeing;
+        internal readonly bool Peaceful => MerchantCode!=0 && !Fleeing && !Boarded;
         internal ulong Unloaded;
         internal readonly int Code=>MerchantCode!=0 ? MerchantCode : ShipTier+(Spanish ? 10 : 0);
         internal readonly WarshipPlan Plan=>WarshipPlan.Get(Code);
@@ -133,9 +135,10 @@ namespace PirateGame.Shipwright
             sheets.Clear();
             BrokenStores=0;
             Unloaded=0;
+            Fleeing=false;
             MerchantCode=(byte)(code>=WarshipPlan.FirstMerchant ? code : 0);
             ShipTier=(byte)(MerchantCode!=0 ? WarshipPlan.Get(code).Outfit : code%10);
-            Spanish=code is >10 and <WarshipPlan.FirstMerchant;
+            Spanish=MerchantCode!=0 ? MerchantCrew.Nation(code)==Registry.Spanish : code is >10 and <WarshipPlan.FirstMerchant;
         }
         internal FixedList128Bytes<Mark> Scars;
         internal int Health, Generation;
