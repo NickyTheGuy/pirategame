@@ -262,6 +262,7 @@ namespace PirateGame.Shipwright
         readonly Vector4[] poles=new Vector4[3], bends=new Vector4[3];
         readonly float[] changedAt=new float[3], releaseAngle=new float[3];
         int lastMasts=-1;
+        MastState shown;
         bool moving;
         Transform[] halyards;
         FittedSkin[] skins;
@@ -276,7 +277,7 @@ namespace PirateGame.Shipwright
             int mask=0;
             for(int i=0;i<masts.Length;i++)
                 mask|=(state.Hits(i) | state.Stage(i)<<3)<<(5*i);
-            if(mask==lastMasts && !moving) return;
+            if(mask==lastMasts && !moving && shown.Matches(state)) return;
             if(mask==0 && lastMasts<0) { lastMasts=0; return; }
             moving=false;
             for(int i=0;i<masts.Length;i++)
@@ -308,17 +309,20 @@ namespace PirateGame.Shipwright
                     drop=age<3.2f ? free*free*6.5f : -1;
                 }
                 bends[i]=new Vector4(Mathf.Cos(angle),Mathf.Sin(angle),slide,drop);
-                if(mask!=lastMasts)
+                if(!state.SameMast(shown,i))
                 {
-                    // The shader carries the upper mast away. The broken heel
-                    // remains attached to the ship through sinking or boarding.
-                    int damage=friendly || hits==4 ? hits : 0;
-                    if(damage>0)
+                    if(hits>0)
                     {
                         timber??=new MastTimber[masts.Length];
                         timber[i]??=new MastTimber(deck,slice,i,skins?[i],paint);
                     }
-                    timber?[i]?.Show(damage,state.Stage(i),lean);
+                    timber?[i]?.Show(state,lean);
+                }
+                if(hits==4)
+                {
+                    var turn=Quaternion.AngleAxis(angle*Mathf.Rad2Deg,Vector3.back);
+                    var pivot=Vector3.up*spar.Snap;
+                    timber[i].Fall(drop>=0,pivot-turn*pivot+new Vector3(slide,-drop,0),turn);
                 }
                 if(!friendly || halyards==null) continue;
                 // The moving gaff lines are separate LineRenderers. Take
@@ -332,6 +336,7 @@ namespace PirateGame.Shipwright
                 var hinge=Vector3.up*MastState.Hinge;
                 lines.SetLocalPositionAndRotation(hinge-rotation*hinge+new Vector3(slide,-drop,0),rotation);
             }
+            shown=state;
             lastMasts=mask;
             paint.SetVectorArray("_MastLines",poles);
             paint.SetVectorArray("_MastBends",bends);

@@ -2,7 +2,7 @@
 
 ## Bring down a mast
 
-Aim a cannon at exposed timber above the rail. Four direct hits on the same mast take it down. The split widens with each hit. On the fourth, the mast snaps at the split about 2.35 metres above the deck. The upper section carries its yards and remaining canvas over the side. Watch for the splash along the spar as it enters the waves.
+Aim a cannon at exposed timber above the rail. Four direct hits on the same mast take it down. Each round leaves a pocket and a split where it strikes. High and low hits count equally. On the fourth hit, the mast always snaps 2.35 metres above its own deck. Marks below the break stay on the stump. Higher marks travel with the falling wood. The upper section carries its yards and remaining canvas over the side. Watch for the splash along the spar as it enters the waves.
 
 Every mast and every sail has independent health. A cannonball striking cloth tears only that sail. A ball hitting the mast damages its support. Shots can pass above the break immediately. The splintered stump stays on deck and still stops shots. The falling timber cannot injure sailors or open a leak.
 
@@ -24,7 +24,7 @@ Leaving saves each completed stage. An unfinished stage costs nothing and starts
 
 ## PG-Test
 
-Use matching voyage protocol 59 builds. The separate duel is unchanged.
+Use matching voyage protocol 60 builds. The server stores the height and side of up to four hits on each mast. Those positions travel with the ship snapshot, so arrivals during a fight see the same damage. The separate duel is unchanged.
 
 * `-solo -fleetTest` checks four impacts, interrupted work, supply shortages, bare rig drive, individual sails, escort movement and replacement. The graphical run captures the fall, splash, stump and rebuild.
 * Run a private server and two clients with `-fleetTest` to check shared damage, rebuild stages and costs.

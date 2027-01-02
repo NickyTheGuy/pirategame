@@ -409,8 +409,9 @@ namespace PirateGame.Gunnery
             }
             if(hit.Kind==GunCycle.Impact.Spar && brig.Afloat(hit.Time))
             {
-                int mast=MastState.Shaft(FleetWater.Navy(brig),hit.Mark.Point);
-                if(mast<0 || !brig.Masts.Strike(mast)) return;
+                int slice=FleetWater.Navy(brig);
+                int mast=MastState.Shaft(slice,hit.Mark.Point);
+                if(mast<0 || !brig.Masts.Strike(mast,slice,hit.Mark.Point)) return;
                 Hear(hit.Index,hit.Mark.Point,hit.Mark.Point,CrewReaction.Sound.Splinters);
                 if(brig.Masts.Hits(mast)<4) return;
                 for(int p=0;p<brig.SailCount;p++)

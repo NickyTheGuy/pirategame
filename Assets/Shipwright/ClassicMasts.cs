@@ -11,47 +11,45 @@ namespace PirateGame.Shipwright
         readonly Spar[] spars;
         readonly List<JackalPart> jackal;
         readonly Transform stays;
+        MastState previous;
         float last = float.NegativeInfinity, angle, startAngle;
 
         sealed class Spar
         {
             internal Transform frame;
             internal Vector3 pivot;
+            internal bool falling;
             internal int hits = -1;
             internal float changed;
             internal MastTimber wood;
-            internal MeshFilter shaft;
+            MeshFilter shaft;
+            ClassicSkin skin;
             Mesh whole,upper;
 
-            // The lower mast export also includes shrouds. Cut only the
-            // shaft, in deck metres, and leave the shared FBX untouched.
+            internal void Bind(MeshFilter filter)
+            {
+                shaft=filter;
+                whole=shaft.sharedMesh;
+                skin=wood.BindClassic(shaft);
+            }
+
             internal void Snap()
             {
-                if(!upper)
-                {
-                    whole=shaft.sharedMesh;
-                    upper=Object.Instantiate(whole);
-                    var points=whole.vertices;
-                    var deck=frame.worldToLocalMatrix*shaft.transform.localToWorldMatrix;
-                    var local=deck.inverse;
-                    for(int j=0;j<points.Length;j++)
-                    {
-                        var p=deck.MultiplyPoint3x4(points[j]);
-                        if(p.y>=Hinge) continue;
-                        var radial=p-wood.Centre(p.y);
-                        if(radial.sqrMagnitude>.45f*.45f) continue;
-                        float cut=Hinge+MastTimber.Splinter(Mathf.Atan2(radial.x,radial.z));
-                        points[j]=local.MultiplyPoint3x4(wood.Centre(cut)+radial);
-                    }
-                    upper.vertices=points;
-                    upper.RecalculateBounds();
-                }
+                if(!upper) upper=skin.Sever();
                 shaft.sharedMesh=upper;
+            }
+
+            internal void EndFall()
+            {
+                falling=false;
+                wood.Fall(false,Vector3.zero,Quaternion.identity);
             }
 
             internal void Restore()
             {
-                if(whole) shaft.sharedMesh=whole;
+                if(falling) EndFall();
+                if(shaft.sharedMesh==upper) shaft.sharedMesh=whole;
+                if(!frame) return;
                 frame.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
                 frame.gameObject.SetActive(true);
             }
@@ -82,7 +80,7 @@ namespace PirateGame.Shipwright
                 jackal = new List<JackalPart>();
                 foreach(var t in root.GetComponentsInChildren<Transform>(true))
                 {
-                    if(t.name=="Mast") spars[0].wood.BindClassic(t.GetComponent<MeshFilter>());
+                    if(t.name=="Mast") spars[0].Bind(t.GetComponent<MeshFilter>());
                     // Rotate each sail's parent, retaining its existing reef scale.
                     bool fold = t.name is "Gaff mainsail" or "Flying jib" or "Gaff mainsail fold" or "Flying jib fold";
                     if(fold && t.GetComponent<MeshFilter>()) continue;
@@ -119,9 +117,8 @@ namespace PirateGame.Shipwright
                 // Includes the live torn mesh alongside the uncut export.
                 renderer.transform.SetParent(rig,true);
                 if(name.Contains("lower mast"))
-                    spars[rig==spars[0].frame ? 0 : 1].shaft=renderer.GetComponent<MeshFilter>();
+                    spars[rig==spars[0].frame ? 0 : 1].Bind(renderer.GetComponent<MeshFilter>());
             }
-            foreach(var spar in spars) spar.wood.BindClassic(spar.shaft);
         }
 
         internal void Show(MastState state,float seaTime)
@@ -134,6 +131,7 @@ namespace PirateGame.Shipwright
                 var spar=spars[i];
                 int hits=state.Hits(i);
                 bool changed=hits!=spar.hits;
+                bool dirty=changed || !state.SameMast(previous,i);
                 if(changed)
                 {
                     spar.changed=seaTime;
@@ -146,26 +144,24 @@ namespace PirateGame.Shipwright
                 int stage=state.Stage(i);
                 if(hits<4)
                 {
+                    if(changed) spar.Restore();
                     if(jackal!=null)
                     {
                         float target=state.Lean(i);
-                        if(!changed && angle==target) continue;
+                        if(!dirty && angle==target) continue;
                         angle=Mathf.SmoothStep(startAngle,target,dt/.4f);
                         foreach(var part in jackal) part.Bend(angle);
                     }
-                    else
-                    {
-                        if(!changed) continue;
-                        spar.Restore();
-                    }
-                    spar.wood.Show(hits,0,angle);
+                    else if(!dirty) continue;
+                    spar.wood.Show(state,angle);
                     continue;
                 }
 
                 broken=true;
-                spar.wood.Show(4,stage,0);
+                spar.wood.Show(state,0);
                 if(dt>=3.2f || stage>0)
                 {
+                    if(spar.falling || dirty) spar.EndFall();
                     if(jackal!=null)
                     {
                         foreach(var part in jackal) part.Hide(true);
@@ -180,18 +176,18 @@ namespace PirateGame.Shipwright
                 float loose=Mathf.Max(0,dt-1.44f);
                 float degrees=Mathf.Lerp(startAngle,90,t*(.17f+.83f*t))+17*Mathf.Min(loose,1);
                 float slide=4.7f*loose, drop=4.905f*loose*loose;
+                var fall=Quaternion.AngleAxis(degrees,Vector3.back);
+                var offset=spar.pivot-fall*spar.pivot+new Vector3(slide,-drop,0);
                 if(jackal!=null)
                 {
                     foreach(var part in jackal) part.Fall(degrees,slide,drop);
                 }
-                else
-                {
-                    if(changed) spar.Snap();
-                    var fall=Quaternion.AngleAxis(degrees,Vector3.back);
-                    var drift=new Vector3(slide,-drop,0);
-                    spar.frame.SetLocalPositionAndRotation(spar.pivot-fall*spar.pivot+drift,fall);
-                }
+                else spar.frame.SetLocalPositionAndRotation(offset,fall);
+                if(!spar.falling) spar.Snap();
+                spar.falling=true;
+                spar.wood.Fall(true,offset,fall);
             }
+            previous=state;
             if(stays && stays.gameObject.activeSelf==broken) stays.gameObject.SetActive(!broken);
         }
 
@@ -243,13 +239,7 @@ namespace PirateGame.Shipwright
 
             internal void Fall(float angle,float slide,float drop)
             {
-                if(!falling && filter)
-                {
-                    // Clip the departing stock at the split so the foot
-                    // never swings out through the stump or nearby sailors.
-                    if(part.name=="Mast") Shape(0,true);
-                    else if(original) filter.sharedMesh=original;
-                }
+                if(!falling && original) filter.sharedMesh=original;
                 falling=true;
                 Pose(angle,slide,drop);
             }
@@ -268,10 +258,10 @@ namespace PirateGame.Shipwright
                     if(original) filter.sharedMesh=original;
                     return;
                 }
-                Shape(angle,false);
+                Shape(angle);
             }
 
-            void Shape(float angle,bool sever)
+            void Shape(float angle)
             {
                 if(!bent)
                 {
@@ -285,8 +275,7 @@ namespace PirateGame.Shipwright
                 {
                     Vector3 d=points[j]-toe;
                     float h=Vector3.Dot(d,stock);
-                    if(sever) moved[j]=points[j]-Mathf.Min(0,h)*stock;
-                    else moved[j]=h>0 ? toe+turn*d : points[j];
+                    moved[j]=h>0 ? toe+turn*d : points[j];
                 }
                 bent.vertices=moved;
                 bent.RecalculateBounds();
