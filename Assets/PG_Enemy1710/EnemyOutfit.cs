@@ -80,6 +80,17 @@ namespace PG.Enemy1710 {
             Wardrobe.Replace(new[]{piece.id},Wardrobe.Fit);
             return true;
         }
+        // Use the same grip pivots and issued weapons, but replace every
+        // stitch of the uniform with the merchant cut before the first draw.
+        internal void Tailor(string id,int mask,bool hat,Mesh mesh,Material cloth,Transform[] bones){
+            Current=new Uniform{id=id,fleet=Current.fleet,role=Current.role,gun=Current.gun,melee=Current.melee,
+                finish=Current.finish,tier=Current.tier,mask=mask,hasHat=hat,closeMesh=mesh,distantMesh=mesh,cloth=cloth};
+            piece.mask=mask;piece.slot=hat?"Hat":"Uniform";
+            clothing.bones=bones;
+            clothing.sharedMaterial=cloth;
+            SetDistant(Distant);
+            Wardrobe.Replace(new[]{piece.id},Wardrobe.Fit);
+        }
         public void SetDistant(bool far){
             Distant=far;
             if(Held)Held.SetDistant(far);

@@ -1,5 +1,6 @@
 using UnityEngine;
-using PG.CrewBases1710;
+using PG.Enemy1710;
+using System.Collections.Generic;
 
 namespace PirateGame.Shipwright
 {
@@ -23,78 +24,84 @@ namespace PirateGame.Shipwright
 
         internal sealed class Person
         {
-            internal readonly string Name,Face,Hair,Beard;
-            internal readonly string[] Clothes;
-            internal readonly Color Cloth,Trim;
-            internal Person(string name,string face,string hair,string beard,string clothes,int cloth,int trim)
+            internal readonly string Cut,Name,Face,Hair,Beard;
+            internal readonly bool Hat;
+            internal readonly int Mask;
+            internal Person(string cut,string name,string face,string hair,string beard,bool hat,int mask)
             {
-                Name=name;Face=face;Hair=hair;Beard=beard;
-                Clothes=clothes.Split(' ');
-                Cloth=Dye(cloth);Trim=Dye(trim);
+                Cut=cut;Name=name;Face=face;Hair=hair;Beard=beard;Hat=hat;Mask=mask;
             }
-            static Color Dye(int hex)=>new Color32((byte)(hex>>16),(byte)(hex>>8),(byte)hex,255);
         }
 
-        // Use the work cuts, aprons and tools skinned to 02U. Keep the shirt
-        // and waistcoat pairs together so their existing inner cuts still fit.
+        // All 20 patterns come from Tools/TradeTailor.py. The body, hair,
+        // poses and armoury stay on the master. The clothes are exclusive.
         internal static readonly Person[][] Roll={
             new Person[]{
-                new("Thomas Ward","Ralph","Pewter-Queue","Short-Beard","Round-Felt Linen-Full Tar-Jacket Spotted-Kerchief Broad-Belt Moss-Breeches Dark-Hose Buckle-Shoes Guinea-Fob",0xc2dbee,0x506987),
-                new("Ned Pike","Edmund","Wheat-Sweep",null,"Monmouth-Cap Linen-Rolled Silk-Neckerchief Coiled-Line Striped-Slops Work-Shoes Olive-Sash",0xffe2bd,0x985747),
-                new("Jonas Field","Jonas","Chestnut-Crop","Anchor-Beard","Olive-Workshirt Pitch-Apron Bib-Chisels Broad-Belt Walnut-Breeches Oat-Hose Buckle-Shoes",0xb5ccd7,0xbfa978),
-                new("Will Fry","Kit","Short-Curls","Waxed-Tips","Green-Headcloth Linen-Tied Buff-Waistcoat Coal-Breeches Dark-Hose Buckle-Shoes Brass-Rule",0xe2dfd1,0x879ebb),
-                new("Bess Cole","Bridget","Chestnut-Coils",null,"Linen-Rolled Carpenters-Vest Half-Apron Canvas-Slops Work-Shoes Loop-Chisels Black-Sash",0xc6dfee,0xd49975)
-            },
+                new("Trade00","Thomas Ward","Ralph","Pewter-Queue","Short-Beard",true,247),
+                new("Trade01","Ned Pike","Edmund","Wheat-Sweep",null,true,243),
+                new("Trade02","Jonas Field","Jonas","Chestnut-Crop","Anchor-Beard",false,243),
+                new("Trade03","Will Fry","Kit","Short-Curls","Waxed-Tips",true,247),
+                new("Trade04","Bess Cole","Bridget","Chestnut-Coils",null,true,247)},
             new Person[]{
-                new("Diego Ríos","Kit","Raven-Waves","Waxed-Tips","Cocked-Felt Linen-Tied Buff-Waistcoat Silk-Neckerchief Gold-Sash Coal-Breeches Dark-Hose Buckle-Shoes Guinea-Pendant",0xffefc7,0xb0543f),
-                new("Alonso Vera","Jonas","Short-Curls","Short-Beard","Yellow-Headcloth Linen-Rolled Spotted-Kerchief Striped-Slops Work-Shoes Coiled-Line Hoop-Left",0xffcfac,0xe7a558),
-                new("Baltasar Gil","Ralph","Powder-Grey","Salt-Beard","Round-Felt Olive-Workshirt Broad-Belt Pitch-Apron Bib-Chisels Ochre-Slops Oat-Hose Buckle-Shoes",0xf1d0a9,0x985e43),
-                new("Mateo Paz","Edmund","Chestnut-Crop",null,"Linen-Rolled Gunners-Jerkin Gold-Sash Moss-Breeches Dark-Hose Work-Shoes Fuse-Line",0xffebda,0xb37c51),
-                new("Inés Vega","Nell","Copper-Knot",null,"Green-Headcloth Linen-Rolled Half-Apron Black-Sash Adze-Loop Canvas-Slops Work-Shoes",0xffd7af,0xe5ba7f)
-            },
+                new("Trade10","Diego Ríos","Kit","Raven-Waves","Waxed-Tips",true,247),
+                new("Trade11","Alonso Vera","Jonas","Short-Curls","Short-Beard",true,243),
+                new("Trade12","Baltasar Gil","Ralph","Powder-Grey","Salt-Beard",true,243),
+                new("Trade13","Mateo Paz","Edmund","Chestnut-Crop",null,false,247),
+                new("Trade14","Inés Vega","Nell","Copper-Knot",null,true,243)},
             new Person[]{
-                new("Étienne Le Roy","Jonas","Tied-Locks","Forked-Goatee","Surgeons-Tricorn Linen-Cropped Surgery-Waistcoat Ivory-Cravat Watch-Chain Walnut-Breeches Linen-Hose Buckle-Shoes",0xe7edf8,0x97bfe2),
-                new("Luc Martin","Kit","Dark-Waves",null,"Round-Felt Linen-Rolled Carpenters-Vest Black-Sash Canvas-Slops Work-Shoes Block-Tackle",0xfff5ce,0x7493b8),
-                new("Rémy Picard","Edmund","Fair-Curls",null,"Yellow-Headcloth Linen-Full Tar-Jacket Spotted-Kerchief Ochre-Slops Oat-Hose Buckle-Shoes",0xadd7f3,0xeeae80),
-                new("Yves Le Goff","Ralph","Silver-Queue","Sea-Foam","Monmouth-Cap Olive-Workshirt Pitch-Apron Oak-Mallet Broad-Belt Walnut-Breeches Oat-Hose Buckle-Shoes",0xbedaf3,0x938879),
-                new("Anne Morel","Alice","Flax-Braid",null,"Linen-Tied Buff-Waistcoat Silk-Neckerchief Guinea-Fob Moss-Breeches Dark-Hose Buckle-Shoes",0xf9edd2,0x74a8cf)
-            },
+                new("Trade20","Étienne Le Roy","Jonas","Tied-Locks","Forked-Goatee",true,247),
+                new("Trade21","Luc Martin","Kit","Dark-Waves",null,false,243),
+                new("Trade22","Rémy Picard","Edmund","Fair-Curls",null,true,243),
+                new("Trade23","Yves Le Goff","Ralph","Silver-Queue","Sea-Foam",true,247),
+                new("Trade24","Anne Morel","Alice","Flax-Braid",null,true,247)},
             new Person[]{
-                new("Pieter de Wit","Edmund","Auburn-Locks","Anchor-Beard","Round-Felt Linen-Tied Buff-Waistcoat Silk-Neckerchief Reading-Spectacles Guinea-Fob Coal-Breeches Oat-Hose Buckle-Shoes",0xffedc8,0xb57548),
-                new("Jan Vos","Ralph","Pewter-Queue","Sea-Foam","Monmouth-Cap Linen-Rolled Gunners-Jerkin Broad-Belt Canvas-Slops Work-Shoes Hoop-Right",0xd4e9d8,0xb9a875),
-                new("Willem Smit","Kit","Tied-Locks","Waxed-Tips","Linen-Rolled Carpenters-Vest Half-Apron Loop-Chisels Adze-Loop Walnut-Breeches Dark-Hose Buckle-Shoes",0xf4d6ae,0x85b19f),
-                new("Dirk Bakker","Jonas","Short-Curls","Short-Beard","Green-Headcloth Linen-Full Tar-Jacket Broad-Belt Ochre-Slops Oat-Hose Buckle-Shoes Block-Tackle",0xd4e6cc,0xd98d57),
-                new("Lijsbeth Kok","Joan","Silver-Chignon",null,"Round-Felt Linen-Rolled Spotted-Kerchief Olive-Sash Coiled-Line Striped-Slops Work-Shoes",0xe2e5c0,0xc58e58)
-            }
+                new("Trade30","Pieter de Wit","Edmund","Auburn-Locks","Anchor-Beard",true,247),
+                new("Trade31","Jan Vos","Ralph","Pewter-Queue","Sea-Foam",true,243),
+                new("Trade32","Willem Smit","Kit","Tied-Locks","Waxed-Tips",true,243),
+                new("Trade33","Dirk Bakker","Jonas","Short-Curls","Short-Beard",true,247),
+                new("Trade34","Lijsbeth Kok","Joan","Silver-Chignon",null,true,247)}
         };
 
         internal static Person Pick(int code,int post)
         {
             var roll=Roll[(int)Nation(code)];
-            // A and B carry different mates. The master stays by the helm.
             return roll[post==0 ? 0 : 1+(post-1+2*(code&1))%4];
         }
 
-        static readonly int baseDye=Shader.PropertyToID("_BaseColor");
+        static readonly Dictionary<string,SkinnedMeshRenderer> patterns=new();
+        static Material homespun;
+        static void Load()
+        {
+            if(homespun)return;
+            patterns.Clear();
+            var source=Resources.Load<GameObject>("MerchantCuts");
+            foreach(var r in source.GetComponentsInChildren<SkinnedMeshRenderer>(true))patterns.Add(r.name,r);
+            var atlas=Resources.Load<Texture2D>("TradeWeave");
+            if(!atlas || patterns.Count!=20)throw new System.InvalidOperationException("Missing merchant tailoring");
+            homespun=new Material(Resources.Load<Shader>("WatchCloth")){
+                name="Merchant homespun",hideFlags=HideFlags.HideAndDontSave};
+            homespun.SetTexture("_BaseMap",atlas);
+            homespun.SetFloat("_Smoothness",.17f);
+        }
+
+        static readonly string[] otherFaces={"Kit","Edmund","Jonas","Ralph"};
+        static readonly string[] otherHair={"Short-Curls","Powder-Grey","Dark-Waves","Fair-Curls","Auburn-Locks"};
+        static readonly string[] otherBeards={"Forked-Goatee","Sea-Foam",null,"Waxed-Tips","Salt-Beard"};
         internal static Person Dress(JackalRig rig,int code,int post)
         {
+            Load();
             var person=Pick(code,post);
             var w=rig.Clothes;
-            w.SelectIdentity(person.Face);
-            w.Restyle(person.Hair,person.Beard);
-            w.Replace(person.Clothes,w.Fit);
-            var dye=new MaterialPropertyBlock();
-            foreach(var piece in w.Library.items)
-            {
-                if(!w.Worn.TryGetValue(piece.slot,out string id) || id!=piece.id)continue;
-                var item=rig.Parts[id];
-                if(piece.slot is not ("Shirt" or "Waistcoat" or "Hat" or "Coat" or "Sash" or "Neckwear" or "Apron")) continue;
-                var tint=piece.slot=="Shirt" ? person.Cloth : person.Trim;
-                if(post>=5)tint=Color.Lerp(tint,post<9 ? new Color(.4f,.58f,.55f) : new Color(.76f,.47f,.31f),.55f);
-                item.GetPropertyBlock(dye);
-                dye.SetColor(baseDye,tint);
-                item.SetPropertyBlock(dye);
-            }
+            int extra=(post+code)%otherHair.Length;
+            w.SelectIdentity(post<5 ? person.Face : otherFaces[(post+post/4+code)%otherFaces.Length]);
+            w.Restyle(post<5 ? person.Hair : otherHair[extra],post<5 ? person.Beard : otherBeards[extra]);
+            var source=patterns[person.Cut];
+            var outfit=rig.GetComponent<EnemyOutfit>();
+            var bones=new Dictionary<string,Transform>();
+            foreach(var bone in w.Surface.bones)bones[bone.name]=bone;
+            var binding=source.bones;
+            for(int i=0;i<binding.Length;i++)binding[i]=bones[binding[i].name];
+            outfit.Tailor(person.Cut,person.Mask,person.Hat,source.sharedMesh,homespun,binding);
             return person;
         }
     }

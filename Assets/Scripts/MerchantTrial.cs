@@ -10,6 +10,13 @@ namespace PirateGame
         // Use live deck actors and the normal shared master for the fitting plates.
         IEnumerator TradeFitting()
         {
+            var stage=new Vector3(26,4,35);
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.GetComponent<Collider>().enabled=false;
+            floor.transform.position=stage-Vector3.up*.1f;
+            floor.transform.localScale=new Vector3(10,.2f,4);
+            var finish=new Material(Resources.Load<Material>("DeckPaint")){color=new Color(.46f,.34f,.23f)};
+            floor.GetComponent<Renderer>().sharedMaterial=finish;
             foreach(int code in new[]{40,38,30,36})
             {
                 var nation=MerchantCrew.Nation(code);
@@ -19,7 +26,6 @@ namespace PirateGame
                     Verify(clip && clip.length>1 && clip.channels==1 && clip.frequency==48000,"merchant speech "+clip.name);
                 }
                 var actors=new PirateModel[5];
-                var stage=new Vector3(0,7,0);
                 for(int j=0;j<actors.Length;j++)
                 {
                     var role=j==0 ? PatrolRange.WatchRole.Captain : j==2 ? PatrolRange.WatchRole.Shipwright :
@@ -28,11 +34,14 @@ namespace PirateGame
                         fleet:nation==Registry.Spanish ? "Spanish" : "British",trade:code);
                     model.Root.SetPositionAndRotation(stage+Vector3.right*(2-j)*.91f,Quaternion.Euler(0,5*(j-2),0));
                     var wardrobe=model.Wardrobe.Clothes;
-                    Verify(wardrobe.Character.id==model.Civilian.Face && !model.Kit.clothing.enabled &&
+                    Verify(wardrobe.Character.id==model.Civilian.Face && model.Kit.clothing.enabled &&
                         wardrobe.Mask!=0 && wardrobe.Fit==(wardrobe.Character.female?1:0),"master "+model.Civilian.Name);
-                    foreach(string id in model.Civilian.Clothes)
-                        Verify(model.Wardrobe.Parts[id].enabled && model.Wardrobe.Parts[id].bones.Length>0,
-                            model.Civilian.Name+" fitted "+id);
+                    var clothing=model.Kit.clothing;
+                    Verify(model.Kit.Current.id==model.Civilian.Cut && clothing.bones.Length==clothing.sharedMesh.bindposes.Length &&
+                        clothing.sharedMaterial.name=="Merchant homespun","exclusive merchant cut "+model.Civilian.Name);
+                    foreach(var garment in wardrobe.Worn)
+                        Verify(garment.Key is "Hair" or "FacialHair" || garment.Value==clothing.name,
+                            "no shared garment "+garment.Value);
                 }
                 for(int k=0;k<5;k++)
                 {
@@ -49,6 +58,8 @@ namespace PirateGame
                 foreach(var actor in actors)Destroy(actor.Root.gameObject);
                 Debug.Log("PG-Test five civilian fits and six native calls "+nation);
             }
+            Destroy(floor);
+            Destroy(finish);
         }
 
         void CheckTradeCourse(int code)

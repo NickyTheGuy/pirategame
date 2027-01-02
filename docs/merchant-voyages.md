@@ -1,10 +1,10 @@
 # Merchant voyages · PG-Test
 
-Thirty NPC commissions use the same sea, gun crew, hull, sail, mast, boarding and prize systems as the fitted naval patrols. Free play starts with the sugar freighter between the escorts. Its successors share the three moving berths with both navies. The moored gunnery targets stay in place. The merchant ID identifies a design, independent of price or progression. Length selects an existing uniform, weapons and boarding eligibility band. Both language and crew models currently use the British watch.
+Thirty NPC commissions use the same sea, gun crew, hull, sail, mast, boarding and prize systems as the fitted naval patrols. Free play starts with the sugar freighter between the escorts. Its successors share the three moving berths with both navies. The moored gunnery targets stay in place. The merchant ID identifies a design, independent of price or progression. Length selects weapons and boarding eligibility. [Civilian crews](merchant-crews.md) use their trading registry for clothes and voices. They flee when attacked and defend themselves while escaping.
 
 ## Play
 
-Use matching voyage protocol 61 builds. In a normal voyage equip a T2 or larger pirate ship and hire carriers. See [boarding](boarding.md) and [cargo](cargo.md). For focused testing use either of the existing patrol launch options with a key from M01A through M15B.
+Use matching voyage protocol 62 builds. In a normal voyage equip a T2 or larger pirate ship and hire carriers. See [boarding](boarding.md) and [cargo](cargo.md). For focused testing use either of the existing patrol launch options with a key from M01A through M15B.
 
 - `-solo -patrolVoyage M11A -matchBoard` starts a fully hired ship facing an intact trader off starboard.
 - `-solo -patrolBoard M11A -matchBoard` starts alongside with the target's sails disabled. Press **G**. In a fight use **4** for musket, **5** for cutlass, left click to attack and right click to guard.

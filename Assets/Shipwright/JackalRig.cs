@@ -790,19 +790,12 @@ namespace PirateGame.Shipwright
             foreach(var issue in uniform.roster.outfits) issue.cloth=DeckMaterial(issue.cloth);
         }
 
-        static GameObject fleetTemplate,crewTemplate,tradeTemplate;
+        static GameObject fleetTemplate,crewTemplate;
         static GarmentBones patterns;
-        static JackalRig Spawn(bool patrol=false,bool crew=false,bool trade=false)
+        static JackalRig Spawn(bool patrol=false,bool crew=false)
         {
             if(!patterns)patterns=GarmentBones.Create();
-            // The merchant wears separate fitted pieces on the EnemyCrew
-            // master. Keep its actual wardrobe and the naval weapon anchors.
-            if(trade && !tradeTemplate)
-            {
-                tradeTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),patterns.Shelf,false);
-                patterns.Prepare(tradeTemplate,tradeTemplate.GetComponent<PG.Enemy1710.EnemyOutfit>().clothing);
-            }
-            if(patrol && !trade && !fleetTemplate)
+            if(patrol && !fleetTemplate)
             {
                 // Build an inactive source once, before any wardrobe Awake runs.
                 fleetTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),patterns.Shelf,false);
@@ -815,9 +808,9 @@ namespace PirateGame.Shipwright
                 crewTemplate=Instantiate(Template,patterns.Shelf,false);
                 patterns.Prepare(crewTemplate);
             }
-            var go=Instantiate(trade ? tradeTemplate : patrol ? fleetTemplate : crewTemplate,patterns.Shelf,false);
+            var go=Instantiate(patrol ? fleetTemplate : crewTemplate,patterns.Shelf,false);
             var w=go.GetComponent<CrewWardrobe>();
-            if(patrol && !trade)w.UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
+            if(patrol)w.UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
             w.ShareBody=crew;
             go.transform.SetParent(null,false);
             var rig=go.AddComponent<JackalRig>();
@@ -828,14 +821,14 @@ namespace PirateGame.Shipwright
             return rig;
         }
 
-        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol,bool crew,bool trade=false)
+        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol,bool crew)
         {
-            var rig=Spawn(patrol,crew,trade);
+            var rig=Spawn(patrol,crew);
             rig.DeckMaterials(patrol);
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);
             if(crew || patrol)rig.hairStyles=patterns.Hair;
-            if(crew && (!patrol || trade))rig.kits=patterns.Kits;
+            if(crew && !patrol)rig.kits=patterns.Kits;
             foreach(var sleeve in rig.sleeves) sleeve.patrol=patrol;
             rig.FitArmContours(true);
             return rig;

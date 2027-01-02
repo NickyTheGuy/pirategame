@@ -179,12 +179,12 @@ namespace PirateGame.Shipwright
             if(!armsOnly && (Jackal(type) || duty.HasValue))
             {
                 body.enabled=false;
-                pirate=JackalRig.Create(body,Root,duty.HasValue,type!=Player,trade!=0);
+                pirate=JackalRig.Create(body,Root,duty.HasValue,type!=Player);
                 if(duty.HasValue) FitWatch(duty.Value,shipTier,fleet);
                 if(trade!=0)
                 {
                     Civilian=MerchantCrew.Dress(pirate,trade,recruit%16);
-                    Root.name=Civilian.Name+" · "+MerchantCrew.Nation(trade);
+                    Root.name=(recruit%16<5 ? Civilian.Name : "Merchant hand "+(recruit%16))+" · "+MerchantCrew.Nation(trade);
                 }
                 if(VoyageMotion.Available)
                 {

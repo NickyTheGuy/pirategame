@@ -408,7 +408,10 @@ namespace PirateGame
             Enemy=new PatrolBattery();
             Hull=new HullDamage();
             ref var brig=ref Range.Brigs[1];
-            brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2));
+            // A merchant is already moving when surprised. Let it cross
+            // the beam while the ordinary port gun crew runs out its piece.
+            float run=code>=WarshipPlan.FirstMerchant ? 11 : 0;
+            brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2)-run);
             brig.Heading=0;
             Range.LineUp();
             if(code>=WarshipPlan.FirstMerchant) Range.AlarmTrader(slot,ship.Ship.Seconds);

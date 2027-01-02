@@ -8,7 +8,7 @@ namespace PirateGame.Gunnery
         // One aggressor per trader. Deck references are authority-only. A remote
         // client needs just the alarm, settled pose and usual shot snapshots.
         readonly DeckSession[] attackers=new DeckSession[PatrolBrig.Count];
-        readonly float[] alarmAt=new float[PatrolBrig.Count];
+        readonly float[] alarmAt=new float[PatrolBrig.Count],helmAt=new float[PatrolBrig.Count];
 
         internal DeckSession Threat(int slot)=>Brigs[slot].MerchantCode!=0 && Brigs[slot].Fleeing ?
             attackers[slot] : null;
@@ -21,6 +21,7 @@ namespace PirateGame.Gunnery
             if(slot<0) return;
             ref var ship=ref Brigs[slot];
             if(ship.MerchantCode==0 || !ship.Afloat(time) || ship.Boarded) return;
+            if(!ship.Fleeing)helmAt[slot]=time;
             ship.Fleeing=true;
             attackers[slot]=JackalHull.Deck;
             alarmAt[slot]=time;
@@ -89,6 +90,9 @@ namespace PirateGame.Gunnery
                 hull.Speed=Mathf.MoveTowards(hull.Speed,pace*drive,dt*1.1f);
                 float radius=Mathf.Max(12,hull.Plan.length*1.15f);
                 float limit=Mathf.Min(PatrolPilot.TurnLimit(hull.Speed)*handling,hull.Speed/radius*Mathf.Rad2Deg);
+                // Pay out canvas immediately. The tiller takes a moment to
+                // come over, leaving time for a gun already bearing to speak.
+                if(hull.Fleeing)limit*=Mathf.Lerp(.12f,1,Mathf.InverseLerp(.6f,2.8f,lead.Seconds-helmAt[i]));
                 float turn=Mathf.Clamp(Mathf.DeltaAngle(hull.Heading,course)*1.4f,-limit,limit);
                 hull.TurnRate=Mathf.Clamp(Mathf.MoveTowards(hull.TurnRate,turn,dt*18),-limit,limit);
                 hull.Heading=Mathf.Repeat(hull.Heading+hull.TurnRate*dt,360);
