@@ -239,7 +239,11 @@ namespace PirateGame
 
         void BroadcastPosition(DeckSession viewer)
         {
-            using var w=new FastBufferWriter(1200,Allocator.Temp);
+            // Owner, tier and crew count take 16 bytes. Each sailor adds
+            // an id, position, yaw and held item. Reserve all four tears.
+            int bytes=16+FastBufferWriter.GetWriteSize<Sailing.State>()+25*crew.Count+
+                FastBufferWriter.GetWriteSize<MastState>()+target.Panels*(1+4*sizeof(uint));
+            using var w=new FastBufferWriter(bytes,Allocator.Temp);
             w.WriteValueSafe(owner);
             w.WriteValueSafe(PirateTier);
             w.WriteValueSafe(sailing.Ship);
@@ -253,7 +257,8 @@ namespace PirateGame
             WriteCanvas(w);
             // Nearby crews see the carried item, without receiving a bag or combat state.
             foreach(var pair in crew) w.WriteValueSafe(PresentedWeapon(pair.Key,pair.Value).Tool);
-            viewer.ToCrew(Nearby,w,NetworkDelivery.UnreliableSequenced);
+            viewer.ToCrew(Nearby,w,w.Length<=1200 ? NetworkDelivery.UnreliableSequenced :
+                NetworkDelivery.ReliableFragmentedSequenced);
             viewer.UpdateNeighbour(owner,PirateTier,Hull);
         }
 

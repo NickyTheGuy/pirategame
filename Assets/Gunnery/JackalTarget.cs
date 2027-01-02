@@ -119,7 +119,7 @@ namespace PirateGame.Gunnery
             int index=hit.Mast-1;
             if(index<0) return;
             var state=Masts;
-            if(!state.Strike(index)) return;
+            if(!state.Strike(index,Slice,hit.Mark.Point)) return;
             Masts=state;
             if(job==index+1 || job<0 && MastFor(-job-1)==index) Progress=0;
         }
@@ -441,8 +441,9 @@ namespace PirateGame.Gunnery
         // The fitted ships have deck-height cover meshes. Check their
         // visible masts independently, without adding any physics layers.
         // The two turned sections overlap by .886 m at each trestletree.
-        int SweepMasts(Vector3 a,Vector3 b,ref RaycastHit hit,bool found)
+        int SweepMasts(Vector3 a,Vector3 b,ref RaycastHit hit,bool found,out Vector3 rest)
         {
+            rest=default;
             var state=Masts;
             float right=state.Damaged ? 8 : .5f;
             if(Outfit==null || a.y<.25f && b.y<.25f ||
@@ -451,6 +452,7 @@ namespace PirateGame.Gunnery
             float first=found ? hit.distance/distance : 1;
             int struck=0;
             RaycastHit closest=default;
+            Vector3 original=default;
             var lines=FleetSpars.On(Slice);
             for(int i=0;i<lines.Length;i++)
             {
@@ -506,12 +508,16 @@ namespace PirateGame.Gunnery
                     first=t;
                     struck=i+1;
                     var normal=(radial-slope*axis).normalized;
+                    // Preserve the surface contact before rotating the upper
+                    // spar. A low shot on the fixed foot already hits at rest.
+                    original=p;
                     closest.point=fixedFoot ? p : hinge+turn*(p-hinge);
                     closest.normal=fixedFoot ? normal : turn*normal;
                     closest.distance=t*distance;
                 }
             }
             if(struck!=0) hit=closest;
+            rest=original;
             return struck;
         }
 
@@ -524,7 +530,7 @@ namespace PirateGame.Gunnery
             if (length < .00001f) return false;
             bool found=TimberTrace.Trace(geometry,(1<<Planks)|(1<<Cloth)|(1<<Spars),from,
                 delta/length,length,PatrolRange.Radius,Deck?.Hull,null,null,out var hit,this);
-            int mast=SweepMasts(from,from+delta,ref hit,found);
+            int mast=SweepMasts(from,from+delta,ref hit,found,out var rest);
             found |= mast!=0;
             var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity);
             CheckCrew?.Invoke(ref shot);
@@ -546,7 +552,16 @@ namespace PirateGame.Gunnery
                 Mark = new PatrolBrig.Mark { Point=hit.point, Normal=hit.normal },
                 Time=time, Point=pose.position+pose.rotation*hit.point, Normal=pose.rotation*hit.normal
             };
-            if(layer==Cloth && Outfit!=null)
+            if(mast>0) contact.Mark.Point=rest;
+            else if(hit.collider==jackalMast)
+            {
+                // The Jackal uses a single rigid collider, including its heel.
+                // Undo exactly the rotation applied by AlignRig on both ends.
+                var hinge=Vector3.up*MastState.Hinge;
+                var inverse=Quaternion.AngleAxis(Masts.Lean(0),Vector3.forward);
+                contact.Mark.Point=hinge+inverse*(hit.point-hinge);
+            }
+            else if(layer==Cloth && Outfit!=null)
                 foreach(var panel in fittedCloth)
                     if(panel.cloth==hit.collider)
                     {

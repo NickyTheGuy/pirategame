@@ -11,13 +11,15 @@ namespace PirateGame.Shipwright
         readonly Transform deck;
         readonly SparLine line;
         readonly int slice,index;
-        int lastHits,lastStage;
+        MastState last;
+        readonly Impact[] wounds=new Impact[4];
+        int count;
         float lastLean;
-        Mesh mesh;
+        Mesh mesh,marks;
         ClassicSkin classic;
         readonly FittedSkin fitted;
         Material exterior,split;
-        Renderer wood;
+        Renderer wood,scars;
         Vector3[] rest,moved;
 
         internal MastTimber(Transform root,int slice,int mast,FittedSkin skin=null,Material paint=null)
@@ -30,11 +32,12 @@ namespace PirateGame.Shipwright
             line=FleetSpars.On(slice)[mast];
         }
 
-        internal void BindClassic(MeshFilter shaft)
+        internal ClassicSkin BindClassic(MeshFilter shaft)
         {
-            if(!shaft) return;
+            if(!shaft) return null;
             classic=new ClassicSkin(shaft,deck);
             exterior=classic.Oak;
+            return classic;
         }
 
         internal Vector3 Centre(float y) => new(0,y,slice<3 ? MastState.ClassicZ(slice,index,y) :
@@ -57,7 +60,7 @@ namespace PirateGame.Shipwright
         Vector3 Surface(float y,float a,out Vector2 grain,out Color32 colour)
         {
             Vector3 p;
-            if(classic!=null) classic.Sample(y,a,out p,out grain,out colour);
+            if(classic!=null) classic.Sample(y,a,out p,out grain,out colour,last.Stage(index)>0);
             else if(fitted!=null) fitted.Sample(y,a,out p,out grain,out colour);
             else
             {
@@ -74,83 +77,195 @@ namespace PirateGame.Shipwright
         Vector3 Surface(float y,float a,float lift=0) =>
             Surface(y,a,out _,out _)+Radial(a)*lift;
 
-        internal void Show(int hits,int stage,float leanDegrees)
+        Renderer RendererFor(string name,out Mesh surface)
         {
-            if(hits==4) leanDegrees=0;
-            bool changed=lastHits!=hits || lastStage!=stage;
+            var t=new GameObject(name);
+            t.transform.SetParent(deck,false);
+            surface=new Mesh {name=name};
+            t.AddComponent<MeshFilter>().sharedMesh=surface;
+            return t.AddComponent<MeshRenderer>();
+        }
+
+        internal void Show(MastState state,float leanDegrees)
+        {
+            int hits=state.Hits(index),stage=state.Stage(index);
+            bool down=hits==4;
+            bool changed=!state.SameMast(last,index);
             if(!changed && leanDegrees==lastLean) return;
-            lastHits=hits;
-            lastStage=stage;
+            last=state;
             lastLean=leanDegrees;
-            if(changed) classic?.ShowFoot(hits==4);
-            if(hits==0)
+            if(changed)
             {
-                if(wood) wood.enabled=false;
-                return;
+                classic?.ShowFoot(down);
+                if(wood) wood.enabled=down;
+                if(scars) scars.enabled=false;
+                if(hits==0) return;
+                if(!split) split=new Material(Resources.Load<Shader>("FracturedOak"));
+                Locate(state,hits);
+                if(down)
+                {
+                    if(!wood)
+                    {
+                        wood=RendererFor("Fractured timber",out mesh);
+                        wood.sharedMaterials=new[] {classic!=null || fitted!=null ? exterior : split,split};
+                    }
+                    BuildStump(stage);
+                }
+                if(stage==0)
+                {
+                    if(!scars)
+                    {
+                        scars=RendererFor("Round shot",out marks);
+                        scars.sharedMaterial=split;
+                    }
+                    scars.transform.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                    CutMarks(down);
+                    scars.enabled=!down;
+                }
             }
-            if(!mesh)
-            {
-                var t=new GameObject("Fractured timber");
-                t.transform.SetParent(deck,false);
-                mesh=new Mesh {name="Split oak"};
-                t.AddComponent<MeshFilter>().sharedMesh=mesh;
-                wood=t.AddComponent<MeshRenderer>();
-                split=new Material(Resources.Load<Shader>("FracturedOak"));
-                wood.sharedMaterials=new[] {classic!=null || fitted!=null ? exterior : split,split};
-            }
-            wood.enabled=true;
-            if(changed) Build(hits,stage);
+            if(down || hits==0) return;
             if(leanDegrees==0)
             {
-                if(!changed) mesh.vertices=rest;
+                if(!changed) marks.vertices=rest;
                 return;
             }
             var turn=Quaternion.AngleAxis(leanDegrees,Vector3.back);
             var pivot=Centre(Hinge);
             for(int i=0;i<rest.Length;i++)
-                moved[i]=slice>FleetWater.Player(1) || rest[i].y>Hinge ? pivot+turn*(rest[i]-pivot) : rest[i];
-            mesh.vertices=moved;
-            mesh.RecalculateBounds();
+                moved[i]=classic!=null ? classic.Lean(rest[i],turn) : pivot+turn*(rest[i]-pivot);
+            marks.vertices=moved;
+            marks.RecalculateBounds();
         }
 
-        // Offset the rings along a crack so that a single run of vertices
-        // tracks its deepest point. The sides can then taper to a fine tip
-        // without switching between adjacent triangles as the split turns.
-        const int Spokes=144;
-        float Gouge(ref float a,float y)
+        internal void Fall(bool visible,Vector3 offset,Quaternion rotation)
         {
-            const float step=2*Mathf.PI/Spokes;
-            float h=y-Hinge;
-            for(int j=0;j<7;j++)
-            {
-                float seed=j*13.76f+index;
-                float length=.83f+.27f*Mathf.Cos(seed);
-                if(h < -length) continue;
-                float spoke=step*Mathf.Round(2.4f*j/step);
-                float d=Mathf.Repeat(a-spoke+Mathf.PI,2*Mathf.PI)-Mathf.PI;
-                if(Mathf.Abs(d)>.35f) continue;
-                float run=Mathf.Clamp01(1+h/length);
-                float path=.059f*h+.034f*Mathf.Sin(14*h+seed)+.012f*Mathf.Sin(51*h+seed);
-                float width=.19f+.93f*Mathf.Sqrt(run)+.07f*Mathf.Cos(58*h+seed);
-                float follow=Mathf.InverseLerp(.35f,.1f,Mathf.Abs(d));
-                float shift=(path+d*(width-1))*follow*Mathf.Clamp01(15*run);
-                a+=shift;
-                float split=Mathf.Clamp01(1-Mathf.Abs(d)/(.086f+.021f*run));
-                float depth=.54f*split*Mathf.Sqrt(run);
-
-                if(j is 3 or 4 or 5)
-                {
-                    float x=(d+shift-.066f)/.275f;
-                    float v=(h+(j==3 ? .56f : j==4 ? .43f : .29f))/.13f;
-                    float edge=x*x+v*v+.14f*Mathf.Sin(19*x+seed)+.18f*Mathf.Sin(11*v+x*4);
-                    depth=Mathf.Max(depth,.68f*Mathf.Clamp01(1-edge*.93f));
-                }
-                return depth;
-            }
-            return 0;
+            if(!scars || last.Hits(index)!=4) return;
+            scars.enabled=visible && last.Stage(index)==0 && marks.vertexCount>0;
+            if(scars.enabled) scars.transform.SetLocalPositionAndRotation(offset,rotation);
         }
 
-        void Build(int hits,int stage)
+        // A hit is measured in the straight mast frame. Its outline is
+        // shared by the relief on the shaft and the carved stump below it.
+        struct Impact
+        {
+            internal float angle,height,halfWidth,length,seed;
+
+            internal bool Profile(float y,out float centre,out float width,out float depth)
+            {
+                float h=y-height,t=Mathf.Abs(h)/length;
+                centre=width=depth=0;
+                if(t>=1) return false;
+                float ripple=Mathf.Sin(h*14+seed)-Mathf.Sin(seed);
+                centre=angle+.045f*ripple+.021f*Mathf.Sin(47*h);
+                float d=h/.125f;
+                float ball=Mathf.Sqrt(Mathf.Clamp01(1-d*d));
+                float fibre=(1-t)*(.21f+.035f*Mathf.Sin(62*h+seed));
+                width=halfWidth*Mathf.Max(fibre,ball*(1+.12f*Mathf.Sin(105*h+seed)));
+                depth=Mathf.Max(.38f*(1-t),ball*.71f);
+                return true;
+            }
+        }
+
+        static float Distance(float a,float b) => Mathf.Repeat(a-b+Mathf.PI,2*Mathf.PI)-Mathf.PI;
+
+        void Locate(MastState state,int hits)
+        {
+            count=0;
+            for(int k=0;k<hits;k++)
+            {
+                var mark=state.Scar(index,k);
+                float radius=(Stock(mark.y,mark.x)-Centre(mark.y)).magnitude;
+                // Successive rounds in one pocket deepen the existing tear.
+                int j=0;
+                for(;j<count;j++)
+                {
+                    ref var old=ref wounds[j];
+                    if(Mathf.Abs(old.height-mark.y)>.035f ||
+                        Mathf.Abs(Distance(old.angle,mark.x))*radius>.03f) continue;
+                    old.length+=.085f;
+                    old.halfWidth*=1.08f;
+                    break;
+                }
+                if(j<count) continue;
+                wounds[count++]=new Impact {
+                    angle=mark.x,height=mark.y,seed=k*2.4f+index,
+                    halfWidth=Mathf.Clamp(.092f/Mathf.Max(.05f,radius),.2f,.85f),
+                    length=.44f+.065f*Mathf.Sin(k*8+index)
+                };
+            }
+        }
+
+        Vector3 Stock(float y,float a) => fitted!=null ? fitted.ScarPoint(y,a) : Surface(y,a);
+
+        const int Spokes=192;
+        float Gouge(float a,float y)
+        {
+            float depth=0;
+            for(int j=0;j<count;j++)
+            {
+                if(!wounds[j].Profile(y,out float centre,out float width,out float bite)) continue;
+                float u=Distance(a,centre)/width;
+                depth=Mathf.Max(depth,bite*(1-u*u));
+            }
+            return depth;
+        }
+
+        // Retain the authored shaft while standing. Torn lips rise around
+        // a dark bed. At release, only the portion on the upper stock travels.
+        void CutMarks(bool falling)
+        {
+            const int rows=64,across=16,stride=across+1;
+            var points=new List<Vector3>();
+            var dye=new List<Color32>();
+            var grain=new List<Vector3>();
+            var faces=new List<int>();
+            var grid=new int[(rows+1)*stride];
+            Color32 light=new(244,186,112,0),dark=new(103,48,22,0);
+            for(int shot=0;shot<count;shot++)
+            {
+                ref var hit=ref wounds[shot];
+                if(falling && hit.height+hit.length<Hinge-.42f) continue;
+                for(int row=0;row<=rows;row++)
+                {
+                    float y=hit.height+hit.length*.998f*(2f*row/rows-1);
+                    if(!hit.Profile(y,out float centre,out float width,out float bite)) continue;
+                    for(int j=0;j<=across;j++)
+                    {
+                        int k=row*stride+j;
+                        grid[k]=-1;
+                        float u=2f*j/across-1;
+                        float a=centre+width*u;
+                        float cut=Hinge+(classic!=null ? Splinter(a) : 0);
+                        if(y<.05f || y>(classic?.Top ?? line.Head.y) || falling && y<cut) continue;
+                        float lip=Mathf.Max(0,1-5*Mathf.Abs(Mathf.Abs(u)-.78f));
+                        float lift=.004f+.0006f*shot+lip*bite*(.026f+.01f*Mathf.Sin(87*y+shot));
+                        var p=Stock(y,a)+Radial(a)*lift;
+                        grid[k]=points.Count;
+                        points.Add(p);
+                        var colour=Color32.Lerp(light,dark,Mathf.Clamp01(1.8f*bite*(1-u*u)-.28f*lip));
+                        dye.Add(colour);
+                        grain.Add(new Vector3(p.x,p.y,p.z-Centre(p.y).z));
+                        if(j==0 || row==0) continue;
+                        int l=grid[k-1-stride],r=grid[k-stride],b=grid[k],c=grid[k-1];
+                        if(l<0) continue;
+                        if(r>=0) { faces.Add(l); faces.Add(r); faces.Add(b); }
+                        if(c>=0) { faces.Add(l); faces.Add(b); faces.Add(c); }
+                    }
+                }
+            }
+            marks.Clear();
+            marks.SetVertices(points);
+            marks.SetColors(dye);
+            marks.SetUVs(0,grain);
+            marks.SetTriangles(faces,0);
+            if(!falling)
+            {
+                rest=points.ToArray();
+                moved=new Vector3[rest.Length];
+            }
+        }
+
+        void BuildStump(int stage)
         {
             const int sides=24;
             const float step=2*Mathf.PI/sides;
@@ -194,151 +309,109 @@ namespace PirateGame.Shipwright
                 }
             }
 
-            if(hits<4)
+            float segment=(line.Head.y-Hinge)/3;
+            float height=Hinge+segment*stage;
+            float bottom=classic?.Base ?? 0;
+            // Each cell uses either the original UVs or the newly exposed
+            // fibres. Both meet at identical points, even inside a crater.
+            int around=stage==0 ? Spokes : 36;
+            int rows=stage==0 ? 96 : 2+stage;
+            int stride=2*(around+1);
+            var rim=new Vector3[around+1];
+            var exposed=new bool[(rows+1)*(around+1)];
+            for(int row=0;row<=rows;row++)
             {
-                // Each stroke lengthens existing cracks and opens new ones.
-                // The relief follows a split bed, a sunlit peeled
-                // lip and the sloping edge where that lip meets sound wood.
-                for(int j=0;j<3+3*hits;j++)
+                for(int j=0;j<=around;j++)
                 {
-                    float seed=j*13.76f+index;
-                    float a=j*2.4f;
-                    float y=Hinge+.22f*Mathf.Sin(seed)+(j>6 ? .84f : 0);
-                    float length=(.26f+.22f*hits)*(1+.31f*Mathf.Cos(seed));
-                    float width=.045f+.03f*hits;
-                    for(int s=0;s<=8;s++)
+                    float a=2*Mathf.PI*(j%around)/around;
+                    float t=(float)row/rows;
+                    float y=Mathf.Lerp(bottom,height,t);
+                    if(stage==0) y+=t*t*Splinter(a);
+                    float depth=stage==0 ? Gouge(a,y) : 0;
+                    Vector3 p=Surface(y,a,out var tex,out var colour);
+                    if(depth>0) p=Vector3.Lerp(p,Centre(y),depth);
+                    if(row==rows) rim[j]=p;
+                    int k=points.Count;
+                    exposed[k/2]=depth>.001f;
+                    points.Add(p);
+                    dye.Add(colour);
+                    uv.Add(tex);
+                    float shade=Mathf.Clamp01(depth*1.65f);
+                    var cut=Color32.Lerp(depth>0 ? pale : raw,dark,Mathf.Sqrt(shade));
+                    Point(p,cut);
+                    if(row==0 || j==0) continue;
+                    int l=k-stride-2;
+                    // Split each quad on the same diagonal. Mark only
+                    // triangles touched by the chisel as exposed wood.
+                    void Triangle(int i0,int i1,int i2)
                     {
-                        float t=(s-4)*.25f;
-                        float h=y+t*length;
-                        float w=width*(1-t*t)*(.95f+.21f*Mathf.Sin(seed+s*3));
-                        float b=a+.12f*t+.074f*Mathf.Sin(4.3f*s+seed);
-                        int k=points.Count;
-                        Point(Surface(h,b-1.6f*w,.006f),bark);
-                        Point(Surface(h,b-w,.014f),raw);
-                        Point(Surface(h,b+.29f*w,.003f),dark);
-                        Point(Surface(h,b+.54f*w,.014f+.17f*w),pale);
-                        Point(Surface(h,b+1.54f*w,.008f),bark);
-                        if(s==0) continue;
-                        for(int l=k;l<k+4;l++)
+                        if(exposed[i0/2] || exposed[i1/2] || exposed[i2/2])
+                            Face(i0+1,i1+1,i2+1);
+                        else
                         {
-                            Face(l-5,l-4,l);
-                            Face(l,l-4,l+1);
+                            skin.Add(i0); skin.Add(i1); skin.Add(i2);
                         }
                     }
+                    Triangle(l,l+2,k);
+                    Triangle(l,k,k-2);
                 }
             }
-            else
+
+            // The splintered shell steps down into the core. Individual
+            // ridges and radial checks continue across the broken end.
+            const int rings=7;
+            for(int ring=0;ring<rings;ring++)
             {
-                float segment=(line.Head.y-Hinge)/3;
-                float height=Hinge+segment*stage;
-                float bottom=classic?.Base ?? 0;
-                // Each cell uses either the original UVs or the newly exposed
-                // fibres. Both meet at identical points, even inside a crater.
-                int around=stage==0 ? Spokes : 36, rows=stage==0 ? 57 : 2+stage;
-                int stride=2*(around+1);
-                var rim=new Vector3[around+1];
-                var exposed=new bool[(rows+1)*(around+1)];
-                for(int row=0;row<=rows;row++)
+                float r=1-ring/(float)rings;
+                for(int j=0;j<=around;j++)
                 {
-                    for(int j=0;j<=around;j++)
+                    float a=2*Mathf.PI*(j%around)/around;
+                    Vector3 p=rim[j];
+                    float y=height;
+                    Color32 colour=raw;
+                    if(stage==0)
                     {
-                        float a=2*Mathf.PI*(j%around)/around;
-                        float y=bottom;
-                        if(row>0)
-                        {
-                            if(stage>0) y=Mathf.Lerp(bottom,height,(float)row/rows);
-                            else
-                            {
-                                float t=(row-1f)/(rows-1);
-                                y=Hinge-1.2f+1.2f*t+t*t*Splinter(a);
-                            }
-                        }
-                        float depth=stage==0 ? Gouge(ref a,y) : 0;
-                        Vector3 p=Surface(y,a,out var tex,out var colour);
-                        if(depth>0) p=Vector3.Lerp(p,Centre(y),depth);
-                        if(row==rows) rim[j]=p;
-                        int k=points.Count;
-                        exposed[k/2]=depth>.001f;
-                        points.Add(p);
-                        dye.Add(colour);
-                        uv.Add(tex);
-                        float shade=Mathf.Clamp01(depth*1.65f);
-                        var cut=Color32.Lerp(depth>0 ? pale : raw,dark,Mathf.Sqrt(shade));
-                        Point(p,cut);
-                        if(row==0 || j==0) continue;
-                        int l=k-stride-2;
-                        // Split each quad on the same diagonal. Mark only
-                        // triangles touched by the chisel as exposed wood.
-                        void Triangle(int i0,int i1,int i2)
-                        {
-                            if(exposed[i0/2] || exposed[i1/2] || exposed[i2/2])
-                                Face(i0+1,i1+1,i2+1);
-                            else
-                            {
-                                skin.Add(i0); skin.Add(i1); skin.Add(i2);
-                            }
-                        }
-                        Triangle(l,l+2,k);
-                        Triangle(l,k,k-2);
+                        float check=Mathf.Pow(Mathf.Abs(Mathf.Cos(5*a+.7f*Mathf.Sin(3*a))),14);
+                        float tooth=.041f*Mathf.Sin(a*19)+.032f*Mathf.Sin(a*31);
+                        float bed=Hinge-.29f+.058f*Mathf.Sin(3*a)*r;
+                        y=Mathf.Lerp(bed,p.y,Mathf.Pow(r,3))+
+                            (tooth-.16f*check)*Mathf.Sin(r*Mathf.PI);
+                        colour=Color32.Lerp(dark,pale,Mathf.Clamp01(.46f+.56f*r+tooth*3-.59f*check));
                     }
+                    int k=points.Count;
+                    Point(ring==0 ? p : Centre(y)+(p-Centre(p.y))*r,colour);
+                    if(j==0 || ring==0) continue;
+                    int l=k-around-2;
+                    Face(l,l+1,k);
+                    Face(l,k,k-1);
                 }
+            }
+            int core=points.Count;
+            Point(Centre(stage==0 ? Hinge-.31f : height),stage==0 ? bark : raw);
+            for(int j=core-around-1;j<core-1;j++) Face(j,j+1,core);
 
-                // The splintered shell steps down into the core. Individual
-                // ridges and radial checks continue across the broken end.
-                const int rings=7;
-                for(int ring=0;ring<rings;ring++)
+            if(classic==null)
+            {
+                Ring(line.Deck+.08f,.17f,.057f,iron);
+                for(int j=0;j<4;j++) Ring(line.Deck+.89f+j*.042f,.031f,.024f,hemp);
+            }
+            for(int section=0;section<stage;section++)
+            {
+                float y=Hinge+segment*section;
+                for(int j=0;j<8;j++)
                 {
-                    float r=1-ring/(float)rings;
-                    for(int j=0;j<=around;j++)
-                    {
-                        float a=2*Mathf.PI*(j%around)/around;
-                        Vector3 p=rim[j];
-                        float y=height;
-                        Color32 colour=raw;
-                        if(stage==0)
-                        {
-                            float check=Mathf.Pow(Mathf.Abs(Mathf.Cos(5*a+.7f*Mathf.Sin(3*a))),14);
-                            float tooth=.041f*Mathf.Sin(a*19)+.032f*Mathf.Sin(a*31);
-                            float bed=Hinge-.29f+.058f*Mathf.Sin(3*a)*r;
-                            y=Mathf.Lerp(bed,p.y,Mathf.Pow(r,3))+
-                                (tooth-.16f*check)*Mathf.Sin(r*Mathf.PI);
-                            colour=Color32.Lerp(dark,pale,Mathf.Clamp01(.46f+.56f*r+tooth*3-.59f*check));
-                        }
-                        int k=points.Count;
-                        Point(ring==0 ? p : Centre(y)+(p-Centre(p.y))*r,colour);
-                        if(j==0 || ring==0) continue;
-                        int l=k-around-2;
-                        Face(l,l+1,k);
-                        Face(l,k,k-1);
-                    }
+                    float a=j*step*3+.28f*section,b=a+.50f;
+                    float lo=y-.61f,hi=y+.65f+.12f*Mathf.Cos(j*4);
+                    var p=Surface(lo,a,.045f); var q=Surface(lo,b,.045f);
+                    var r=Surface(hi,b,.045f); var s=Surface(hi,a,.045f);
+                    Quad(p,q,r,s,bark,raw);
+                    Quad(Surface(lo,a),p,s,Surface(hi,a),dark,bark);
+                    Quad(q,Surface(lo,b),Surface(hi,b),r,dark,bark);
+                    Quad(s,r,Surface(hi,b),Surface(hi,a),raw,pale);
                 }
-                int core=points.Count;
-                Point(Centre(stage==0 ? Hinge-.31f : height),stage==0 ? bark : raw);
-                for(int j=core-around-1;j<core-1;j++) Face(j,j+1,core);
-
-                if(classic==null)
-                {
-                    Ring(line.Deck+.08f,.17f,.057f,iron);
-                    for(int j=0;j<4;j++) Ring(line.Deck+.89f+j*.042f,.031f,.024f,hemp);
-                }
-                for(int section=0;section<stage;section++)
-                {
-                    float y=Hinge+segment*section;
-                    for(int j=0;j<8;j++)
-                    {
-                        float a=j*step*3+.28f*section,b=a+.50f;
-                        float lo=y-.61f,hi=y+.65f+.12f*Mathf.Cos(j*4);
-                        var p=Surface(lo,a,.045f); var q=Surface(lo,b,.045f);
-                        var r=Surface(hi,b,.045f); var s=Surface(hi,a,.045f);
-                        Quad(p,q,r,s,bark,raw);
-                        Quad(Surface(lo,a),p,s,Surface(hi,a),dark,bark);
-                        Quad(q,Surface(lo,b),Surface(hi,b),r,dark,bark);
-                        Quad(s,r,Surface(hi,b),Surface(hi,a),raw,pale);
-                    }
-                    Ring(y-.47f,.095f,.06f,iron);
-                    Ring(y+.4f,.095f,.06f,iron);
-                    for(int j=0;j<5;j++) Ring(y-.1f+j*.043f,.032f,.066f,hemp);
-                }
+                Ring(y-.47f,.095f,.06f,iron);
+                Ring(y+.4f,.095f,.06f,iron);
+                for(int j=0;j<5;j++) Ring(y-.1f+j*.043f,.032f,.066f,hemp);
             }
             mesh.Clear();
             mesh.SetVertices(points);
@@ -360,15 +433,12 @@ namespace PirateGame.Shipwright
                 mesh.RecalculateNormals();
                 mesh.RecalculateTangents();
             }
-            if(hits<4)
-            {
-                rest=points.ToArray();
-                moved=new Vector3[rest.Length];
-            }
         }
 
         internal void Close()
         {
+            if(scars) Object.Destroy(scars.gameObject);
+            if(marks) Object.Destroy(marks);
             if(wood) Object.Destroy(wood.gameObject);
             if(mesh) Object.Destroy(mesh);
             if(split) Object.Destroy(split);

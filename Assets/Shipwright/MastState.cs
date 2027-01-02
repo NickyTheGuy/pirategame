@@ -13,16 +13,58 @@ namespace PirateGame.Shipwright
         internal readonly int Hits(int index) => Mathf.Min(4,Value(index));
         internal readonly int Stage(int index) => Mathf.Max(0,Value(index)-4);
         internal readonly bool Damaged => damage!=0;
-        internal readonly bool Matches(MastState other) => damage==other.damage;
+        // Four compact polar coordinates per mast, in the straight shaft's
+        // frame. Square-root height gives finer placement near the deck.
+        // 64 angular steps, 1024 heights over 64 m (tallest spar is 55.7 m).
+        struct Scars
+        {
+            ushort a,b,c,d;
+            internal void Set(int hit,ushort point)
+            {
+                if(hit==0) a=point;
+                else if(hit==1) b=point;
+                else if(hit==2) c=point;
+                else d=point;
+            }
+            internal readonly ushort Get(int hit) => hit switch { 0=>a,1=>b,2=>c,_=>d };
+            internal readonly bool Same(Scars other) => a==other.a && b==other.b && c==other.c && d==other.d;
+        }
+        Scars first,second,third;
+        readonly Scars Marks(int i) => i switch { 0=>first,1=>second,_=>third };
+        void Store(int i,Scars marks)
+        {
+            if(i==0) first=marks;
+            else if(i==1) second=marks;
+            else third=marks;
+        }
+
+        const float Turn=2*Mathf.PI/64, Rise=8f/1023;
+        internal readonly Vector2 Scar(int index,int hit)
+        {
+            int bits=Marks(index).Get(hit);
+            float rise=(bits>>6)*Rise;
+            return new Vector2((bits&63)*Turn,rise*rise);
+        }
+
+        internal readonly bool SameMast(MastState other,int index) =>
+            Value(index)==other.Value(index) && Marks(index).Same(other.Marks(index));
+        internal readonly bool Matches(MastState other) => damage==other.damage &&
+            first.Same(other.first) && second.Same(other.second) && third.Same(other.third);
         internal readonly bool Broken => (damage & 0x124)!=0;
         internal readonly float Lean(int index) => Hits(index) switch { 1=>3, 2=>6, 3=>9, _=>0 };
         internal readonly float Power(int index) => Hits(index)==4 ? 0 : 1-.2f*Hits(index);
         internal readonly float Height(int index,float top) => Hits(index)<4 ? top :
             Hinge+(top-Hinge)*Stage(index)/3;
 
-        internal bool Strike(int index)
+        internal bool Strike(int index,int slice,Vector3 contact)
         {
             if((uint)index>=3 || Hits(index)==4) return false;
+            var marks=Marks(index);
+            float angle=Mathf.Atan2(contact.x,contact.z-Z(slice,index,contact.y));
+            int azimuth=Mathf.RoundToInt(angle/Turn)&63;
+            int height=Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Max(0,contact.y))/Rise),0,1023);
+            marks.Set(Hits(index),(ushort)(height<<6 | azimuth));
+            Store(index,marks);
             damage+=(ushort)(1<<(3*index));
             return true;
         }
@@ -30,7 +72,11 @@ namespace PirateGame.Shipwright
         internal void Mend(int index)
         {
             if(Hits(index)==4 && Stage(index)<2) damage+=(ushort)(1<<(3*index));
-            else damage=(ushort)(damage & ~(7<<(3*index)));
+            else
+            {
+                damage=(ushort)(damage & ~(7<<(3*index)));
+                Store(index,default);
+            }
         }
 
         internal static float ClassicZ(int slice,int index,float y) => index==0

@@ -365,34 +365,6 @@ float3 WorkRig(float3 p, float4 tag, float2 uv, float layer)
     return linePos;
 }
 
-// Shade the split in the original grain so it follows a leaning mast.
-// The darker heart opens first, then longer torn fibres and a second fork.
-void MastSplit(inout half3 ink,float3 p)
-{
-    UNITY_BRANCH if(_MastDamage==0 || p.y<.8 || p.y>7 || abs(p.x)>.5) return;
-    [unroll] for(int i=0;i<3;i++)
-    {
-        float4 pole=_MastLines[i];
-        float2 d=p.xz-float2(0,pole.x+p.y*pole.y);
-        if(pole.w<=0 || dot(d,d)>pole.z*pole.z*1.16) continue;
-        float wear=saturate((pole.w-1)*.5);
-        float grain=dot(d,float2(43,61));
-        float y=p.y-_MastHinge[i];
-        if(abs(y)>2.2) continue;
-        float fibre=abs(sin(grain));
-        float jag=.10*sin(grain*.36)+.048*sin(grain*2.7);
-        float seam=abs(y+jag)-(.012+.055*pow(fibre,8))*(1+3.5*wear);
-        float fork=abs(y*.73-.39-jag)-.03*wear;
-        float edge=min(seam,fork+.24*(1-wear));
-        float tear=abs(frac(grain*.104+.036*sin(y*9))-.5);
-        float ripped=(1-smoothstep(.012,.044,tear))*(1-smoothstep(.13,.3+1.2*wear,abs(y)));
-        half3 oak=half3(.82,.46,.20)*(.62+.30*sin(4*grain));
-        ink=lerp(ink,oak,max(.81*ripped,1-smoothstep(.035,.12+.14*wear,edge)));
-        half3 torn=half3(.24,.089,.032)*(.87+.24*sin(8*grain+3*y));
-        ink=lerp(torn,ink,smoothstep(-.008,.025+.025*wear,edge));
-    }
-}
-
 float3 RigVertex(float3 rest,float4 tag,float2 uv,float layer)
 {
     int part=(int)round(tag.x*255);
