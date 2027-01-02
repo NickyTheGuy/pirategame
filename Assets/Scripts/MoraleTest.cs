@@ -46,7 +46,8 @@ namespace PirateGame
             while(Hands.Roster.Count<required) Verify(Hands.Hire(Hands.Offers[0]),"hire boarding party");
             Watch.Sync(Hands,Battery,Hull);
             var path=gangways.Paths[0];
-            crew[captain].Pose.Feet=paired ? path.Station(1,0) : path.Base(1)-Vector3.right*.89f;
+            crew[captain].Pose.Feet=paired ? path.Station(1,0) :
+                PatrolChoice>=WarshipPlan.FirstMerchant ? MerchantLookout() : path.Base(1)-Vector3.right*.89f;
             if(!solo) SendRoster();
         }
 
