@@ -602,6 +602,7 @@ namespace PirateGame
                     while(Sea.Time<began+3.6f) yield return null;
                     yield return new WaitForEndOfFrame();
                     SailPlaytest.Picture(this,view,"PG-Test-B4Down",new(32,13,22),new(0,3,0),42,null,slot);
+                    SailPlaytest.Picture(this,view,"PG-Test-B4Oak",new(-1.5f,5.9f,-9.7f),new(0,4.50f,-11.35f),42,null,slot);
                     SailPlaytest.Picture(this,view,"PG-Test-B4Stump",new(-4,6,-4),new(0,4.1f,-11.3f),38,null,slot);
                 }
                 TestWarshipFire(14);

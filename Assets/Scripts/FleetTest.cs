@@ -166,6 +166,8 @@ namespace PirateGame
             {
                 yield return new WaitForSeconds(.6f);
                 yield return new WaitForEndOfFrame();
+                FleetPhoto("PG-Test-Shoulder",Sea.ToWorld(new Vector3(-1.45f,2.26f,-2.55f)),
+                    Sea.ToWorld(new Vector3(0,1.78f,0)),38,1920);
                 FleetPhoto("PG-Test-Lean",Sea.ToWorld(new Vector3(-1,1.6f,-7)),
                     Sea.ToWorld(new Vector3(.6f,5,0)),71,1920);
             }
@@ -181,6 +183,10 @@ namespace PirateGame
             {
                 yield return new WaitForSeconds(3.6f);
                 yield return new WaitForEndOfFrame();
+                FleetPhoto("PG-Test-Heartwood",Sea.ToWorld(new Vector3(-.85f,3.23f,-1.55f)),
+                    Sea.ToWorld(new Vector3(0,2.02f,0)),44,1920);
+                FleetPhoto("PG-Test-Grain",Sea.ToWorld(new Vector3(-1.45f,2.26f,-2.55f)),
+                    Sea.ToWorld(new Vector3(0,1.78f,0)),38,1920);
                 FleetPhoto("PG-Test-Stump",Sea.ToWorld(new Vector3(-2,2.9f,-5)),
                     Sea.ToWorld(new Vector3(0,1.3f,0)),49,1920);
             }
@@ -250,6 +256,8 @@ namespace PirateGame
                     yield return new WaitForEndOfFrame();
                     FleetPhoto("PG-Test-Loss",new(-12,9,23),new(-38,7,0),41,1920);
                     pose=Range.Brigs[i].At(Sea.Time);
+                    FleetPhoto("PG-Test-Oak",pose.position+pose.rotation*new Vector3(-1.0f,3.4f,-2.6f),
+                        pose.position+pose.rotation*new Vector3(0,2.08f,-4.25f),42,1920);
                     FleetPhoto("PG-Test-BrigStump",pose.position+pose.rotation*new Vector3(-3.6f,3.8f,1.4f),
                         pose.position+pose.rotation*new Vector3(0,1.7f,-4.25f),39,1920);
                 }
