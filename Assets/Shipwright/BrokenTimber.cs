@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
         internal readonly float Low,High,Depth,Deck;
         internal readonly bool Rail,Patched,Repeated,Open;
         readonly float scale;
+        readonly int variation;
         internal bool Through=>!Patched && (Rail || Repeated || scale>1);
         internal bool Hole=>!Patched && (Rail || Open || Repeated);
 
@@ -20,6 +21,7 @@ namespace PirateGame.Shipwright
         {
             Point=new Vector3(hit.X,hit.Y,hit.Z);
             Seed=hit.Index;
+            variation=TimberVariation.Seed(Seed,Point);
             Patched=hit.Patched;
             Repeated=hit.Hits>1;
             Open=hit.Open;
@@ -78,6 +80,11 @@ namespace PirateGame.Shipwright
             float phase=Seed*1.91f;
             float a=1+.19f*Mathf.Sin(row*2.72f+phase)+.12f*Mathf.Sin(row*.66f-phase);
             float b=1+.23f*Mathf.Sin(row*2.38f-phase)+.09f*Mathf.Sin(row*.82f+phase);
+            if(!Through && !Patched)
+            {
+                a*=TimberVariation.Chip(variation,2*t-1,-1);
+                b*=TimberVariation.Chip(variation,2*t-1,1);
+            }
             return new Vector2(-span*a,span*b);
         }
 

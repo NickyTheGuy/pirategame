@@ -222,6 +222,7 @@ namespace PirateGame.Gunnery
                 state.Normal = cycle.Contact.Normal;
                 if (impact == GunCycle.Impact.Character) deck.HitSailor(cycle.Contact);
                 if (impact == GunCycle.Impact.Canvas) hull.Tear(cycle.Contact);
+                if (impact == GunCycle.Impact.Spar) hull.HitMast(cycle.Contact);
                 if (impact == GunCycle.Impact.Wood)
                 {
                     var p = cycle.Contact.Mark.Point;
@@ -233,7 +234,7 @@ namespace PirateGame.Gunnery
                         p.z=Mathf.Clamp(p.z,-10.5f,8.5f);
                     }
                     deck.HitHull((1UL<<63) + ++impactId,p,Strength,cycle.NormalPower,
-                        cycle.Contact.AboveSea,cycle.Contact.Mark.Normal);
+                        cycle.Contact.AboveSea,cycle.Contact.Mark.Normal,cycle.Contact.Time);
                 }
             }
 
@@ -246,7 +247,7 @@ namespace PirateGame.Gunnery
             int id=tier*2+1;
             ref var brig=ref range.Brigs[id];
             var player=new Vector2(now.Origin.x,now.Origin.z);
-            if (deck.Hull.Lost || brig.Boarded || !range.Engaged || !brig.Afloat(now.Time) ||
+            if (deck.Hull.Lost || brig.Boarded || !range.EngagedAt(id) || !brig.Afloat(now.Time) ||
                 Vector2.Distance(brig.Position,player)>PatrolPilot.Pursuit || !range.ClearShot(player,id,now.Time))
             {
                 next[id-1]=next[id]=-1;

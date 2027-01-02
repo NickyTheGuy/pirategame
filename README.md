@@ -1,6 +1,6 @@
 # Pirate Game
 
-Start aboard the T1 *Red Jackal* solo or with friends. Fire broadsides, patch leaks and switch to a larger ship to board enemies.
+Start aboard the T1 *Red Jackal* solo or with friends. Fire broadsides, [bring down masts](docs/mast-damage.md), patch leaks and switch to a larger ship to board enemies.
 
 **Building from source?** Clone with Git LFS enabled and activate Unity **6000.7.1f1 (Unity 6.7 LTS)** in Unity Hub. Run commands from the project folder.
 
@@ -19,7 +19,7 @@ After updates, run `./Tools/Mac.command build` in Terminal and reopen `Builds/Ma
 
 Use matching builds on a trusted local network. Replace `192.168.1.42` with the host’s local IPv4 address. Keep UDP port `7777` off the public internet.
 
-One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 57 builds.
+One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 60 builds.
 
 | Action | Command |
 | --- | --- |

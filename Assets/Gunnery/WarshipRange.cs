@@ -26,7 +26,7 @@ namespace PirateGame.Gunnery
             return other!=null && other.Possible(a,b);
         }
         readonly GameObject[] probes=new GameObject[PatrolBrig.Count];
-        readonly MeshCollider[,] warshipCloth=new MeshCollider[PatrolBrig.Count,4];
+        readonly MeshCollider[,] warshipCloth=new MeshCollider[PatrolBrig.Count,PatrolBrig.MaxSails];
         int waitingForHook=-1;
         bool deployed;
         internal int Orders(int slot,int generation)
@@ -58,7 +58,6 @@ namespace PirateGame.Gunnery
                 }
                 ChartGuns(WarshipPlan.Get(id));
                 Brigs[i].Commission(i,id);
-                for(int p=0;p<6;p++) Brigs[i].SetCloth(p,default);
                 Muster(i);
                 Sync(i);
             }
@@ -85,16 +84,49 @@ namespace PirateGame.Gunnery
             var plan=Brigs[i].Plan;
             // Original brigs have individually recut collision panels.
             return TimberTrace.Trace(geometry,TargetLayers(i),from,direction,distance,radius,
-                plan==null ? null : Timber(i),plan,timberSurface[i],out hit,plan==null ? null : this,i);
+                plan==null ? null : Timber(i),plan,timberSurface[i],out hit,this,i);
         }
 
         bool ICanvasGaps.OpenSheet(int i,Collider face,Vector3 p,float radius)
         {
             ref var ship=ref Brigs[i];
-            if(ship.Aft.Hits+ship.Fore.Hits==0 || !panels.TryGetValue(face,out int panel)) return false;
-            var sail=ship.Cloth(panel);
-            for(int k=0;k<sail.Hits;k++)
-                if(TornCanvas.Clear(p,TornCanvas.Point(sail.Wound(k)),TornCanvas.Naval,radius)) return true;
+            if(panels.TryGetValue(face,out int panel))
+            {
+                if(!ship.Supported(panel)) return true;
+                if(ship.Plan==null) return false;
+                var sail=ship.Cloth(panel);
+                for(int k=0;k<sail.Hits;k++)
+                    if(TornCanvas.Clear(p,TornCanvas.Point(sail.Wound(k)),TornCanvas.Naval,radius)) return true;
+                return false;
+            }
+            // One baked surface can carry multiple masts. Filter the actual
+            // ship's lost spars, never disable its sister's shared mesh.
+            if(ship.Masts.Broken && !hull.Contains(face))
+            {
+                int slice=FleetWater.Navy(ship);
+                if(ship.Plan==null)
+                {
+                    string part=face.name;
+                    if(!part.Contains("lower mast") && !part.Contains("yard, lifts") &&
+                        !part.Contains("gaff, boom")) return false;
+                    int side=part.StartsWith("Fore") ? 1 : part.StartsWith("Main") ? 0 : MastState.Nearest(slice,p);
+                    // The lower length stays on deck, including its shot surface.
+                    return ship.Masts.Hits(side)==4 && (!part.Contains("lower mast") || p.y>MastState.Hinge);
+                }
+                if(MastState.Bowsprit(slice,p)) return false;
+                // A mizzen or foremast can rise from a raised deck. Keep
+                // its stump solid while shots above it pass through.
+                if(p.y<=MastState.Hinge) return false;
+                int shaft=MastState.Shaft(slice,p);
+                if(shaft>=0) return ship.Masts.Hits(shaft)==4 && p.y>FleetSpars.On(slice)[shaft].Snap;
+                var station=p;
+                if(ship.ShipTier>=4)
+                {
+                    float yaw=ship.ShipTier switch {4=>.407f,5=>.417f,6=>.45f,7=>.49f,8=>.432f,_=>.5f};
+                    station.z+=p.x*Mathf.Tan(yaw);
+                }
+                if(ship.Masts.Hits(MastState.Nearest(slice,station))==4) return true;
+            }
             return false;
         }
 
@@ -192,7 +224,7 @@ namespace PirateGame.Gunnery
                 Object.Destroy(probes[i]);
                 probes[i]=null;
                 timberSurface[i]=null;
-                warshipCloth[i,1]=warshipCloth[i,3]=null;
+                for(int p=0;p<PatrolBrig.MaxSails;p++) warshipCloth[i,p]=null;
             }
             masks[i]?.Dispose();
             Ships[i]?.Dispose();
@@ -214,7 +246,7 @@ namespace PirateGame.Gunnery
             masks[i]=new ShotMask(m.Probes);
             var root=probes[i]=new GameObject(p.title+" firing surfaces"){layer=5+i/2};
             SceneManager.MoveGameObjectToScene(root,scene);
-            for(int k=0;k<4;k++)
+            for(int k=0;k<m.Probes.Length;k++)
             {
                 if(!m.Probes[k]) continue;
                 var surface=root.AddComponent<MeshCollider>();
@@ -222,7 +254,7 @@ namespace PirateGame.Gunnery
                 if(k==0) { hull.Add(surface); timberSurface[i]=surface; }
                 if(k>=2)
                 {
-                    int panel=k==3 ? 1 : 3;
+                    int panel=k-2;
                     panels.Add(surface,panel);
                     warshipCloth[i,panel]=surface;
                 }
@@ -477,7 +509,8 @@ namespace PirateGame.Gunnery
             var line=Lines[index];
             ref var ship=ref Brigs[index];
             if(Mathf.Abs(across)>2) line.Side=across<0 ? -1 : 1;
-            bool close=Engaged && delta.sqrMagnitude<32*32 && ship.Afloat(now);
+            bool engaged=EngagedAt(index);
+            bool close=engaged && delta.sqrMagnitude<32*32 && ship.Afloat(now);
             for(int j=0;j<crew.Length;j++)
             {
                 ref var h=ref crew[j];
@@ -505,7 +538,7 @@ namespace PirateGame.Gunnery
                 }
             }
             if(index%2==1 && watchBattery!=null && !ship.Boarded && ship.Afloat(now))
-                ServePorts(index,p,dt,Engaged && !mooredDrill);
+                ServePorts(index,p,dt,engaged && !mooredDrill);
         }
     }
 }

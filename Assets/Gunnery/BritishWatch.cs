@@ -204,7 +204,7 @@ namespace PirateGame.Gunnery
         {
             lastStrike[index]=null;
             paid[index]=false;
-            for(int p=0;p<5;p++) repairs[index,p]=default;
+            for(int p=0;p<PatrolBrig.MaxSails;p++) repairs[index,p]=default;
             int tier = index/2;
             Bind(index);
             Stores[index]=Inventory.Ship(Brigs[index].ShipTier);
@@ -334,11 +334,11 @@ namespace PirateGame.Gunnery
             var delta=ship.Position-brig.Position;
             var bow=PatrolBrig.Forward(brig.Heading);
             float across=bow.y*delta.x-bow.x*delta.y;
-            if(index%2==1 && Engaged && !brig.Boarded && battery!=null)
+            bool fighting=index%2==1 && EngagedAt(index) && !mooredDrill && battery!=null;
+            if(fighting && !brig.Boarded)
                 PickSide(index,ship,across,dt);
             if(brig.Plan!=null){SailWatch(index,brig.Plan,delta,across,ship.Seconds,dt);return;}
             bool afloat=brig.Afloat(ship.Seconds);
-            bool fighting=index%2==1 && Engaged && !mooredDrill && battery!=null;
             var line=Lines[index];
             if(fighting && Mathf.Abs(across)>=3) line.Side=across>0 ? 1 : -1;
             for(int i=0;i<watch.Length;i++)

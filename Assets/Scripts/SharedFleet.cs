@@ -205,6 +205,7 @@ namespace PirateGame
                         renderer.sharedMaterials=paints;
                     }
                     HangJackal(model,view.Finish);
+                    jackalRig=new ClassicMasts(Root,FleetWater.Player(1));
                     Planks=new PlankDamage(Root,view.Finish);
                     view.Stores.Install(Root,"P1",exhibit:false);
                 }
@@ -219,6 +220,7 @@ namespace PirateGame
             }
             public void Dispose()
             {
+                jackalRig?.Close();
                 Planks?.Close();
                 if(Spray) UnityEngine.Object.Destroy(Spray.gameObject);
                 if(panels!=null) foreach(var p in panels) UnityEngine.Object.Destroy(p.torn);
@@ -237,7 +239,11 @@ namespace PirateGame
 
         void BroadcastPosition(DeckSession viewer)
         {
-            using var w=new FastBufferWriter(1200,Allocator.Temp);
+            // Owner, tier and crew count take 16 bytes. Each sailor adds
+            // an id, position, yaw and held item. Reserve all four tears.
+            int bytes=16+FastBufferWriter.GetWriteSize<Sailing.State>()+25*crew.Count+
+                FastBufferWriter.GetWriteSize<MastState>()+target.Panels*(1+4*sizeof(uint));
+            using var w=new FastBufferWriter(bytes,Allocator.Temp);
             w.WriteValueSafe(owner);
             w.WriteValueSafe(PirateTier);
             w.WriteValueSafe(sailing.Ship);
@@ -251,7 +257,8 @@ namespace PirateGame
             WriteCanvas(w);
             // Nearby crews see the carried item, without receiving a bag or combat state.
             foreach(var pair in crew) w.WriteValueSafe(PresentedWeapon(pair.Key,pair.Value).Tool);
-            viewer.ToCrew(Nearby,w,NetworkDelivery.UnreliableSequenced);
+            viewer.ToCrew(Nearby,w,w.Length<=1200 ? NetworkDelivery.UnreliableSequenced :
+                NetworkDelivery.ReliableFragmentedSequenced);
             viewer.UpdateNeighbour(owner,PirateTier,Hull);
         }
 
@@ -335,6 +342,7 @@ namespace PirateGame
                         // GunEffects writes in the observer's deck space.
                         n.Spray.transform.SetParent(view.transform,false);
                     }
+                    n.Spray.WaterMasts=n.masts;
                     waves.Hull(false,new UnityEngine.Pose(frame.Origin,frame.Rotation),shape,ship.Speed,
                         ship.Foundering,Sea,viewer,n.Spray,water.Section(slice),n.Model?.Rig,ShipFittings.PirateCanvas.linear);
                 }

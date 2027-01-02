@@ -25,7 +25,7 @@ namespace PirateGame.Gunnery
             internal int Count;
             internal float Progress,Previous;
 
-            internal Plunge(HullWaterline shape,FleetWater.Profile section)
+            internal Plunge(HullWaterline shape,FleetWater.Profile section,MastState masts)
             {
                 Slice=section.Slice;
                 var plan=Slice<18 ? WarshipPlan.Get(Slice+(Slice<9?1:2)) : null;
@@ -60,8 +60,10 @@ namespace PirateGame.Gunnery
                     Add(new Vector3((i%2)*.11f*shape.Beam,Deck(z),z),Entry.Vent);
                 }
 
+                int mast=0;
                 foreach(var spar in FleetSpars.On(Slice))
                 {
+                    if(masts.Hits(mast++)==4) continue;
                     for(int i=0;i<5;i++)
                         Add(Vector3.Lerp(spar.Foot,spar.Head,.13f+i*.209f),Entry.Mast,
                             i==(spar.Yard.x>0 ? 3 : 2));
@@ -87,7 +89,7 @@ namespace PirateGame.Gunnery
             if(plunge!=null && (reset || plunge.Slice!=section.Slice || sinking<plunge.Progress-.05f)) plunge=null;
             if(plunge==null && sinking>=1) return;
             bool joining=plunge==null;
-            plunge??=new Plunge(shape,section);
+            plunge??=new Plunge(shape,section,WaterMasts);
             float now=sea.Time;
             float dt=now-plunge.Previous;
             plunge.Previous=now;

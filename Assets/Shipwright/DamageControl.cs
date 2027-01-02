@@ -13,6 +13,9 @@ namespace PirateGame.Shipwright
         internal int Linen => deck.ShipLinen;
         internal bool AimingAtHole => deck.AimedCut!=0;
         internal bool AtRigging => Canvas.NearMast(deck.LocalFeet);
+        internal int NearbyMast => Canvas.BrokenAt(Canvas.ReachableMasts(deck.LocalFeet));
+        internal bool AtBrokenMast => NearbyMast>=0;
+        internal bool CanMendHere => Canvas.SailAt(Canvas.ReachableMasts(deck.LocalFeet))>=0;
         internal bool HasTools => tools?.Active==true;
         internal int Nearby
         {
@@ -25,7 +28,7 @@ namespace PirateGame.Shipwright
 
         internal bool AtMast(Ray ray)
         {
-            if (!Canvas.Damaged || !Canvas.NearMast(deck.LocalFeet)) return false;
+            if (!AtRigging || !CanMendHere && !AtBrokenMast) return false;
             var aim=new Vector2(ray.direction.x,ray.direction.z);
             var origin=new Vector2(ray.origin.x,ray.origin.z);
             if(!deck.OnJackal)

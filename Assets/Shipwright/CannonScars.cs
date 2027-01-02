@@ -42,7 +42,8 @@ namespace PirateGame.Shipwright
                 var t=renderer.transform;
                 t.SetLocalPositionAndRotation(cut.point,cut.axes);
                 t.localScale=new Vector3(2*cut.Width+1.34f,2*cut.Height+.62f,.36f);
-                paint.SetVector("_Bore",new Vector4(cut.Width,cut.Height,cut.seed,0));
+                var grain=TimberVariation.Grain(cut.seed,cut.point);
+                paint.SetVector("_Bore",new Vector4(cut.Width,cut.Height,grain.x,grain.y));
                 renderer.SetPropertyBlock(paint);
                 renderer.enabled=true;
             }

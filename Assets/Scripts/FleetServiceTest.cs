@@ -177,6 +177,49 @@ namespace PirateGame
                 TestSheet(-1,false);
                 Verify(Mathf.Approximately(Outfit.Drive,baseline) && Chest.SupplyCount(Item.Linen)==linen-1,
                     "mend sail T"+n);
+                int poles=FleetSpars.On(FleetWater.Player(n)).Length;
+                for(int m=0;m<poles;m++)
+                {
+                    var target=Range.JackalHull;
+                    StrikeHomeMast(m);
+                    StrikeHomeMast(m);
+                    Verify(target.Masts.Hits(m)==2 && target.Drive>0 && target.Drive<baseline,"partly drawing T"+n);
+                    StrikeHomeMast(m);
+                    StrikeHomeMast(m);
+                    var stores=Inventory.Ship(0);
+                    int fallen=0;
+                    for(int p=0;p<target.Panels;p++)
+                    {
+                        bool lost=target.MastFor(p)==m;
+                        Verify(target.Health(p)==(lost ? 0 : 100),"loss limited to mast "+m+" T"+n);
+                        if(lost) fallen++;
+                    }
+                    Verify(fallen>0 && target.Masts.Hits(m)==4,"fallen mast T"+n);
+                    target.Repair(stores,true,7,7^(1<<m));
+                    Verify(target.Masts.Stage(m)==0,"cannot rebuild elsewhere");
+                    for(int stage=0;stage<3;stage++) target.Repair(stores,true,6,1<<m);
+                    Verify(!target.Masts.Damaged && stores.SupplyCount(Item.Planks)==14,"bare mast T"+n);
+                    target.Repair(stores,true,4,7^(1<<m));
+                    Verify(stores.SupplyCount(Item.Linen)==20,"cannot repair cloth elsewhere");
+                    for(int p=0;p<fallen;p++) target.Repair(stores,true,4,1<<m);
+                    Verify(!target.Damaged && Mathf.Approximately(target.Drive,baseline) &&
+                        stores.SupplyCount(Item.Linen)==20-fallen,"repaired T"+n);
+                }
+                // A single topsail on a large rig can draw less than the
+                // emergency crawl. Repairing it must never reduce speed.
+                var rig=Range.JackalHull;
+                for(int p=0;p<rig.Panels;p++)
+                    for(int hit=0;hit<4;hit++) rig.Tear(new PatrolRange.Contact {Panel=p});
+                float prior=rig.Drive;
+                Verify(prior==FleetFit.EmergencyDrive,"fitted crawl T"+n);
+                var linenStores=Inventory.Ship(0);
+                for(int p=0;p<rig.Panels;p++)
+                {
+                    rig.Repair(linenStores,true,4);
+                    Verify(rig.Drive>=prior && rig.Health(p)==100,"independent sail recovery T"+n+" panel "+p);
+                    prior=rig.Drive;
+                }
+                Verify(!rig.Damaged && Mathf.Approximately(prior,baseline),"all sails restored T"+n);
                 Debug.Log($"PG-Test T{n} {last+1} working stations, {Hands.Limit} berths, gun, sails, room, return fire, repair");
             }
 

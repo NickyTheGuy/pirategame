@@ -60,10 +60,11 @@ namespace PirateGame.Shipwright
         struct Edge
         {
             internal Vector3 front,back,lip;
+            internal float chip;
             internal bool present;
         }
 
-        static Edge Sample(BrokenTimber cut,Collider skin,float along,float height,int side,int row)
+        static Edge Sample(BrokenTimber cut,Collider skin,float along,float height,int side,int row,Vector2 grain)
         {
             var loc=cut.Point+cut.Along*along+Vector3.up*height;
             var face=cut.Face;
@@ -79,9 +80,13 @@ namespace PirateGame.Shipwright
                 inside=outside-face*depth;
             }
             var fibre=cut.Along*side;
-            float tooth=.019f+.021f*Mathf.Abs(Mathf.Cos(row*1.93f+cut.Seed));
+            float hand=side<0 ? grain.x : grain.y;
+            float chip=.5f+.32f*Mathf.Cos(row*(1.48f+hand)+13*hand)
+                +.18f*Mathf.Sin(4.63f*row+8*grain.y);
+            float tooth=.018f+.022f*chip;
             return new Edge{front=outside+face*.012f+fibre*.016f,
-                lip=outside-face*.026f-fibre*tooth,back=inside-face*.007f+fibre*.014f,present=true};
+                lip=outside-face*(.018f+.018f*chip)-fibre*tooth,
+                back=inside-face*.007f+fibre*.014f,chip=chip,present=true};
         }
 
         internal void Draw(List<BrokenTimber> cuts,Collider skin)
@@ -90,6 +95,7 @@ namespace PirateGame.Shipwright
             foreach(var cut in cuts)
             {
                 if(!cut.Through) continue;
+                var grain=TimberVariation.Grain(cut.Seed,cut.Point);
                 for(int side=-1;side<=1;side+=2)
                 {
                     var last=default(Edge);
@@ -97,7 +103,7 @@ namespace PirateGame.Shipwright
                     {
                         var rim=cut.Rim(j);
                         float y=Mathf.Lerp(cut.Low,cut.High,j/(float)BrokenTimber.Rows);
-                        var edge=Sample(cut,skin,side==1 ? rim.y : rim.x,y,side,j);
+                        var edge=Sample(cut,skin,side==1 ? rim.y : rim.x,y,side,j,grain);
                         if(edge.present)
                         {
                             foreach(var other in cuts)
@@ -108,14 +114,17 @@ namespace PirateGame.Shipwright
                         }
                         if(last.present && edge.present && Mathf.Abs(Vector3.Dot(last.front-edge.front,cut.Face))<.32f)
                         {
-                            var tip=(j+cut.Seed)%3==0 ? Ivory : Amber;
+                            var tip=Color32.Lerp(Amber,Ivory,edge.chip*edge.chip);
                             Strip(last.front,edge.front,last.lip,edge.lip,tip,Amber);
                             Strip(last.lip,edge.lip,last.back,edge.back,Bark,Shade);
-                            if((j+cut.Seed+side)%3==0)
+                            // Only the proudest fibres peel away from the bevel.
+                            if(edge.chip>.56f && edge.chip>last.chip)
                             {
-                                float length=(cut.Rail ? .096f : .036f)*(1+.74f*Mathf.Sin(j+cut.Seed));
+                                float curl=Mathf.Sin(j*2.34f+grain.x*13+grain.y*side*5);
+                                float length=(cut.Rail ? .096f : .036f)*(1+.74f*curl);
                                 var a=(last.lip+edge.lip)*.5f;
-                                Thorn(a,a-cut.Along*(side*length)+cut.Face*.067f+Vector3.up*(.029f*side),
+                                var tipOffset=cut.Face*(.04f+.027f*edge.chip)+Vector3.up*(.029f*curl);
+                                Thorn(a,a-cut.Along*(side*length)+tipOffset,
                                     Vector3.up*(cut.Rail ? .027f : .011f),cut.Face*.022f);
                             }
                         }

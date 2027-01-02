@@ -16,12 +16,81 @@ namespace PirateGame.Shipwright
 
         internal void Dispose() => fps?.Dispose();
 
-        void Supply(float x,float y,bool wood,int count)
+        Texture2D Icon(bool wood) => wood ? (planks ??= ItemArt.Icon(Item.Planks)) :
+            (linen ??= ItemArt.Icon(Item.Linen));
+
+        static readonly Color Short = new Color32(255,157,116,255);
+
+        void Supply(float x,float y,bool wood,int count,int need=0)
         {
-            var icon=wood ? (planks ??= ItemArt.Icon(Item.Planks)) : (linen ??= ItemArt.Icon(Item.Linen));
             Block(x,y,78,38,Ink);
-            GUI.DrawTexture(new Rect(x+4,y+1,36,36),icon);
-            Label(x+39,y+7,36,count.ToString(),count>0 ? Paper : new Color32(255,157,116,255),16,true);
+            GUI.DrawTexture(new Rect(x+4,y+1,36,36),Icon(wood));
+            Label(x+39,y+7,36,need>0 ? count+"/"+need : count.ToString(),
+                count<Mathf.Max(1,need) ? Short : Paper,16,true);
+        }
+
+        // Per repair or per completed stage. A low stock shows what is
+        // actually available, including the last plank in a two-plank job.
+        void Cost(float x,float y,bool wood,int count,int need)
+        {
+            bool enough=count>=need;
+            GUI.DrawTexture(new Rect(x,y,24,24),Icon(wood));
+            Label(x+24,y,36,enough ? "×"+need : count+"/"+need,
+                wood ? (enough ? Paper : Short) : (enough ? Ink : Copper),14,true);
+        }
+
+        // Group the actual panels by their supporting spar. Panel order in
+        // a fitted hull follows the rig file and can alternate between masts.
+        void Rigging(DamageControl control,float right,float top,bool inspect,int nearby)
+        {
+            var sails=control.Canvas;
+            float x=right-254, y=top;
+            if(inspect)
+            {
+                int count=FleetSpars.On(sails.Slice).Length;
+                bool jackal=sails.Slice==FleetWater.Player(1);
+                for(int mast=count-1;mast>=0;mast--)
+                {
+                    int hits=sails.Masts.Hits(mast);
+                    bool down=hits==4;
+                    int steps=down ? 3 : 4;
+                    int filled=down ? sails.Masts.Stage(mast) : 4-hits;
+                    string name=count==1 ? "MAST" : mast==count-1 ? "FOREMAST" :
+                        mast==count-2 ? "MAINMAST" : "MIZZEN";
+                    Block(x,y,254,36,Ink);
+                    if(mast==nearby) Block(x,y,4,36,Brass);
+                    Label(x+11,y,95,name,Paper,14);
+                    Label(x+105,y,80,down ? "DOWN  "+filled+"/3" : filled*25+"%",
+                        down || hits==3 ? Short : Paper,13,true);
+                    if(hits>0) Cost(x+188,y+6,true,control.Planks,sails.PlankCost(mast));
+                    float step=174f/steps;
+                    for(int j=0;j<steps;j++)
+                        Block(x+11+j*step,y+25,step-3,5,j<filled ? (down ? Brass : Paper) : Teal);
+                    y+=36;
+                    int number=0;
+                    for(int panel=0;panel<sails.Panels;panel++)
+                    {
+                        if(sails.MastFor(panel)!=mast) continue;
+                        bool fitted=sails.Fitted(panel);
+                        int hp=sails.Health(panel);
+                        string title=jackal ? (panel==0 ? "Main" : "Jib") : "Sail "+(++number);
+                        Block(x,y,254,25,Paper);
+                        Label(x+11,y,62,title,Ink,14);
+                        Bar(x+72,y+9,62,hp*.01f,hp<50 ? Copper : hp<100 ? Brass : Teal);
+                        Label(x+136,y,48,fitted ? hp+"%" : "—",fitted && hp<50 ? Copper : Ink,13,true);
+                        if(fitted && hits==0 && hp<100) Cost(x+188,y,false,control.Linen,1);
+                        y+=25;
+                    }
+                    y+=3;
+                }
+            }
+            // Progress belongs to the whole crew, even away from the worker.
+            if(sails.Progress>0)
+            {
+                Block(x,y,254,32,Ink);
+                Label(x+11,y+4,76,"RIGGING",Paper,13);
+                Bar(x+86,y+13,157,sails.Progress,Brass);
+            }
         }
 
         static void Block(float x, float y, float w, float h, Color color)
@@ -50,8 +119,12 @@ namespace PirateGame.Shipwright
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
             bool shipDamage = control.Hull.Leaks != 0 || control.Hull.Water != 0;
-            bool shortLinen = !locked && control.Canvas.Damaged && control.AtRigging && control.Linen==0;
-            if (!showFps && !inspect && !shortLinen && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
+            var sails=control.Canvas;
+            int mast=locked || !sails.Masts.Damaged ? -1 : control.NearbyMast;
+            int need=mast<0 ? 0 : sails.PlankCost(mast);
+            bool shortBrace = need>0 && control.Planks<need;
+            bool shortLinen = !locked && mast<0 && control.Linen==0 && control.CanMendHere;
+            if (!showFps && !inspect && !shortBrace && !shortLinen && health.HP==CharacterHealth.Maximum && sails.Progress==0 && !shipDamage && !control.Hull.Lost) return;
             text ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
             var matrix = GUI.matrix;
             var tint = GUI.color;
@@ -61,7 +134,6 @@ namespace PirateGame.Shipwright
             float mid = Screen.width / (2*scale);
             float belowSilver=showSilver ? SilverReadout.Clearance : 0;
             var hull = control.Hull;
-            var sails=control.Canvas;
             if (!hull.Lost && (inspect || health.HP < CharacterHealth.Maximum))
             {
                 float y=Screen.height/scale-73;
@@ -70,19 +142,7 @@ namespace PirateGame.Shipwright
                 Bar(34,y+31,142,(float)health.HP/CharacterHealth.Maximum,health.HP<50 ? Copper : Teal);
             }
             if (!hull.Lost && (inspect || sails.Progress>0))
-            {
-                float x=Screen.width/scale-272;
-                Block(x,18+belowSilver,254,sails.Progress>0 ? 63 : 48,Paper);
-                for (int i=0;i<2;i++)
-                {
-                    int hp=sails.Health(i);
-                    float left=x+14+i*120;
-                    string condition=sails.Fitted(i) ? hp+"%" : "—";
-                    Label(left,21+belowSilver,112,(i==0 ? "MAIN   " : "JIB   ")+condition,Ink,14);
-                    Bar(left,48+belowSilver,104,hp/100f,hp<50 ? Copper : Teal);
-                }
-                if (sails.Progress>0) Bar(x+14,65+belowSilver,224,sails.Progress,Brass);
-            }
+                Rigging(control,Screen.width/scale-18,18+belowSilver,inspect,mast);
             if (hull.Lost)
             {
                 float top = Screen.height/scale-171;
@@ -143,7 +203,9 @@ namespace PirateGame.Shipwright
                         fpsTop = 150;
                     }
                 }
-                if (!inspect && shortLinen) Supply(Screen.width/scale-96,18+belowSilver,false,0);
+                if (!inspect && (shortBrace || shortLinen))
+                    Supply(Screen.width/scale-96,18+belowSilver+(sails.Progress>0 ? 35 : 0),
+                        shortBrace,shortBrace ? control.Planks : control.Linen,shortBrace ? need : 1);
             }
             GUI.matrix = matrix;
             if (showFps)

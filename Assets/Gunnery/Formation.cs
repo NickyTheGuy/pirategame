@@ -16,7 +16,7 @@ namespace PirateGame.Gunnery
         {
             ref var ship=ref Brigs[index];
             ship.Boarded=false;
-            if(!Moored(index) && ship.Afloat(ship.SampleTime)) formation.Rejoin(ship);
+            if(!Moored(index) && !ship.Dismasted && ship.Afloat(ship.SampleTime)) formation.Rejoin(ship);
         }
 
         // Store the track by distance, so reducing sail or stopping never closes
@@ -40,6 +40,7 @@ namespace PirateGame.Gunnery
             int head;
             float fraction;
             PatrolBrig guide;
+            readonly Vector2[] offset=new Vector2[PatrolBrig.Count];
 
             public void Reset()
             {
@@ -53,6 +54,7 @@ namespace PirateGame.Gunnery
                 head=0;
                 fraction=0;
                 guide=lead;
+                System.Array.Clear(offset,0,offset.Length);
                 var forward=PatrolBrig.Forward(lead.Heading);
                 for (int i=0;i<trail.Length;i++)
                     trail[i]=new Knot(lead) { Position=lead.Position-forward*(i*Interval), Curvature=0 };
@@ -91,13 +93,54 @@ namespace PirateGame.Gunnery
                 if(lag==0) guide=ship;
             }
 
+            // Keep the recorded wake moving when a ship drops out. Each
+            // follower eases out of its station to clear the stopped hull,
+            // then returns to the same gap. Never bend the next ship's wake.
+            void PassDisabled(PatrolBrig[] fleet,int slot,float dt,Vector2 player)
+            {
+                ref var mover=ref fleet[slot];
+                float heading=mover.Heading;
+                Place(ref mover);
+                var forward=PatrolBrig.Forward(mover.Heading);
+                var right=new Vector2(forward.y,-forward.x);
+                var station=mover.Position;
+                var shift=Vector2.zero;
+                for(int j=1;j<fleet.Length;j+=2)
+                {
+                    ref var stopped=ref fleet[j];
+                    if(!stopped.Dismasted || !stopped.Visible(guide.SampleTime)) continue;
+                    var delta=station-stopped.Position;
+                    if(delta.sqrMagnitude>Gap*Gap) continue;
+                    float across=Vector2.Dot(delta,right);
+                    float side=Vector2.Dot(delta+offset[slot],right);
+                    if(stopped.Boarded && Mathf.Abs(side)<1)
+                        side=Vector2.Dot(stopped.Position-player,right);
+                    float beam=(mover.Plan?.beam ?? 9)+(stopped.Plan?.beam ?? 9);
+                    float margin=(beam*.5f+5)*Mathf.SmoothStep(1,0,Mathf.InverseLerp(16,Gap,delta.magnitude));
+                    shift+=right*(Mathf.Sign(side)*Mathf.Max(0,margin-Mathf.Abs(across)));
+                }
+                if(offset[slot]==Vector2.zero && shift==Vector2.zero) return;
+                var travel=forward*(mover.Speed*dt);
+                var change=Vector2.ClampMagnitude(shift-offset[slot],travel.magnitude*.65f);
+                mover.Position+=offset[slot]+change;
+                var course=travel+change;
+                float angle=Mathf.Atan2(course.x,course.y)*Mathf.Rad2Deg;
+                mover.Heading=Mathf.MoveTowardsAngle(heading,angle,12*dt);
+                mover.TurnRate=Mathf.DeltaAngle(heading,mover.Heading)/dt;
+                forward=PatrolBrig.Forward(mover.Heading);
+                for(int j=1;j<fleet.Length;j+=2)
+                    if(fleet[j].Dismasted)
+                        Slide(ref mover.Position,forward,Sections(mover),fleet[j],guide.SampleTime);
+                offset[slot]=mover.Position-station;
+            }
+
             public void Advance(PatrolRange range,PatrolPilot pilot,Sailing.State ship,bool alarm,float dt)
             {
                 var fleet=range.Brigs;
                 // The column keeps its station spacing when a member is grappled.
                 // Other ships retain their own guns and rifle orders.
                 for(int i=1;i<fleet.Length;i+=2)
-                    if(fleet[i].Boarded)
+                    if(fleet[i].Boarded && !fleet[i].Dismasted)
                     {
                         for(int j=1;j<fleet.Length;j+=2)
                         {
@@ -106,13 +149,24 @@ namespace PirateGame.Gunnery
                         }
                         return;
                     }
-                if (fleet[1].Afloat(ship.Seconds)) guide=fleet[1];
+                if (fleet[1].Afloat(ship.Seconds) && !fleet[1].Dismasted && offset[1]==Vector2.zero)
+                    guide=fleet[1];
                 var before=guide;
                 float pace=1, handling=1;
                 bool seen=false,alive=false;
                 for (int i=1; i<fleet.Length; i+=2)
                 {
-                    if (!fleet[i].Afloat(ship.Seconds)) continue;
+                    ref var member=ref fleet[i];
+                    if(!member.Afloat(ship.Seconds) || member.Dismasted)
+                    {
+                        offset[i]=Vector2.zero;
+                        if(member.Afloat(ship.Seconds))
+                        {
+                            member.Speed=member.TurnRate=0;
+                            member.SampleTime=ship.Seconds;
+                        }
+                        continue;
+                    }
                     alive=true;
                     // Water reduces both speed and helm authority. Sail loss
                     // compounds the speed penalty on the same hull.
@@ -141,7 +195,8 @@ namespace PirateGame.Gunnery
                     };
                 }
                 for (int i=1;i<fleet.Length;i+=2)
-                    if (fleet[i].Afloat(ship.Seconds)) Place(ref fleet[i]);
+                    if (fleet[i].Afloat(ship.Seconds) && !fleet[i].Dismasted)
+                        PassDisabled(fleet,i,dt,ship.Position);
             }
         }
     }

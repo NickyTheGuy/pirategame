@@ -90,7 +90,8 @@ namespace PirateGame
         DamageControl damage;
         internal int AimedCut => damage ? damage.Target(new Ray(eyes.transform.position,eyes.transform.forward)) : 0;
         bool AimedMast => damage && damage.AtMast(new Ray(eyes.transform.position,eyes.transform.forward));
-        internal bool FocusedRepair => AimedMast && ShipLinen>0 || AimedCut!=0 && ShipPlanks>0;
+        internal bool FocusedRepair => AimedMast && (damage.AtBrokenMast ? ShipPlanks>=damage.Canvas.PlankCost(damage.NearbyMast) :
+            damage.CanMendHere && ShipLinen>0) || AimedCut!=0 && ShipPlanks>0;
         // Only totals travel to sailors out of reach of the sea chest.
         ushort remotePlanks, remoteLinen;
         internal int ShipPlanks => solo || network.IsServer ? Chest.SupplyCount(Item.Planks) : remotePlanks;
@@ -591,11 +592,12 @@ namespace PirateGame
         static bool HasFlag(string name) => System.Array.IndexOf(System.Environment.GetCommandLineArgs(),name) >= 0;
 
         // Only authoritative hit resolution can supply the point, strength and voyage-unique impact ID.
-        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0, float aboveSea = 0, Vector3 normal = default)
+        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0,
+            float aboveSea = 0, Vector3 normal = default, float? impactTime = null)
         {
             if (!solo && !(network.IsServer && network.IsListening)) return false;
             if (!Hull.Hit(impactId,localPoint.x,localPoint.z,strength,localPoint.y,normalPower,aboveSea,
-                normal.x,normal.y,normal.z)) return false;
+                normal.x,normal.y,normal.z,impactTime)) return false;
             if (Hull.Lost) EndStations();
             return true;
         }
@@ -873,7 +875,7 @@ namespace PirateGame
             if (Hull.Lost) return;
             StepMeleeCrew(dt);
             if(Range.Practice!=null) StepPractice(dt);
-            bool mending=false;
+            int mending=0;
             foreach (var entry in crew)
             {
                 var sailor = entry.Value;
@@ -934,7 +936,7 @@ namespace PirateGame
                     }
                     if((input.Buttons & HullDamage.Drill)!=0) Drill(pose.Feet);
                     sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
-                    mending |= Range.JackalHull.NearMast(pose.Feet) && (input.Buttons & HullDamage.Repair)!=0;
+                    if((input.Buttons & HullDamage.Repair)!=0) mending |= Range.JackalHull.ReachableMasts(pose.Feet);
                     Hull.Work(Chest,entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,input.Buttons,dt,input.RepairTarget);
                     continue;
                 }
@@ -948,11 +950,11 @@ namespace PirateGame
                 if (!BetweenDecks(sailor.Pose.Feet) && (input.Buttons & HullDamage.Drill) != 0)
                     Drill(pose.Feet);
                 sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
-                mending |= JackalTarget.Near(pose.Feet) && (input.Buttons & HullDamage.Repair)!=0;
+                if((input.Buttons & HullDamage.Repair)!=0 && JackalTarget.Near(pose.Feet)) mending |= 1;
                 Hull.Work(Chest,entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,
                     BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt,input.RepairTarget);
             }
-            Range.JackalHull.Repair(Chest,mending,dt);
+            Range.JackalHull.Repair(Chest,mending!=0,dt,mending);
             if(Hands.Roster.Count>0 && crew.Count>0)
             {
                 if(fight.Bridged)
@@ -1016,7 +1018,7 @@ namespace PirateGame
             if(TimingBoarding) sailorBytes+=sizeof(uint);
             using var packet = new FastBufferWriter(128 + FastBufferWriter.GetWriteSize<Vector3>() + FastBufferWriter.GetWriteSize<Boarding>() +
                 FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
-                2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>(), Allocator.Temp);
+                Range.JackalHull.Panels * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + FastBufferWriter.GetWriteSize<MastState>(), Allocator.Temp);
             packet.WriteValueSafe(deckRevision);
             packet.WriteValueSafe(sailing.Ship);
             packet.WriteValueSafe(SeaWind.Current.Snapshot);
@@ -1041,11 +1043,8 @@ namespace PirateGame
                     (pair.Value.Input.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))!=0));
                 packet.WriteValueSafe(pair.Value.Bag.Stowed(drawn));
             }
-            packet.WriteValueSafe(Range.JackalHull.State(0));
-            packet.WriteValueSafe(Range.JackalHull.State(1));
-            if(!OnJackal)
-                for(int i=0;i<2;i++)
-                    for(int j=0;j<Outfit.Damage[i].Hits;j++) packet.WriteValueSafe(Outfit.Tears[i,j]);
+            for(int i=0;i<Range.JackalHull.Panels;i++) packet.WriteValueSafe(Range.JackalHull.State(i));
+            packet.WriteValueSafe(Range.JackalHull.Masts);
             packet.WriteValueSafe(Range.JackalHull.Progress);
             packet.WriteValueSafe(Range.JackalHull.BrokenStores);
             packet.WriteValueSafe(Hull.Water);
@@ -1086,7 +1085,7 @@ namespace PirateGame
             {
                 int i=(first+k)%PatrolBrig.Count;
                 var line=Range.Watch[i];
-                int header=12+FastBufferWriter.GetWriteSize<PatrolBrig>();
+                int header=12+Range.Brigs[i].SnapshotBytes;
                 int size=FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
                 int capacity=(1200-header)/size;
                 bool distant=(!fight.Active || i!=first) &&
@@ -1097,7 +1096,7 @@ namespace PirateGame
                     int n=Mathf.Min(capacity,line.Length-start);
                     using var ship=new FastBufferWriter(header+n*size,Allocator.Temp);
                     ship.WriteValueSafe(i);
-                    ship.WriteValueSafe(Range.Brigs[i]);
+                    Range.Brigs[i].WriteSnapshot(ship);
                     ship.WriteValueSafe(start);
                     ship.WriteValueSafe(n);
                     for(int j=start;j<start+n;j++) ship.WriteValueSafe(line[j]);
@@ -1124,7 +1123,8 @@ namespace PirateGame
             reader.ReadValueSafe(out int i);
             if ((uint)i>=PatrolBrig.Count) return;
             int previous=Range.Brigs[i].Code,life=Range.Brigs[i].Generation;
-            reader.ReadValueSafe(out Range.Brigs[i]);
+            if(!PatrolBrig.ReadSnapshot(reader,out var sample)) return;
+            Range.Brigs[i]=sample;
             if(Range.Brigs[i].Code!=previous || life!=Range.Brigs[i].Generation) Range.Muster(i);
             reader.ReadValueSafe(out int start);
             reader.ReadValueSafe(out int n);
@@ -1196,14 +1196,13 @@ namespace PirateGame
                 reader.ReadValueSafe(out sailor.Look);
                 reader.ReadValueSafe(out sailor.Strap);
             }
-            for (int i=0;i<2;i++)
+            for(int i=0;i<Range.JackalHull.Panels;i++)
             {
                 reader.ReadValueSafe(out PatrolBrig.Sail sail);
                 Range.JackalHull.Sync(i,sail);
             }
-            if(!OnJackal)
-                for(int i=0;i<2;i++)
-                    for(int j=0;j<Outfit.Damage[i].Hits;j++) reader.ReadValueSafe(out Outfit.Tears[i,j]);
+            reader.ReadValueSafe(out MastState masts);
+            Range.JackalHull.Masts=masts;
             reader.ReadValueSafe(out Range.JackalHull.Progress);
             reader.ReadValueSafe(out uint brokenStores);
             Range.JackalHull.BrokenStores=brokenStores;

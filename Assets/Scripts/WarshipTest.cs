@@ -305,18 +305,29 @@ namespace PirateGame
         // and pistol clearance on the first tear, then restore the cloth.
         void TestSheet(int slot,bool fore)
         {
+            for(int panel=0;panel<Range.JackalHull.Panels;panel++)
+                if(Outfit.Plan.Group(panel)==(fore ? 1 : 0) && Range.JackalHull.Fitted(panel))
+                {
+                    TestSheet(slot,panel);
+                    return;
+                }
+            Verify(false,"fitted sheet");
+        }
+
+        void TestSheet(int slot,int panel)
+        {
             bool own=slot<0;
-            int group=fore ? 1 : 0;
-            int panel=own ? group : fore ? 1 : 3;
-            var model=own ? (view ? view.FittedModel : simulationHull).Probes : Range.Ships[slot].Probes;
-            var mesh=model[2+group];
+            var face=own ? Range.JackalHull.Panel(panel).Item1 : null;
+            var mesh=own ? face.sharedMesh : Range.Ships[slot].Probes[2+panel];
             var vertices=mesh.vertices;
+            if(own)
+                for(int i=0;i<vertices.Length;i++) vertices[i]=face.transform.TransformPoint(vertices[i]);
             var triangles=mesh.triangles;
             var frame=AuthorityFrame;
             float now=frame.Time;
             var pose=own ? default : Range.Brigs[slot].At(now);
             string label=(own ? "P"+PirateTier : Range.Brigs[slot].Plan.key)+" sail "+panel;
-            for(int i=0;i<triangles.Length;i+=51)
+            for(int i=0;i<triangles.Length;i+=15)
             {
                 var a=vertices[triangles[i]];
                 var b=vertices[triangles[i+1]];
@@ -365,8 +376,14 @@ namespace PirateGame
                 else
                 {
                     for(int n=1;n<4;n++) Range.Apply(contact);
-                    Verify(Range.Brigs[slot].Cloth(panel).Health==0 && !Hit(out _),"no invisible "+label);
+                    var ship=Range.Brigs[slot];
+                    Verify(ship.Cloth(panel).Health==0 && !Hit(out _),"no invisible "+label);
+                    Verify(!Range.SailsDown(slot) && Mathf.Approximately(ship.SpeedScale,1-1f/ship.SailCount),
+                        "lost only "+label);
+                    for(int p=0;p<ship.SailCount;p++)
+                        if(p!=panel) Verify(ship.Cloth(p).Health==100,"independent "+label+" and "+p);
                     Range.MendSails(slot,now+185,4);
+                    Verify(Range.Brigs[slot].Cloth(panel).Health==100,"mended "+label);
                 }
                 Verify(Hit(out _) && !Open(),"restored "+label);
                 return;
@@ -374,7 +391,7 @@ namespace PirateGame
             Verify(false,"find "+label);
         }
 
-        void TestWarshipFire(int code)
+        void TestWarshipFire(int code,bool dismasted=false)
         {
             int slot=PatrolRange.Berth(code);
             var ship=new Sailing();
@@ -387,6 +404,14 @@ namespace PirateGame
             brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2));
             brig.Heading=0;
             Range.LineUp();
+            if(dismasted)
+            {
+                for(int j=0;j<3;j++)
+                {
+                    for(int hit=0;hit<4;hit++) StrikeEnemyMast(slot,j);
+                }
+                Verify(Range.SailsDown(slot) && !Range.Engaged && Range.EngagedAt(slot),"independent defence");
+            }
             int shots=0;
             for(int i=0;i<450 && shots==0;i++)
             {
@@ -397,7 +422,19 @@ namespace PirateGame
                 for(int g=PatrolBattery.Start(slot/2);g<PatrolBattery.Start(slot/2+1);g++) shots+=(int)Enemy.Guns[g].Shot;
             }
             Verify(shots>0,"live broadside "+code);
-            Debug.Log("PG-Test live broadside "+Range.Brigs[slot].Plan.key);
+            Debug.Log("PG-Test live broadside "+Range.Brigs[slot].Plan.key+(dismasted ? " without masts" : ""));
+        }
+
+        static void CheckRigPacket(PatrolBrig ship)
+        {
+            using var writer=new Unity.Netcode.FastBufferWriter(ship.SnapshotBytes,Unity.Collections.Allocator.Temp);
+            ship.WriteSnapshot(writer);
+            using var reader=new Unity.Netcode.FastBufferReader(writer,Unity.Collections.Allocator.Temp);
+            Verify(PatrolBrig.ReadSnapshot(reader,out var copy) && writer.Length==ship.SnapshotBytes &&
+                reader.Position==writer.Length && copy.Code==ship.Code && copy.Masts.Matches(ship.Masts) &&
+                copy.Position==ship.Position,"fleet snapshot "+ship.Code);
+            for(int i=0;i<ship.SailCount;i++)
+                Verify(copy.Cloth(i).Matches(ship.Cloth(i)),"fleet snapshot sail "+i);
         }
 
         IEnumerator WarshipTest()
@@ -426,7 +463,7 @@ namespace PirateGame
                 {
                     yield return new WaitForEndOfFrame();
                     if(!fight.Bridged || fight.Ship!=1 || Range.Brigs[1].Code!=12) continue;
-                    Verify(Range.SailsDown(1) && Range.Brigs[1].Fore.Hits==0,"replicated S2 with main down");
+                    Verify(Range.SailsDown(1) && Range.Brigs[1].SailCount==4,"replicated S2 with all sails down");
                     for(int j=0;j<Range.Watch[1].Length;j++)
                     {
                         var h=Range.Watch[1][j];
@@ -447,19 +484,21 @@ namespace PirateGame
                     int id=10*f+tier,slot=PatrolRange.Berth(id);
                     Range.Deploy(id,true);
                     CheckCommission(slot);
+                    CheckRigPacket(Range.Brigs[slot]);
                     CheckPlunge(slot);
                     CheckGunMotion(slot);
                     TestTimber(slot);
                     CheckBroadsidePreview(slot);
                     int sails=0;
-                    for(int p=0;p<6;p++) if(Range.WorkingSail(slot,p)) sails++;
-                    Verify(sails==(tier>3 ? 2 : f==0 ? 4 : 1),"working sail count "+id);
-                    if(Range.Brigs[slot].Plan!=null)
+                    for(int p=0;p<Range.Brigs[slot].SailCount;p++) if(Range.WorkingSail(slot,p)) sails++;
+                    if(Range.Brigs[slot].Plan==null) Verify(sails==4,"classic sail count "+id);
+                    else
                     {
-                        TestSheet(slot,false);
-                        if(sails>1) TestSheet(slot,true);
+                        Verify(sails==Range.Ships[slot].Probes.Length-2 && sails>=2,"working sail count "+id);
+                        for(int p=0;p<sails;p++) TestSheet(slot,p);
                     }
                     StrikeSails(slot);
+                    CheckRigPacket(Range.Brigs[slot]);
                     bool allowed=Boarding.Find(sailing.Ship,Range,out var test);
                     Verify(allowed==(tier<=2) && (!allowed || test.Ship==slot),"Jackal tier limit "+id);
                     if(!allowed)
@@ -531,10 +570,45 @@ namespace PirateGame
                                 p+new Vector3(4,1.1f,-.87f),p,33,null,slot);
                         }
                     }
+                    int poles=FleetSpars.On(FleetWater.Navy(Range.Brigs[slot])).Length;
+                    for(int j=0;j<poles;j++)
+                    {
+                        for(int hit=0;hit<4;hit++) StrikeEnemyMast(slot,j);
+                        Verify(Range.Brigs[slot].SpeedScale==0,"no drive from torn sails "+id);
+                    }
+                }
+                // Photograph a fresh rig with its sails still set. Keep this
+                // wait out of the wave-sensitive waterline checks above.
+                if(view)
+                {
+                    Range.Reset();
+                    Range.Deploy(4,true);
+                    // Clear the Jackal's rig from the far side of the frame.
+                    Range.Brigs[1].Position+=Vector2.up*71;
+                    Range.LineUp();
+                    int slot=PatrolRange.Berth(4);
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    for(int j=0;j<3;j++)
+                    {
+                        for(int hit=0;hit<4;hit++) StrikeEnemyMast(slot,j);
+                        Verify(Range.SailsDown(slot)==(j==2),"independent B4 masts");
+                    }
+                    yield return new WaitForEndOfFrame();
+                    float began=Sea.Time;
+                    while(Sea.Time<began+1.12f) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    SailPlaytest.Picture(this,view,"PG-Test-B4Snap",new(-4,6,-4),new(0,4.4f,-11.3f),38,null,slot);
+                    while(Sea.Time<began+3.6f) yield return null;
+                    yield return new WaitForEndOfFrame();
+                    SailPlaytest.Picture(this,view,"PG-Test-B4Down",new(32,13,22),new(0,3,0),42,null,slot);
+                    SailPlaytest.Picture(this,view,"PG-Test-B4Oak",new(-1.5f,5.9f,-9.7f),new(0,4.50f,-11.35f),42,null,slot);
+                    SailPlaytest.Picture(this,view,"PG-Test-B4Stump",new(-4,6,-4),new(0,4.1f,-11.3f),38,null,slot);
                 }
                 TestWarshipFire(14);
                 TestWarshipFire(7);
                 TestWarshipFire(19);
+                TestWarshipFire(14,true);
                 Debug.Log("PG-Test warships passed on both fleets T1–9");
             }
             Application.Quit();

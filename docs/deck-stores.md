@@ -24,7 +24,7 @@ The director asked for protection from pistols and muskets and for cannonballs t
 
 The first live cannonball through a fitting destroys it. The ball can clear another fitting and still hit a sailor or the hull at full speed. Aiming previews leave everything in place. Splinters and cloth scraps fade and the space opens to movement and gunfire. The damage stays with each hull through ship changes. A new voyage or a replacement patrol starts intact. The exhibition fleet stays intact.
 
-Run PG-Test with `-solo -coverTest` for six directions on each solid, both firearms, the enemy sight line, a shot through two casks, ship changes and a fresh voyage. Gameplay captures go to Builds. For the shared check run `-server -batchmode -nographics -bind 127.0.0.1 -coverTest` and two players with `-connect 127.0.0.1 -sprintTest -coverTest`. Both players hold against the gear until the server fires. Both should walk through and see the same broken patrol cask. Use matching voyage builds (protocol 57).
+Run PG-Test with `-solo -coverTest` for six directions on each solid, both firearms, the enemy sight line, a shot through two casks, ship changes and a fresh voyage. Gameplay captures go to Builds. For the shared check run `-server -batchmode -nographics -bind 127.0.0.1 -coverTest` and two players with `-connect 127.0.0.1 -sprintTest -coverTest`. Both players hold against the gear until the server fires. Both should walk through and see the same broken patrol cask. Use matching voyage builds (protocol 60).
 
 ## Reference and art
 

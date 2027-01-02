@@ -69,7 +69,7 @@ namespace PirateGame.Gunnery
         // Authority only. The resulting cloth already travels with the hull.
         const float RepairDelaySeconds=180;
         struct SailRepair { internal float ReadyAt, Work; }
-        readonly SailRepair[,] repairs=new SailRepair[PatrolBrig.Count,5];
+        readonly SailRepair[,] repairs=new SailRepair[PatrolBrig.Count,PatrolBrig.MaxSails];
         readonly HashSet<Collider> hull = new();
         readonly List<Mesh> solids = new();
         readonly Dictionary<Collider,int> panels = new();
@@ -289,14 +289,21 @@ namespace PirateGame.Gunnery
         {
             if(Brigs[index].Plan!=null)
             {
-                for(int p=1;p<=3;p+=2)
-                    if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0;
+                ref var ship=ref Brigs[index];
+                for(int p=0;p<ship.SailCount;p++)
+                {
+                    var sheet=warshipCloth[index,p];
+                    if(!sheet) continue;
+                    bool live=ship.Supported(p) && ship.Cloth(p).Health>0;
+                    if(sheet.enabled!=live) sheet.enabled=live;
+                }
                 return;
             }
             planks[index].Sync(Brigs[index],Timber(index));
             for (int panel = 0; panel < 6; panel++)
             {
                 if (Canvas(panel,index)==null) continue;
+                sails[index,panel].enabled=Brigs[index].Supported(panel);
                 var state = Brigs[index].Cloth(panel);
                 if (!history[index,panel].Matches(state)) Recut(index, panel, state);
             }
@@ -304,6 +311,8 @@ namespace PirateGame.Gunnery
 
         PatrolPilot pilot;
         internal bool Engaged => pilot.Engaged;
+        // A disabled ship can still defend itself after the column sails on.
+        internal bool EngagedAt(int slot) => Engaged || !Moored(slot) && Brigs[slot].Dismasted;
         internal bool Inspecting {get;private set;}
         bool underFire;
 
@@ -383,7 +392,8 @@ namespace PirateGame.Gunnery
             return true;
         }
 
-        internal void Apply(Contact hit, float normalPower = 0, int strength=PatrolBattery.Strength)
+        internal void Apply(Contact hit, float normalPower = 0, int strength=PatrolBattery.Strength,
+            float? impactTime=null)
         {
             ref var brig = ref Brigs[hit.Index];
             if (hit.Index%2 == 1 && brig.Afloat(hit.Time)) underFire = true;
@@ -395,6 +405,18 @@ namespace PirateGame.Gunnery
                     sailor.Health.CannonHit(hit.Travel);
                     if(sailor.Health.Dead) LeaveStation(ref sailor);
                 }
+                return;
+            }
+            if(hit.Kind==GunCycle.Impact.Spar && brig.Afloat(hit.Time))
+            {
+                int slice=FleetWater.Navy(brig);
+                int mast=MastState.Shaft(slice,hit.Mark.Point);
+                if(mast<0 || !brig.Masts.Strike(mast,slice,hit.Mark.Point)) return;
+                Hear(hit.Index,hit.Mark.Point,hit.Mark.Point,CrewReaction.Sound.Splinters);
+                if(brig.Masts.Hits(mast)<4) return;
+                for(int p=0;p<brig.SailCount;p++)
+                    if(!brig.Supported(p)) repairs[hit.Index,p]=default;
+                Sync(hit.Index);
                 return;
             }
             if (hit.Kind == GunCycle.Impact.Wood)
@@ -409,7 +431,7 @@ namespace PirateGame.Gunnery
                 int section = HullDamage.Zone(point.x,point.z*19/length);
                 var n = hit.Mark.Normal;
                 if(damage.Strike(++impactId,section,point.x,point.z,strength,
-                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z))
+                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z,impactTime))
                     lastStrike[hit.Index]=JackalHull.Deck;
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
@@ -439,17 +461,18 @@ namespace PirateGame.Gunnery
         }
 
         // Count the installed cannon targets, even when their colliders are
-        // disabled. Spanish T1–T3 only have main canvas. Panel 5 is stowed.
-        internal bool WorkingSail(int index,int panel) => panel<5 && (Brigs[index].Plan==null
-            ? Canvas(panel,index)!=null : panel is 1 or 3 && warshipCloth[index,panel]!=null);
+        // disabled. Only the classic brigs reserve panel 5 for a stowed sail.
+        internal bool WorkingSail(int index,int panel) => Brigs[index].Plan==null
+            ? panel<5 && Canvas(panel,index)!=null
+            : panel<Brigs[index].SailCount && warshipCloth[index,panel]!=null;
 
         internal bool SailsDown(int index)
         {
             bool fitted=false;
-            for(int p=0;p<5;p++)
+            for(int p=0;p<Brigs[index].SailCount;p++)
             {
                 if(!WorkingSail(index,p)) continue;
-                if(Brigs[index].Cloth(p).Health>0) return false;
+                if(Brigs[index].Supported(p) && Brigs[index].Cloth(p).Health>0) return false;
                 fitted=true;
             }
             return fitted;
@@ -459,7 +482,7 @@ namespace PirateGame.Gunnery
         {
             ref var ship=ref Brigs[index];
             var sail=ship.Cloth(panel);
-            if(!ship.Afloat(time) || sail.Health==0) return;
+            if(!ship.Afloat(time) || !ship.Supported(panel) || sail.Health==0) return;
             if(ship.Plan!=null && point==0)
                 point=TornCanvas.Pack(new Vector3(0,uv.x*127.5f-12,uv.y*127.5f-64));
             if(point==0) sail.Tear(panel,uv);
@@ -477,7 +500,7 @@ namespace PirateGame.Gunnery
             ref var ship=ref Brigs[index];
             if(ship.Boarded || !ship.Afloat(now)) return;
             int next=-1;
-            for(int p=0;p<5;p++)
+            for(int p=0;p<ship.SailCount;p++)
             {
                 float ready=repairs[index,p].ReadyAt;
                 if(ready>0 && ready<now && (next<0 || ready<repairs[index,next].ReadyAt)) next=p;
@@ -532,13 +555,13 @@ namespace PirateGame.Gunnery
             return rows;
         }
 
-        static void Slide(ref Vector2 position,Vector2 forward,Vector2[] sections,in PatrolBrig obstacle,float time)
+        static void Slide(ref Vector2 position,Vector2 forward,System.ReadOnlySpan<Vector2> sections,in PatrolBrig obstacle,float time)
         {
             if(time>=obstacle.FounderedAt+3) return;
             Slide(ref position,forward,sections,obstacle.Position,obstacle.Heading,Sections(obstacle));
         }
 
-        static void Slide(ref Vector2 position,Vector2 forward,Vector2[] sections,Vector2 at,float heading,
+        static void Slide(ref Vector2 position,Vector2 forward,System.ReadOnlySpan<Vector2> sections,Vector2 at,float heading,
             System.ReadOnlySpan<Vector2> otherHull)
         {
             if((position-at).sqrMagnitude>66*66) return;
@@ -626,6 +649,7 @@ namespace PirateGame.Gunnery
         internal struct Contact
         {
             internal int Index, Panel;
+            internal int Mast; // one-based, zero for other spars
             internal ulong Sailor;
             internal Vector3 Travel;
             internal bool Blade;

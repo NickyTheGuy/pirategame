@@ -23,15 +23,18 @@ namespace PirateGame.Gunnery
 
         bool ICanvasGaps.OpenSheet(int slot,Collider face,Vector3 p,float radius)
         {
+            if(face==jackalMast && Masts.Broken)
+                return p.y>Masts.Height(0,FleetSpars.On(Slice)[0].Head.y);
             if(Outfit==null || hoist<0 || face.gameObject.layer!=Cloth) return false;
             foreach(var panel in fittedCloth)
             {
                 if(panel.cloth!=face) continue;
-                int group=panel.group, count=Outfit.Damage[group].Hits;
+                var sheet=Outfit.Damage[panel.index];
+                int count=sheet.Hits;
                 if(count==0) return false;
                 Vector3 at=panel.reef.Rest(face.transform.InverseTransformPoint(p));
                 for(int i=0;i<count;i++)
-                    if(TornCanvas.Clear(at,Outfit.Tears[group,i],TornCanvas.Pirate,radius/panel.reef.Scale(hoist))) return true;
+                    if(TornCanvas.Clear(at,TornCanvas.Point(sheet.Wound(i)),TornCanvas.Pirate,radius/panel.reef.Scale(hoist))) return true;
                 break;
             }
             return false;
@@ -55,7 +58,7 @@ namespace PirateGame.Gunnery
         internal PatrolBrig.Sail State(int i) => Outfit?.Damage[i] ?? damage[i];
         GameObject jackal, fitted;
         internal Collider Skin {get;private set;}
-        readonly List<(MeshCollider cloth,int group,SailReef reef)> fittedCloth=new();
+        readonly List<(MeshCollider cloth,int index,SailReef reef)> fittedCloth=new();
         internal int Panels=>Outfit==null ? sails.Length : fittedCloth.Count;
         internal (MeshCollider,SailReef) Panel(int i)=>Outfit==null
             ? (sails[i],reefs[i]) : (fittedCloth[i].cloth,fittedCloth[i].reef);
@@ -68,6 +71,58 @@ namespace PirateGame.Gunnery
         }
         internal FleetFit Outfit { get; private set; }
         uint jackalStores;
+        MastState jackalMasts;
+        internal MastState Masts
+        {
+            get => Outfit?.Masts ?? jackalMasts;
+            set
+            {
+                if(Masts.Matches(value)) return;
+                if(Outfit==null) jackalMasts=value;
+                else Outfit.Masts=value;
+                AlignRig();
+            }
+        }
+        readonly List<(Transform part,Pose rest)> spars=new();
+        Collider jackalMast;
+        void AlignRig()
+        {
+            var state=Masts;
+            void Set(Transform part,Vector3 origin,Quaternion rotation,int index)
+            {
+                var turn=Quaternion.AngleAxis(state.Lean(index),Vector3.back);
+                var hinge=Vector3.up*MastState.Hinge;
+                part.SetPositionAndRotation(hinge+turn*(origin-hinge),turn*rotation);
+            }
+            if(Outfit==null)
+            {
+                foreach(var (part,rest) in spars)
+                {
+                    var face=part.GetComponent<Collider>();
+                    face.enabled=!state.Broken || face==jackalMast;
+                    Set(part,rest.position,rest.rotation,0);
+                }
+                foreach(var sail in sails) sail.enabled=!state.Broken;
+                for(int i=0;i<folds.Length;i++) Set(folds[i],reefs[i].Anchor,reefs[i].Rotation,0);
+            }
+            else foreach(var (cloth,index,reef) in fittedCloth)
+            {
+                cloth.enabled=Health(index)>0;
+                Set(cloth.transform,reef.Anchor,reef.Rotation,MastFor(index));
+            }
+            Physics.SyncTransforms();
+        }
+        internal int Slice => FleetWater.Player(Outfit?.Hull.tier ?? 1);
+        internal void HitMast(PatrolRange.Contact hit)
+        {
+            if(hit.Kind!=GunCycle.Impact.Spar || Deck!=null && Deck.Hull.Lost) return;
+            int index=hit.Mast-1;
+            if(index<0) return;
+            var state=Masts;
+            if(!state.Strike(index,Slice,hit.Mark.Point)) return;
+            Masts=state;
+            if(job==index+1 || job<0 && MastFor(-job-1)==index) Progress=0;
+        }
         internal uint BrokenStores
         {
             get => Outfit?.BrokenStores ?? jackalStores;
@@ -78,7 +133,8 @@ namespace PirateGame.Gunnery
             }
         }
         internal StorePlan Stores => StorePlan.Pirate(Outfit?.Hull.tier ?? 1);
-        internal bool Fitted(int i) => Outfit==null ? folds[i].gameObject.activeSelf : Outfit.Sail(i)!=Part.Empty;
+        internal bool Fitted(int i) => Outfit==null ? folds[i].gameObject.activeSelf : Outfit.Sail(Outfit.Plan.Group(i))!=Part.Empty;
+        internal int MastFor(int i) => Outfit?.Plan.Mast(i) ?? 0;
 
         internal void Change(FleetFit fit,DockModel model)
         {
@@ -91,6 +147,7 @@ namespace PirateGame.Gunnery
             }
             Skin=null;
             Outfit=fit;
+            job=0;
             Progress=0;
             jackal.SetActive(fit==null);
             if(fit!=null)
@@ -107,7 +164,7 @@ namespace PirateGame.Gunnery
                 }
                 Skin=Surface(model.Probes[0],Planks);
                 Surface(model.Probes[1],Fittings);
-                // Split the two damage groups at the original panel boundaries.
+                // Split the two fitting groups at the original panel boundaries.
                 // Transform the colliders instead of cooking them every frame.
                 for(int i=0;i<2;i++)
                 {
@@ -115,8 +172,9 @@ namespace PirateGame.Gunnery
                     var points=source.vertices;
                     var indices=source.triangles;
                     int start=0;
-                    foreach(var panel in model.Rig.Sails)
+                    for(int index=0;index<model.Rig.Sails.Count;index++)
                     {
+                        var panel=model.Rig.Sails[index];
                         if(panel.group!=i) continue;
                         var cloth=new Mesh {name=source.name+" sail "+start,indexFormat=source.indexFormat};
                         int lo=int.MaxValue,hi=0;
@@ -134,50 +192,113 @@ namespace PirateGame.Gunnery
                         cloth.SetTriangles(indices,start,panel.indices,0);
                         var collider=Surface(cloth,Cloth);
                         collider.transform.SetLocalPositionAndRotation(panel.reef.Anchor,panel.reef.Rotation);
-                        fittedCloth.Add((collider,i,panel.reef));
+                        fittedCloth.Add((collider,index,panel.reef));
                         start+=panel.indices;
                     }
                     if(start!=indices.Length) throw new System.InvalidOperationException("Sail bindings");
                 }
-                UpdateCanvas();
+                fittedCloth.Sort((a,b)=>a.index.CompareTo(b.index));
+                if(Panels!=fit.Plan.Count) throw new System.InvalidOperationException("Sail plan");
             }
-            Physics.SyncTransforms();
+            AlignRig();
         }
         internal void UpdateCanvas()
         {
-            foreach(var p in fittedCloth) p.cloth.enabled=Health(p.group)>0;
+            foreach(var p in fittedCloth) p.cloth.enabled=Health(p.index)>0;
         }
-        internal bool NearMast(Vector3 p)
+        internal int ReachableMasts(Vector3 p)
         {
-            if(Outfit==null) return Near(p);
-            foreach(float z in Outfit.Hull.masts)
-                if((new Vector2(p.x,p.z-z)).sqrMagnitude<6.25f && p.y>=0) return true;
-            return false;
+            if(Outfit==null) return Near(p) ? 1 : 0;
+            if(p.y<0) return 0;
+            int mask=0;
+            var lines=FleetSpars.On(Slice);
+            for(int i=0;i<lines.Length;i++)
+            {
+                float dz=p.z-lines[i].Foot.z;
+                if(p.x*p.x+dz*dz<6.25f) mask|=1<<i;
+            }
+            return mask;
         }
-        internal int Health(int i) => Fitted(i) ? State(i).Health : 0;
-        internal float Drive => Outfit?.Drive ?? .005f*(Health(0)+Health(1));
+
+        internal bool NearMast(Vector3 p) => ReachableMasts(p)!=0;
+        internal int Health(int i) => Fitted(i) && Masts.Hits(MastFor(i))<4 ? State(i).Health : 0;
+        internal float Drive
+        {
+            get
+            {
+                if(Outfit!=null) return Outfit.Drive;
+                float speed=.005f*(Health(0)+Health(1))*Masts.Power(0);
+                return Fitted(0) || Fitted(1) ? Mathf.Max(FleetFit.EmergencyDrive,speed) : 0;
+            }
+        }
         internal float Progress;
-        internal bool Damaged => Health(0)+Health(1)<100*Installed;
-        int Installed => (Fitted(0) ? 1:0)+(Fitted(1) ? 1:0);
+        internal bool CanvasDamage
+        {
+            get
+            {
+                for(int i=0;i<Panels;i++) if(Fitted(i) && Health(i)<100) return true;
+                return false;
+            }
+        }
+        internal bool Damaged => Masts.Damaged || CanvasDamage;
         internal static bool Near(Vector3 p) => Mathf.Abs(p.y)<.03f && p.sqrMagnitude<2.5f*2.5f;
 
-        internal const float RepairSeconds=4;
-        internal void Repair(Inventory stores,bool working,float dt)
+        internal int BrokenAt(int reachable)
         {
-            if (!working || !Damaged || stores.SupplyCount(Item.Linen)==0) { Progress=0; return; }
-            Progress+=dt/RepairSeconds;
-            if (Progress<1) return;
-            for (int i=0;i<2;i++)
-                if (Fitted(i) && State(i).Hits>0)
-                {
-                    if (stores.SpendSupply(Item.Linen))
-                {
-                    if(Outfit==null) Sync(i,default);
-                    else { Outfit.Damage[i]=default; UpdateCanvas(); }
-                }
-                    break;
-                }
+            for(int i=0;i<3;i++)
+                if((reachable & (1<<i))!=0 && Masts.Hits(i)>0) return i;
+            return -1;
+        }
+
+        internal int SailAt(int reachable)
+        {
+            for(int i=0;i<Panels;i++)
+            {
+                int mast=MastFor(i);
+                if((reachable & (1<<mast))!=0 && Masts.Hits(mast)==0 && Fitted(i) && State(i).Hits>0) return i;
+            }
+            return -1;
+        }
+
+        // A dropped sail has no health or collision. Keep its old tear pattern
+        // on the falling model until the crew fits the first new section.
+        void Strip(int mast)
+        {
+            for(int i=0;i<Panels;i++)
+            {
+                if(MastFor(i)!=mast) continue;
+                var sail=State(i);
+                while(sail.Hits<4)
+                    if(Outfit==null) sail.Tear(i==0 ? 3 : 0,new Vector2(.5f,.5f));
+                    else sail.Tear(TornCanvas.Pack(fittedCloth[i].reef.Anchor));
+                Sync(i,sail);
+            }
+        }
+
+        internal const float RepairSeconds=4, RebuildSeconds=6;
+        internal int PlankCost(int mast) => Masts.Hits(mast)==4 ? 2 : 1;
+        int job;
+        // One shared action per tick. Only a completed stage spends supplies.
+        internal void Repair(Inventory stores,bool working,float dt,int reachable=7)
+        {
+            if(!working) { Progress=0; return; }
+            int mast=BrokenAt(reachable);
+            int panel=mast<0 ? SailAt(reachable) : -1;
+            int next=mast>=0 ? mast+1 : -panel-1;
+            var part=mast>=0 ? Item.Planks : Item.Linen;
+            int cost=mast>=0 ? PlankCost(mast) : 1;
+            if(next!=job) Progress=0;
+            job=next;
+            if(job==0 || stores.SupplyCount(part)<cost) { Progress=0; return; }
+            Progress+=dt/(cost==2 ? RebuildSeconds : RepairSeconds);
+            if(Progress<.999999f) return;
             Progress=0;
+            for(int i=0;i<cost;i++) stores.SpendSupply(part);
+            if(mast<0) { Sync(panel,default); return; }
+            var state=Masts;
+            if(cost==2 && state.Stage(mast)==0) Strip(mast);
+            state.Mend(mast);
+            Masts=state;
         }
 
         internal void Sync(int i,PatrolBrig.Sail state)
@@ -203,7 +324,6 @@ namespace PirateGame.Gunnery
             var p=hit.Mark.Point;
             if(Outfit!=null)
             {
-                Outfit.Tears[i,Outfit.Damage[i].Hits]=p;
                 Outfit.Damage[i].Tear(TornCanvas.Pack(p));
                 UpdateCanvas();
                 return;
@@ -221,9 +341,11 @@ namespace PirateGame.Gunnery
 
         internal void Reset()
         {
+            job=0;
             Progress=0;
             if(Outfit!=null) Change(null,null);
             jackalStores=0;
+            Masts=default;
             Fit(new Refit());
             Sync(0,default);
             Sync(1,default);
@@ -268,7 +390,11 @@ namespace PirateGame.Gunnery
                     name.Contains("barrel") && !name.EndsWith("barrel pitch") || name.Contains("stair"))
                     part.gameObject.layer=Fittings;
                 else continue;
-                part.gameObject.AddComponent<MeshCollider>().sharedMesh = part.sharedMesh;
+                var face=part.gameObject.AddComponent<MeshCollider>();
+                face.sharedMesh=part.sharedMesh;
+                if(name=="Mast") jackalMast=face;
+                if(name is "Mast" or "Boom" or "Gaff")
+                    spars.Add((part.transform,new Pose(part.transform.position,part.transform.rotation)));
             }
         }
 
@@ -312,6 +438,89 @@ namespace PirateGame.Gunnery
             BrokenStores=Cover.Smash(Stores,BrokenStores,Local(At(start),a),Local(At(end),b));
         }
 
+        // The fitted ships have deck-height cover meshes. Check their
+        // visible masts independently, without adding any physics layers.
+        // The two turned sections overlap by .886 m at each trestletree.
+        int SweepMasts(Vector3 a,Vector3 b,ref RaycastHit hit,bool found,out Vector3 rest)
+        {
+            rest=default;
+            var state=Masts;
+            float right=state.Damaged ? 8 : .5f;
+            if(Outfit==null || a.y<.25f && b.y<.25f ||
+                a.x>right && b.x>right || a.x<-.5f && b.x<-.5f) return 0;
+            float distance=(b-a).magnitude;
+            float first=found ? hit.distance/distance : 1;
+            int struck=0;
+            RaycastHit closest=default;
+            Vector3 original=default;
+            var lines=FleetSpars.On(Slice);
+            for(int i=0;i<lines.Length;i++)
+            {
+                var mast=lines[i];
+                var wood=mast.Head-mast.Foot;
+                var hinge=mast.Foot+wood*(MastState.Hinge/wood.y);
+                var turn=Quaternion.AngleAxis(state.Lean(i),Vector3.back);
+                var inverse=Quaternion.Inverse(turn);
+                bool tilted=state.Hits(i)>0;
+                float length=wood.magnitude;
+                var axis=wood/length;
+                float join=mast.Join/axis.y;
+                float foot=mast.Radius;
+                float split=MastState.Hinge/axis.y;
+                float widthAtSplit=Mathf.Lerp(foot,foot*.707f,split/join);
+                if(state.Hits(i)==4)
+                {
+                    Taper(0,state.Height(i,mast.Head.y)/axis.y,foot,widthAtSplit,true);
+                    continue;
+                }
+                if(tilted) Taper(0,split,foot,widthAtSplit,true);
+                Taper(tilted ? split : 0,join,tilted ? widthAtSplit : foot,foot*.707f);
+                Taper(join-.886f/axis.y,length,foot*.73f,.077f);
+
+                void Taper(float lo,float hi,float lower,float upper,bool fixedFoot=false)
+                {
+                    bool rotated=tilted && !fixedFoot;
+                    var origin=rotated ? hinge+inverse*(a-hinge) : a;
+                    var motion=rotated ? inverse*(b-a) : b-a;
+                    float rise=Vector3.Dot(axis,motion);
+                    float h=Vector3.Dot(origin-mast.Foot,axis);
+                    var begin=origin-mast.Foot-h*axis;
+                    var delta=motion-rise*axis;
+                    if(Mathf.Max(h,h+rise)<lo || Mathf.Min(h,h+rise)>hi)return;
+                    // Solve |begin + t delta| = radius(h + t rise) + ball.
+                    float slope=(upper-lower)/(hi-lo);
+                    float r=lower+(h-lo)*slope+PatrolRange.Radius;
+                    float rate=rise*slope;
+                    float cc=begin.sqrMagnitude-r*r;
+                    float bb=Vector3.Dot(begin,delta)-r*rate;
+                    float aa=delta.sqrMagnitude-rate*rate;
+                    float disc=bb*bb-aa*cc;
+                    if(cc<=0 || disc<0)return;
+                    float divide=Mathf.Sqrt(disc)-bb;
+                    if(divide<=0 || cc>divide*first)return;
+                    float t=cc/divide;
+                    float along=h+rise*t;
+                    if(along<lo || along>hi)return;
+                    var radial=(begin+t*delta).normalized;
+                    float width=r+t*rate-PatrolRange.Radius;
+                    var p=mast.Foot+along*axis+width*radial;
+                    if(p.y<.25f)return;
+                    first=t;
+                    struck=i+1;
+                    var normal=(radial-slope*axis).normalized;
+                    // Preserve the surface contact before rotating the upper
+                    // spar. A low shot on the fixed foot already hits at rest.
+                    original=p;
+                    closest.point=fixedFoot ? p : hinge+turn*(p-hinge);
+                    closest.normal=fixedFoot ? normal : turn*normal;
+                    closest.distance=t*distance;
+                }
+            }
+            if(struck!=0) hit=closest;
+            rest=original;
+            return struck;
+        }
+
         public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)
         {
             contact = default;
@@ -321,6 +530,8 @@ namespace PirateGame.Gunnery
             if (length < .00001f) return false;
             bool found=TimberTrace.Trace(geometry,(1<<Planks)|(1<<Cloth)|(1<<Spars),from,
                 delta/length,length,PatrolRange.Radius,Deck?.Hull,null,null,out var hit,this);
+            int mast=SweepMasts(from,from+delta,ref hit,found,out var rest);
+            found |= mast!=0;
             var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity);
             CheckCrew?.Invoke(ref shot);
             if (shot.Found)
@@ -332,19 +543,29 @@ namespace PirateGame.Gunnery
             if (!found) return false;
             float time = Mathf.Lerp(start,end,hit.distance/length);
             var pose = At(time);
-            int layer = hit.collider.gameObject.layer;
+            int layer = mast>0 ? Spars : hit.collider.gameObject.layer;
             contact = new PatrolRange.Contact {
+                Mast = mast>0 ? mast : hit.collider==jackalMast ? 1 : 0,
                 Panel = hit.collider==sails[1] ? 1 : 0,
                 Kind = layer == Planks ? GunCycle.Impact.Wood :
                     layer == Cloth ? GunCycle.Impact.Canvas : GunCycle.Impact.Spar,
                 Mark = new PatrolBrig.Mark { Point=hit.point, Normal=hit.normal },
                 Time=time, Point=pose.position+pose.rotation*hit.point, Normal=pose.rotation*hit.normal
             };
-            if(layer==Cloth && Outfit!=null)
+            if(mast>0) contact.Mark.Point=rest;
+            else if(hit.collider==jackalMast)
+            {
+                // The Jackal uses a single rigid collider, including its heel.
+                // Undo exactly the rotation applied by AlignRig on both ends.
+                var hinge=Vector3.up*MastState.Hinge;
+                var inverse=Quaternion.AngleAxis(Masts.Lean(0),Vector3.forward);
+                contact.Mark.Point=hinge+inverse*(hit.point-hinge);
+            }
+            else if(layer==Cloth && Outfit!=null)
                 foreach(var panel in fittedCloth)
                     if(panel.cloth==hit.collider)
                     {
-                        contact.Panel=panel.group;
+                        contact.Panel=panel.index;
                         contact.Mark.Point=panel.reef.Rest(hit.transform.InverseTransformPoint(hit.point));
                         break;
                     }

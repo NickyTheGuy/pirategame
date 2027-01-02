@@ -53,7 +53,7 @@ namespace PirateGame
 
         void StrikeSails(int index)
         {
-            for(int p=0;p<5;p++)
+            for(int p=0;p<Range.Brigs[index].SailCount;p++)
                 if(Range.WorkingSail(index,p))
                     for(int n=0;n<4;n++) Range.Tear(index,p,new Vector2(.25f+n*.15f,.5f),sailing.Ship.Seconds);
         }
