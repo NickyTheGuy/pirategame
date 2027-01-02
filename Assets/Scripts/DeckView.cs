@@ -219,6 +219,8 @@ namespace PirateGame
             ocean.SetFloat("_Archipelago", active ? 1 : 0);
         }
 
+        internal void SetWalkShore(bool enabled) => ocean.SetFloat("_WalkShore",enabled?1:0);
+
         internal void SurveyWater(Ocean.Frame frame, Vector3 centre, bool title = false)
         {
             skyBox.position = viewer.position;

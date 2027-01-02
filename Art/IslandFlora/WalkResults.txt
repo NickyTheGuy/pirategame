@@ -1,0 +1,10 @@
+Forest test 2560x1440 NVIDIA GeForce RTX 5070 Ti
+Island walk display 2560x1440 FullScreenWindow
+Walk test 174.8 FPS, p95 7.53 ms, p99 8.49 ms, peak 26.67 ms
+Forest test pass 0: 139.9 FPS, p95 8.56 ms, peak 10.36 ms, mean live 2549, max 2977
+Forest test pass 1: 151.5 FPS, p95 8.53 ms, peak 10.47 ms, mean live 2469, max 2924
+Forest test pass 2: 152.3 FPS, p95 8.57 ms, peak 10.32 ms, mean live 2481, max 2950
+Forest test pass 3: 150.8 FPS, p95 8.44 ms, peak 8.96 ms, mean live 2481, max 2954
+Walk test 172.5 FPS, p95 7.42 ms, p99 8.13 ms, peak 10.50 ms
+Walking checks: safe landings 40/40, blocked trunk approaches 20/20
+Island survey passed

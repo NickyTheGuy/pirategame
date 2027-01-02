@@ -1,0 +1,60 @@
+import bpy as b
+from pathlib import Path
+from mathutils import Vector
+from math import sin,cos,tau
+root=Path(__file__).resolve().parent
+b.ops.wm.open_mainfile(filepath=str(root/'Understory.blend'))
+sc=b.context.scene
+sc.render.engine='CYCLES'
+sc.cycles.samples=18
+sc.cycles.use_denoising=True
+sc.render.resolution_x=880
+sc.render.resolution_y=700
+sc.render.resolution_percentage=100
+sc.view_settings.look='AgX - Medium High Contrast'
+sc.world=b.data.worlds.new('Open shade')
+sc.world.color=(.52,.68,.85)
+p=b.context.preferences.addons['cycles'].preferences
+p.compute_device_type='OPTIX'
+p.refresh_devices()
+for d in p.devices: d.use=d.type=='OPTIX'
+sc.cycles.device='GPU'
+plants=[o for o in sc.objects if o.name.endswith('LOD0')]
+for o in plants:o.hide_render=True
+b.ops.object.light_add(type='SUN',rotation=(.47,-.74,-.55))
+sun=b.context.object.data
+sun.energy=4.8
+sun.color=(1,.89,.71)
+sun.angle=.19
+b.ops.mesh.primitive_plane_add(size=100)
+floor=b.context.object
+mat=b.data.materials.new('Fine sand')
+mat.use_nodes=True
+tex=mat.node_tree.nodes.new('ShaderNodeTexImage')
+tex.image=b.data.images.load(str(root.parents[1]/'Assets/Windward/Resources/WindwardSand.png'))
+mat.node_tree.links.new(tex.outputs[0],mat.node_tree.nodes.get('Principled BSDF').inputs[0])
+for l in floor.data.uv_layers.active.data:l.uv*=46
+floor.data.materials.append(mat)
+b.ops.object.camera_add()
+cam=b.context.object
+sc.camera=cam
+sc.render.resolution_x=1120
+sc.render.resolution_y=720
+sc.cycles.samples=36
+cam.data.clip_start=.006
+cam.data.lens=42
+def shoot(label,pos,target):
+    cam.location=pos
+    cam.rotation_euler=(Vector(target)-cam.location).to_track_quat('-Z','Y').to_euler()
+    sc.render.filepath=str(root/(label+'.png'))
+    b.ops.render.render(write_still=True)
+for name,az,el,zoom in [('PrayerLeaf',-1.18,.87,.46),('SplitLeaf',-1.48,.45,.51),('ElephantEar',-1.35,-.19,.53),('PaddleLeaf',-.9,.38,.42),('ArrowLeaf',-1.7,.7,.58)]:
+    ob=b.data.objects[name+'_LOD0']
+    ob.hide_render=False
+    ob.location=(0,0,-.001)
+    direction=Vector((cos(az),sin(az),el)).normalized()
+    focus=Vector((0,0,ob.dimensions.z*.73))
+    cam.data.type='ORTHO'
+    cam.data.ortho_scale=max(ob.dimensions)*zoom
+    shoot(name+'Detail',focus+direction*3,focus)
+    ob.hide_render=True

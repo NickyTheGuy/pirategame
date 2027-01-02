@@ -177,7 +177,7 @@ namespace PirateGame
             }
         }
 
-        void Plant(Banks banks)
+        void PlantCoast(Banks banks)
         {
             trees=new GameObject("Sea grapes and coconut groves");
             trees.transform.SetParent(land,false);

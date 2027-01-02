@@ -32,7 +32,7 @@ Shader "PirateGame/Seascape"
             SAMPLER(sampler_Mirror);
             float4x4 _MirrorVP;
             float4x4 _ToSea;
-            float _Reflect, _Archipelago, _TitleSea;
+            float _Reflect, _Archipelago, _TitleSea, _WalkShore;
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             float _ShallowLight, _WaterBend;
@@ -105,6 +105,21 @@ Shader "PirateGame/Seascape"
                         }
                     }
                     else pos.y = SeaVertex(pos,xz,radius,o.swell,o.sea);
+                    // In Island View damp displacement across the shallow shelf.
+                    // Without this, offshore wave crests cut through dry sand.
+                    UNITY_BRANCH if (_WalkShore>.5 && radius<280)
+                    {
+                        float2 b=_ChartBasis.zw;
+                        float2 shore=_ChartBasis.xy+float2(dot(b,xz),dot(float2(-b.y,b.x),xz));
+                        float2 uv=(shore/16+.5)/float2(3001,2001);
+                        float bottom=SAMPLE_TEXTURE2D_LOD(_Sounding,sampler_Sounding,float2(uv.x,1-uv.y),0).r*51-5;
+                        float gain=lerp(.06,1,smoothstep(-.4,6,bottom));
+                        gain=lerp(gain,1,smoothstep(210,280,radius));
+                        pos.y=lerp(_Voyage.w,pos.y,gain);
+                        o.swell*=gain;
+                        o.sea.z*=gain;
+                        o.liftSlope*=gain;
+                    }
                 }
                 #endif
                 float3 p = TransformObjectToWorld(pos);
