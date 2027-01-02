@@ -124,7 +124,7 @@ namespace PirateGame.Shipwright
 
         // Carry the original end cap to the split and reuse the first shaft
         // ring. At the two tallest teeth the split crosses into the teak.
-        internal Mesh Sever()
+        internal Mesh Sever(MastTimber wood)
         {
             var mesh=Object.Instantiate(source);
             var points=source.vertices;
@@ -139,7 +139,7 @@ namespace PirateGame.Shipwright
                 if(p.y>Shoulder+.001f) return;
                 var radial=p-heel-axis*((p.y-heel.y)/axis.y);
                 float a=Mathf.Atan2(radial.x,radial.z);
-                float cut=MastState.Hinge+MastTimber.Splinter(a);
+                float cut=MastState.Hinge+wood.Splinter(a);
                 if(p.y>=cut) return;
                 Sample(cut,a,out var point,out uv[i],out _);
                 points[i]=local.MultiplyPoint3x4(point);

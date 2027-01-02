@@ -35,7 +35,8 @@ namespace PirateGame.Shipwright
 
             internal void Snap()
             {
-                if(!upper) upper=skin.Sever();
+                if(upper) Object.Destroy(upper);
+                upper=skin.Sever(wood);
                 shaft.sharedMesh=upper;
             }
 

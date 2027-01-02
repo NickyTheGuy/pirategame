@@ -223,16 +223,27 @@ namespace PirateGame
             var stores=Inventory.Ship(0);
             void Shoulder(string label) => FleetPhoto(label,Sea.ToWorld(new Vector3(-1.45f,2.26f,-2.55f)),
                 Sea.ToWorld(new Vector3(0,1.78f,0)),38,1920);
+            void Hinge(int hit) => FleetPhoto("PG-Test-Hinge"+hit,Sea.ToWorld(new Vector3(-1.45f,2.52f,-2.55f)),
+                Sea.ToWorld(new Vector3(0,2.08f,0)),39,1920);
+            IEnumerator ShowSplit(int hit)
+            {
+                yield return new WaitForSeconds(.52f);
+                yield return new WaitForEndOfFrame();
+                Hinge(hit);
+            }
             if(view)
             {
                 yield return null;
                 yield return new WaitForEndOfFrame();
+                Hinge(0);
                 Shoulder("PG-Test-Intact");
             }
             StrikeHomeMast(0);
             Verify(Mathf.Approximately(home.Drive,.8f),"cracked mast still drawing");
+            if(view) yield return ShowSplit(1);
             StrikeHomeMast(0);
             Verify(Mathf.Approximately(home.Drive,.6f),"second hit still drawing");
+            if(view) yield return ShowSplit(2);
             StrikeHomeMast(0);
             Verify(Mathf.Approximately(home.Drive,.4f) && home.Health(0)==100,"mast stays attached under fire");
             home.Repair(stores,true,2);
@@ -242,6 +253,7 @@ namespace PirateGame
             {
                 yield return new WaitForSeconds(.6f);
                 yield return new WaitForEndOfFrame();
+                Hinge(3);
                 Shoulder("PG-Test-Shoulder");
                 FleetPhoto("PG-Test-Upper",Sea.ToWorld(new Vector3(-1.7f,4,-3)),
                     Sea.ToWorld(new Vector3(.32f,3.9f,0)),41,1920);
@@ -277,6 +289,7 @@ namespace PirateGame
                 yield return new WaitForEndOfFrame();
                 FleetPhoto("PG-Test-Heartwood",Sea.ToWorld(new Vector3(-.85f,3.23f,-1.55f)),
                     Sea.ToWorld(new Vector3(0,2.02f,0)),44,1920);
+                Hinge(4);
                 Shoulder("PG-Test-Grain");
                 FleetPhoto("PG-Test-Stump",Sea.ToWorld(new Vector3(-2,2.9f,-5)),
                     Sea.ToWorld(new Vector3(0,1.3f,0)),49,1920);

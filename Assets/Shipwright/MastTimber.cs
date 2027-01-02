@@ -14,7 +14,7 @@ namespace PirateGame.Shipwright
         MastState last;
         readonly Impact[] wounds=new Impact[4];
         int count;
-        float lastLean;
+        float lastLean,phase;
         Mesh mesh,marks;
         ClassicSkin classic;
         readonly FittedSkin fitted;
@@ -43,8 +43,14 @@ namespace PirateGame.Shipwright
         internal Vector3 Centre(float y) => new(0,y,slice<3 ? MastState.ClassicZ(slice,index,y) :
             Mathf.Lerp(line.Foot.z,line.Head.z,y/line.Head.y));
 
-        internal static float Splinter(float angle) =>
-            .17f*Mathf.Sin(angle*3)+.13f*Mathf.Sin(angle*7)+.115f*Mathf.Cos(angle*11);
+        // The first contact sets the run of the fibres for this break.
+        // Both halves use this outline, centred on the fixed hinge.
+        internal float Splinter(float angle)
+        {
+            float a=angle+phase;
+            return .128f*Mathf.Sin(3*a)+.096f*Mathf.Sin(7*angle-phase)
+                +.093f*Mathf.Asin(.99f*Mathf.Cos(11*a))+.029f*Mathf.Sin(23*angle+phase);
+        }
 
         // Shaft tapers from the source meshes. The sloop has a short heel
         // below the boom, and the larger ships have an overlapping topmast.
@@ -146,21 +152,25 @@ namespace PirateGame.Shipwright
 
         // A hit is measured in the straight mast frame. Its outline is
         // shared by the relief on the shaft and the carved stump below it.
+        // The contact stays fixed while the splinters can run farther up
+        // one side, kick sideways or chip a wider shoulder on the other.
         struct Impact
         {
-            internal float angle,height,halfWidth,length,seed;
+            internal float angle,height,halfWidth,above,below,phase,bore,drift,slant;
 
             internal bool Profile(float y,out float centre,out float width,out float depth)
             {
-                float h=y-height,t=Mathf.Abs(h)/length;
+                float h=y-height,t=Mathf.Abs(h)/(h<0 ? below : above);
                 centre=width=depth=0;
                 if(t>=1) return false;
-                float ripple=Mathf.Sin(h*14+seed)-Mathf.Sin(seed);
-                centre=angle+.045f*ripple+.021f*Mathf.Sin(47*h);
-                float d=h/.125f;
+                float ripple=Mathf.Sin(h*14+phase)-Mathf.Sin(phase);
+                float d=h/bore;
+                float torn=Mathf.Sin(53*h+phase*3)-Mathf.Sin(phase*3);
+                centre=angle+drift*h+.04f*ripple+.019f*torn+Mathf.Clamp(d,-1,1)*slant*halfWidth;
                 float ball=Mathf.Sqrt(Mathf.Clamp01(1-d*d));
-                float fibre=(1-t)*(.21f+.035f*Mathf.Sin(62*h+seed));
-                width=halfWidth*Mathf.Max(fibre,ball*(1+.12f*Mathf.Sin(105*h+seed)));
+                float fibre=(1-t)*(.22f+.05f*Mathf.Sin(62*h+phase));
+                float shoulder=1+.11f*Mathf.Sin(97*h+phase)+.13f*Mathf.Sin(28*h-2*phase);
+                width=halfWidth*Mathf.Max(fibre,ball*shoulder);
                 depth=Mathf.Max(.38f*(1-t),ball*.71f);
                 return true;
             }
@@ -182,15 +192,20 @@ namespace PirateGame.Shipwright
                     ref var old=ref wounds[j];
                     if(Mathf.Abs(old.height-mark.y)>.035f ||
                         Mathf.Abs(Distance(old.angle,mark.x))*radius>.03f) continue;
-                    old.length+=.085f;
+                    old.above+=.085f;
+                    old.below+=.085f;
                     old.halfWidth*=1.08f;
                     break;
                 }
                 if(j<count) continue;
+                int seed=TimberVariation.Seed(19*slice+5*index+k,new Vector3(mark.x,mark.y,index));
+                float Bit(int i) => ((seed>>i)&15)/15f;
+                if(k==0) phase=Bit(0)*2*Mathf.PI;
                 wounds[count++]=new Impact {
-                    angle=mark.x,height=mark.y,seed=k*2.4f+index,
-                    halfWidth=Mathf.Clamp(.092f/Mathf.Max(.05f,radius),.2f,.85f),
-                    length=.44f+.065f*Mathf.Sin(k*8+index)
+                    angle=mark.x,height=mark.y,phase=Bit(12)*2*Mathf.PI,
+                    halfWidth=Mathf.Clamp((.079f+.025f*Bit(4))/Mathf.Max(.05f,radius),.2f,.85f),
+                    above=.23f+.37f*Bit(0),below=.24f+.34f*Bit(8),
+                    bore=.106f+.041f*Bit(2),drift=.56f*(Bit(6)-.5f),slant=.49f*(Bit(10)-.5f)
                 };
             }
         }
@@ -224,10 +239,10 @@ namespace PirateGame.Shipwright
             for(int shot=0;shot<count;shot++)
             {
                 ref var hit=ref wounds[shot];
-                if(falling && hit.height+hit.length<Hinge-.42f) continue;
+                if(falling && hit.height+hit.above<Hinge-.42f) continue;
                 for(int row=0;row<=rows;row++)
                 {
-                    float y=hit.height+hit.length*.998f*(2f*row/rows-1);
+                    float y=hit.height+(row<rows/2 ? hit.below : hit.above)*.998f*(2f*row/rows-1);
                     if(!hit.Profile(y,out float centre,out float width,out float bite)) continue;
                     for(int j=0;j<=across;j++)
                     {
@@ -253,6 +268,7 @@ namespace PirateGame.Shipwright
                     }
                 }
             }
+            if(!falling) Fracture(last.Hits(index),points,dye,grain,faces);
             marks.Clear();
             marks.SetVertices(points);
             marks.SetColors(dye);
@@ -262,6 +278,79 @@ namespace PirateGame.Shipwright
             {
                 rest=points.ToArray();
                 moved=new Vector3[rest.Length];
+            }
+        }
+
+        // Trace the same uneven rim at every damage level. The first
+        // visible checks lengthen into one opening, then peel back at
+        // the edges. No collider or extra hole is added at the hinge.
+        void Fracture(int hits,List<Vector3> points,List<Color32> dye,List<Vector3> grain,List<int> faces)
+        {
+            Color32 sap=new(241,182,102,0),heart=new(104,51,25,0),deep=new(77,34,16,0);
+            float size=hits==1 ? .011f : hits==2 ? .026f : .052f;
+            float peel=hits==1 ? .003f : hits==2 ? .011f : .025f;
+
+            void Section(float a,float y,float da,float dy,float strength,bool connect)
+            {
+                int k=points.Count;
+                void Add(float t,float raised,Color32 tint)
+                {
+                    float angle=a+da*t;
+                    var p=Stock(y+dy*t,angle)+Radial(angle)*(.0048f+peel*raised*strength);
+                    points.Add(p);
+                    dye.Add(tint);
+                    grain.Add(new Vector3(p.x,p.y,p.z-Centre(p.y).z));
+                }
+                float chip=Mathf.Clamp01(.49f+.35f*Mathf.Sin(31*a+phase)+.28f*Mathf.Cos(72*y));
+                var lip=Color32.Lerp(heart,sap,.32f+.16f*hits+.16f*chip);
+                Add(-1,0,heart);
+                Add(-.72f,.33f+.67f*chip,lip);
+                Add(-.36f,.06f,deep);
+                Add(.29f,.05f,deep);
+                Add(.70f,1-.77f*chip,lip);
+                Add(1,0,heart);
+                if(!connect) return;
+                for(int j=k;j<k+5;j++)
+                {
+                    faces.Add(j-6); faces.Add(j); faces.Add(j+1);
+                    faces.Add(j-6); faces.Add(j+1); faces.Add(j-5);
+                }
+            }
+
+            bool prior=false;
+            for(int j=0;j<=Spokes;j++)
+            {
+                float a=(j%Spokes)*(2*Mathf.PI/Spokes);
+                float y=Hinge+Splinter(a);
+                float stress=.5f+.33f*Mathf.Cos(4*a+phase)+.17f*Mathf.Sin(9*a-phase);
+                float spread=Mathf.Clamp01(3*stress+.68f*hits-1.93f);
+                float taper=1-Mathf.Clamp01(2*Gouge(a,y));
+                float width=size*spread*taper*(.82f+.30f*Mathf.Sin(17*a+phase)+.14f*Mathf.Sin(53*a));
+                if(width<.0004f) { prior=false; continue; }
+                Section(a,y,0,width,spread*taper,prior);
+                prior=true;
+            }
+
+            // Jagged longitudinal branches start on the same handful of
+            // shoulders. Extend the existing tears when the next shot lands.
+            if(hits==1) return;
+            for(int j=0;j<5+2*(hits-2);j++)
+            {
+                float start=phase+j*2.4f;
+                float root=Hinge+Splinter(start);
+                float length=(hits==2 ? .165f : .35f)*(1+.32f*Mathf.Sin(4*start));
+                bool connected=false;
+                for(int k=0;k<=(hits==2 ? 8 : 16);k++)
+                {
+                    float distance=k*.021f;
+                    float taper=Mathf.Clamp01(1-distance/length);
+                    if(taper==0) break;
+                    float a=start+.16f*distance+.045f*Mathf.Sin(39*distance)*Mathf.Cos(3*start);
+                    float y=root+(j%3==1 ? distance : -distance);
+                    if(Gouge(a,y)>.26f) break;
+                    Section(a,y,taper*(hits==2 ? .046f : .082f),0,taper*.76f,connected);
+                    connected=true;
+                }
             }
         }
 
