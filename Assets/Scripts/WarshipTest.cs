@@ -10,6 +10,7 @@ namespace PirateGame
     {
         static readonly bool PatrolBoard=HasFlag("-patrolBoard");
         static readonly bool networkTrial=HasFlag("-warshipTest");
+        static bool PassingDrill=>!PatrolBoard && HasFlag("-matchBoard") && PatrolChoice>=WarshipPlan.FirstMerchant;
         static int PatrolOutfit=>WarshipPlan.Get(PatrolChoice)?.Outfit ?? PatrolChoice%10;
         static int PatrolChoice
         {

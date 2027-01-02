@@ -201,7 +201,9 @@ namespace PirateGame.Shipwright
             }
         }
         internal float Rail => waist.Rail(gate);
-        internal float Aisle => Merchant ? Mathf.Max(.12f,Rail-.63f) : Mathf.Max(1.08f,Rail-2.62f);
+        internal float Inset=>stairs.Length==0 ? .63f : Mathf.Min(1.38f,beam*.21f);
+        internal float LandingX(float z)=>Mathf.Max(.12f,waist.Rail(z)-Inset);
+        internal float Aisle => Merchant ? LandingX(gate) : Mathf.Max(1.08f,Rail-2.62f);
         // The ship's berth only identifies the formation slot. Its actual
         // gun positions determine where the extra planks can land.
         float[] crossings;
@@ -337,7 +339,7 @@ namespace PirateGame.Shipwright
                 // A plank ends at the local beam. Keep the side passage free
                 // without making the centre of the open hatch a walkable lid.
                 if(Mathf.Abs(at.y)<.24f && Mathf.Abs(at.x)<=waist.Rail(at.z)+.18f &&
-                    Mathf.Abs(at.x)>=Mathf.Max(.06f,waist.Rail(at.z)-1.03f))
+                    (stairs.Length==0 || Mathf.Abs(at.x)>=Mathf.Max(.06f,waist.Rail(at.z)-Inset-.16f)))
                     foreach(float landing in crossings)
                         if(Mathf.Abs(at.z-landing)<.55f) return true;
                 gap=.42f;

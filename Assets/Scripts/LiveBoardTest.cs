@@ -107,7 +107,7 @@ namespace PirateGame
             Shipyard.Toggle();
             Verify(BoardPirate(tier),"select matching pirate ship");
             Shipyard.Menu.ChangeShip();
-            AlignDrill(PatrolChoice);
+            if(!PassingDrill) AlignDrill(PatrolChoice);
             crew[LocalId].Pose.Feet=gangways.Paths[gangways.Paths.Length/2].Base(1);
             deckWalk=new PirateWalk(Vessel,0,Outfit);
             HireBoarders(Hands.Limit);

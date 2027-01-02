@@ -41,7 +41,7 @@ namespace PirateGame
         {
             savePurses=null;
             // Developer sessions never write their staged prizes into a live character.
-            if(sessionScene!=DeveloperScene.Game) return;
+            if(sessionScene!=DeveloperScene.Game || PassingDrill) return;
             bool trial=HasFlag("-silverTest");
             if(!trial && System.Array.Exists(System.Environment.GetCommandLineArgs(),arg=>
                 arg.StartsWith("-") && (arg.EndsWith("Test") || arg.EndsWith("Drill") ||

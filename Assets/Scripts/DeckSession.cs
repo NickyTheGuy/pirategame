@@ -423,7 +423,12 @@ namespace PirateGame
                 if (sessionScene == DeveloperScene.Game || sessionScene == DeveloperScene.BoardingDrill)
                     Range.Deploy();
             }
-            else if(solo && UseWarships) Range.Deploy(PatrolChoice,PatrolBoard);
+            else if(solo && UseWarships)
+            {
+                Range.Deploy(PatrolChoice,PatrolBoard);
+                if(!PatrolBoard && PatrolChoice>=WarshipPlan.FirstMerchant)
+                    Range.PassingMerchant(PatrolChoice);
+            }
             if (solo && view) ShowIslands();
             else if (windward)
             {
@@ -508,7 +513,7 @@ namespace PirateGame
                 HasFlag("-salvageTest") || HasFlag("-salvageDrill"))) StartCoroutine(GoodsTrial());
             if(lootDrill && solo) command.Yaw=90;
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
-            if(solo && (PatrolBoard || HasFlag("-boardingDrill") || HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
+            if(solo && (PatrolBoard || PassingDrill || HasFlag("-boardingDrill") || HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
                 StartCoroutine(StartKiteDrill());
             if(solo && view && HasFlag("-gunCrewTest")) StartCoroutine(GunCrewTest());
             if(!solo && view && gunNet) StartCoroutine(GunClient());

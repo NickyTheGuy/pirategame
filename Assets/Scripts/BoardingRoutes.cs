@@ -110,7 +110,7 @@ namespace PirateGame
         internal Vector3 Entry(Boarding f,int lane)
         {
             float x=Aisle(f).x,z=Target(f,lane);
-            if(f.Plan?.Merchant==true) return new Vector3(f.Bank*Mathf.Max(.12f,f.Plan.waist.Rail(z)-.63f),0,z);
+            if(f.Plan?.Merchant==true) return new Vector3(f.Bank*f.Plan.LandingX(z),0,z);
             // On the shorter commissions the aft plank lands abreast of
             // a raised stair. Stop both files outside its rail, still in
             // the same clear gap between the two gun carriages.

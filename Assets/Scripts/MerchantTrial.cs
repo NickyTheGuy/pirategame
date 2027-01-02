@@ -29,6 +29,17 @@ namespace PirateGame
                     CrewPlaytest.Picture(view,"PG-Test-"+plan.key,at.TransformPoint(new Vector3(-l*1.34f,l*.67f,l*.72f)),
                         at.TransformPoint(new Vector3(0,l*.38f,0)),1920);
                 }
+                var sailer=new Sailing();
+                var defence=new PatrolBattery();
+                Range.PassingMerchant(code);
+                var start=Range.Brigs[slot].Position;
+                for(int tick=0;tick<40;tick++)
+                {
+                    sailer.Step(.02f,0);
+                    Range.Step(ref sailer.Ship,.02f,defence);
+                }
+                Verify(Vector2.Distance(start,Range.Brigs[slot].Position)>1,"under way "+plan.key);
+                Range.Deploy(code,true);
                 for(int p=0;p<plan.Sheets.Count;p++) TestSheet(slot,p);
                 StrikeSails(slot);
                 var routes=new BoardingRoutes(PirateHull.At(Mathf.Max(2,plan.Outfit)));

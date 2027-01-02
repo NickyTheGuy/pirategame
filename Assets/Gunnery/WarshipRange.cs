@@ -38,6 +38,18 @@ namespace PirateGame.Gunnery
         }
         static int Commission(int lane,int generation)=>commissions[lane][generation%commissions[lane].Length];
 
+        internal void PassingMerchant(int code)
+        {
+            // Place the selected intact ship on the first pass, then let
+            // the ordinary patrol pilot and crew take the wheel.
+            ref var lead=ref Brigs[1];
+            waitingForHook=-1;
+            lead.Position=new Vector2(47,Formation.Gap*(Berth(code)/2)-19);
+            lead.Heading=lead.TurnRate=0;
+            lead.Speed=4;
+            LineUp();
+        }
+
         internal static int Berth(int code)=>code>=WarshipPlan.FirstMerchant ?
             (WarshipPlan.Get(code).length<18 ? 1 : WarshipPlan.Get(code).length<27 ? 3 : 5) :
             code<=3 ? 2*code-1 : 1+2*((code%10-1)/3);
